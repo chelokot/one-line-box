@@ -28,3 +28,7 @@ pub const LID: f64 = 2.0;
 pub const WALL: f64 = 4.5;
 pub const BRIM: f64 = 6.0;
 pub const RIM: f64 = 3.0;
+pub const NICK: f64 = 3.6;
+pub const NICK_ROOM: f64 = 12.0;
+pub const NICK_DRIFT: f64 = 0.5;
+pub const SWELL: f64 = 2.0;

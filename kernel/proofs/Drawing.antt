@@ -1,0 +1,87 @@
+-- Drawings, and the paths between them.
+mod Drawing where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.kernel.crate.proofs.Loop use grows, is_turn, is_way, with_cell
+from Rattle.kernel.crate.proofs.Trace use seed
+from Rattle.kernel.specs use
+    Deforms, IsDrawing, IsEdge, IsInside, IsOneLoop, Turn, arrived, east, first, go, inked, left, moves, next, north,
+    right, south, west
+from native.Bool use eqb
+from native.List use
+    get_or, get_or-eq_default, get_or-replicate, get_or-set-ne, get_or-set_same, length, length-replicate, length-set,
+    replicate, set, set-get_or, set-set, set_comm
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+
+inked-set : (ink : List Bool) (cell x : ℕ)
+    → cell < length ink
+    → inked (set ink cell true) x ≡ with_cell (inked ink) cell x
+inked-set ink cell x is_in =
+    let cases : (x ≡ cell) ⊎ (cell ≢ x) = grind in
+    elim cases [
+      | inl same ↦ rw same (grind_qf (get_or-set_same ink cell true false is_in))
+      | inr other ↦ grind_qf (get_or-set-ne ink cell x true false other)
+    ]
+
+pub adds : (ink : List Bool) (cell : ℕ) (k : Turn)
+    → IsDrawing ink
+    → 641 ≤ cell
+    → cell < 408960
+    → 1 ≤ cell % 640
+    → cell % 640 ≤ 638
+    → inked ink cell ≡ false
+    → ((t : Turn) → is_way (inked ink) cell t ≡ is_turn k t)
+    → IsDrawing (set ink cell true)
+adds ink cell k drawn low high left' right' is_blank only_way =
+    let is_in : cell < length ink = omega drawn.0 in
+    let same : inked (set ink cell true) ≡ with_cell (inked ink) cell = fun_ext (λ x. inked-set ink cell x is_in) in
+    (length-set ink cell true ∙ drawn.0,
+      λ x is_ink. grind (inked-set ink cell x is_in, drawn.1 x),
+      subst IsOneLoop (sym same)
+        (grows (inked ink) cell k low (λ x is_ink. (drawn.1 x is_ink).0) is_blank only_way drawn.2))
+
+pub one : ℕ → List Bool
+one cell = set (replicate 409600 false) cell true
+
+nothing : (x : ℕ) → inked (replicate 409600 false) x ≡ false
+nothing x =
+    let cases : (x < 409600) ⊎ (409600 ≤ x) = omega in
+    elim cases [
+      | inl is_in ↦ get_or-replicate false false 409600 is_in
+      | inr is_out ↦ get_or-eq_default (replicate 409600 false) false (omega (length-replicate 409600 false))
+    ]
+
+abbrev pub IsWithin : ℕ → Type 0
+IsWithin cell = 641 ≤ cell × cell < 408960 × 1 ≤ cell % 640 × cell % 640 ≤ 638
+
+pub inked-one : (cell x : ℕ) → IsWithin cell → inked (one cell) x ≡ eqb x cell
+unfolding one
+inked-one cell x within =
+    grind_qf (inked-set (replicate 409600 false) cell x (omega (length-replicate 409600 false)), nothing x)
+
+pub one-drawing : (cell : ℕ) → IsWithin cell → IsDrawing (one cell)
+unfolding one
+one-drawing cell within =
+    let same : inked (one cell) ≡ (λ x. eqb x cell) = fun_ext (λ x. inked-one cell x within) in
+    (length-set _ cell true ∙ length-replicate 409600 false, λ x is_ink. grind (inked-one cell x within),
+      subst IsOneLoop (sym same) (seed cell within.0))
+
+-- ## Paths
+
+pub joined : (c b a : List Bool) → Deforms b a → Deforms c b → Deforms c a
+joined c b a arrived there = there
+joined c b a (moves _ cell value drawn rest) there = moves a cell value drawn (joined c b _ rest there)
+
+abbrev pub undone : (ink : List Bool) (cell : ℕ) (value : Bool)
+    → set (set ink cell value) cell (get_or ink cell false) ≡ ink
+undone ink cell value = set-set ink cell value (get_or ink cell false) ∙ set-get_or ink cell false
+
+pub reversed : (b a : List Bool) → IsDrawing a → Deforms b a → Deforms a b
+reversed b a drawn arrived = arrived
+reversed b a drawn (moves _ cell value drawn' rest) =
+    let back : Deforms a (set a cell value) =
+      moves (set a cell value) cell (get_or a cell false) (subst IsDrawing (sym (undone a cell value)) drawn)
+        (subst (Deforms a) (sym (undone a cell value)) arrived) in
+    joined a (set a cell value) b (reversed b (set a cell value) drawn' rest) back

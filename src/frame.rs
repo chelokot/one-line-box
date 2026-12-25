@@ -119,7 +119,10 @@ fn beyond(planes: &[Plane], p: Point) -> f64 {
 
 impl Outside {
     pub fn at(&self, p: Point) -> f64 {
-        let mut value = beyond(&self.hull, p);
+        self.beyond(p, 0.0)
+    }
+    pub fn beyond(&self, p: Point, swell: f64) -> f64 {
+        let mut value = beyond(&self.hull, p) - swell;
         if value > NEAR {
             return value;
         }

@@ -5,3 +5,4 @@ pub mod Loop
 pub mod Trace
 pub mod Weights
 pub mod Shape
+pub mod Drawing

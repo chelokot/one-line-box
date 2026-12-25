@@ -1,5 +1,6 @@
 use crate::frame::Outside;
 use crate::ribbons::Capsule;
+use crate::style::SWELL;
 
 pub const SIDE: usize = 640;
 pub const CELLS: usize = SIDE * SIDE;
@@ -61,14 +62,14 @@ impl Field {
         for y in (0..SIDE).step_by(BLOCK) {
             for x in (0..SIDE).step_by(BLOCK) {
                 let half = (BLOCK as f64 - 1.0) / 2.0;
-                let middle = -outside.at([place(x) + half, place(y) + half]) as f32;
+                let middle = -outside.beyond([place(x) + half, place(y) + half], SWELL) as f32;
                 let far = middle.abs() > BLOCK as f32 + REACH;
                 for row in y..y + BLOCK {
                     let cells = &mut self.ink[row * SIDE + x..][..BLOCK];
                     if far {
                         cells.fill(middle);
                     } else {
-                        cells.iter_mut().enumerate().for_each(|(n, cell)| *cell = -outside.at([place(x + n), place(row)]) as f32);
+                        cells.iter_mut().enumerate().for_each(|(n, cell)| *cell = -outside.beyond([place(x + n), place(row)], SWELL) as f32);
                     }
                 }
             }

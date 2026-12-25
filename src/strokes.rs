@@ -4,7 +4,7 @@ use crate::ribbons::*;
 use crate::style::*;
 use crate::vector::*;
 
-const LEAD: f64 = 3.0;
+const LEAD: f64 = 3.0 + SWELL;
 const SLICES: usize = 60;
 const ROOMY: f64 = 60.0;
 const HANDOVER: [f64; 2] = [0.04, 0.05];
@@ -254,6 +254,15 @@ impl Hand<'_> {
         self.draw(&shape, 0.0, start + left, shown * clamp(left / 6.0, 0.0, 1.0), add);
     }
 
+    fn nick(&self, x: f64, add: &mut Vec<Capsule>) {
+        let edge = self.edge;
+        let border = edge.along(x);
+        let room = self.edges().iter().enumerate().filter(|(at, _)| *at != self.at).map(|(_, other)| other.distance(border) - other.width).fold(FAR, f64::min);
+        let shown = self.opened * smoothstep(0.0, NICK_ROOM, room);
+        let depth = NICK * (1.0 + NICK_DRIFT * drift(edge, x, 5.0 * self.flank.side));
+        self.draw(&self.chevron(x), 0.0, LEAD - SWELL + depth - edge.cap, shown, add);
+    }
+
     fn facing(&self, x: f64, weight: f64, link: Option<usize>, add: &mut Vec<Capsule>) {
         let shape = self.chevron(x);
         let shown = weight * self.opened;
@@ -342,6 +351,7 @@ pub fn lay_strokes(frame: &Frame, bends: &Bends, ribbons: &Ribbons, add: &mut Ve
             let hand = Hand { frame, bends, ribbons, at, edge, flank, opened };
             if edge.kind == Kind::Rim {
                 hand.lay_piece(&ruler, 0.0, edge.length, add);
+                ruler.spread([(0.0, 1.0), (edge.length, 1.0)], |x, _| hand.nick(x, add));
                 continue;
             }
             for piece in &ribbons.of[at].pieces {

@@ -1,10 +1,13 @@
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+-- What the kernel promises. `IsSimple` and `Deforms`, at the end, are the two claims that matter.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from native.Bool use eqb
-from native.List use get_or, length
+from native.List use get_or, length, replicate, set
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
+
+-- ## The outline of some ink
 
 -- The grid is 640 cells wide and 640 high, and a cell is 640 · row + column.
 
@@ -49,13 +52,6 @@ next ink cell turn =
 abbrev pub IsInside : (ℕ → Bool) → Type 0
 IsInside ink = (cell : ℕ) → ink cell ≡ true → 641 ≤ cell × cell < 408960 × 1 ≤ cell % 640 × cell % 640 ≤ 638
 
--- Lengths are in 64ths of a cell. The point lies strictly between the two cells of the edge.
-abbrev pub IsOn : ℕ → Turn → ℕ → ℕ → Type 0
-IsOn cell east x y = 64 * (cell % 640) < x × x < 64 * (cell % 640) + 64 × y ≡ 64 * (cell / 640)
-IsOn cell south x y = 64 * (cell / 640) < y × y < 64 * (cell / 640) + 64 × x ≡ 64 * (cell % 640)
-IsOn cell west x y = x < 64 * (cell % 640) × 64 * (cell % 640) < x + 64 × y ≡ 64 * (cell / 640)
-IsOn cell north x y = y < 64 * (cell / 640) × 64 * (cell / 640) < y + 64 × x ≡ 64 * (cell % 640)
-
 -- Whatever holds of an edge exactly when it holds of the next one, holds of all edges or of none.
 abbrev pub IsOneLoop : (ℕ → Bool) → Type 0
 IsOneLoop ink =
@@ -67,3 +63,80 @@ IsOneLoop ink =
     → IsEdge ink cell turn
     → IsEdge ink cell' turn'
     → marked cell turn ≡ marked cell' turn'
+
+abbrev pub inked : List Bool → ℕ → Bool
+inked ink cell = get_or ink cell false
+
+abbrev pub IsDrawing : List Bool → Type 0
+IsDrawing ink = (length ink ≡ 409600) × IsInside (inked ink) × IsOneLoop (inked ink)
+
+-- ## The line through it
+
+-- An edge as one number.
+abbrev pub turn_of : ℕ → Turn
+turn_of edge = cond (eqb (edge % 4) 0) east (cond (eqb (edge % 4) 1) south (cond (eqb (edge % 4) 2) west north))
+
+abbrev pub at : List ℕ → ℕ → ℕ
+at items i = get_or items i 0
+
+abbrev pub after : ℕ → ℕ → ℕ
+after i count = cond (eqb (suc i) count) 0 (suc i)
+
+-- The first `count` edges are the whole outline, each once and each followed by the next.
+abbrev pub IsOutline : List Bool → List ℕ → ℕ → Type 0
+IsOutline ink edges count =
+    0 < count
+    × ((i : ℕ) → i < count → IsEdge (inked ink) (at edges i / 4) (turn_of (at edges i)))
+    × ((i : ℕ)
+      → i < count
+      → ((next (inked ink) (at edges i / 4) (turn_of (at edges i))).0 ≡ at edges (after i count) / 4)
+        × ((next (inked ink) (at edges i / 4) (turn_of (at edges i))).1 ≡ turn_of (at edges (after i count))))
+    × ((i j : ℕ) → i < count → j < count → at edges i ≡ at edges j → i ≡ j)
+    × ((cell : ℕ) (turn : Turn)
+      → IsEdge (inked ink) cell turn
+      → (i : ℕ) × (i < count) × (at edges i / 4 ≡ cell) × (turn_of (at edges i) ≡ turn))
+
+-- Lengths are in 64ths of a cell. The point lies strictly between the two cells of the edge.
+abbrev pub IsOn : ℕ → Turn → ℕ → ℕ → Type 0
+IsOn cell east x y = 64 * (cell % 640) < x × x < 64 * (cell % 640) + 64 × y ≡ 64 * (cell / 640)
+IsOn cell south x y = 64 * (cell / 640) < y × y < 64 * (cell / 640) + 64 × x ≡ 64 * (cell % 640)
+IsOn cell west x y = x < 64 * (cell % 640) × 64 * (cell % 640) < x + 64 × y ≡ 64 * (cell / 640)
+IsOn cell north x y = y < 64 * (cell / 640) × 64 * (cell / 640) < y + 64 × x ≡ 64 * (cell % 640)
+
+abbrev pub AreOn : List ℕ → List ℕ → List ℕ → ℕ → Type 0
+AreOn edges xs ys count = (i : ℕ) → i < count → IsOn (at edges i / 4) (turn_of (at edges i)) (at xs i) (at ys i)
+
+-- ## One line that never touches itself
+
+-- Point `i` is joined to the next one, and the last to the first. The place `s` parts of `whole` along that piece,
+-- times `whole`, is `along .. i s whole`. If two places are the same point of the page, then they are the same place of
+-- the line: one place of one piece, or the end of one piece and the start of the next.
+abbrev pub along : List ℕ → (count i s whole : ℕ) → ℕ
+along items count i s whole = (whole - s) * at items i + s * at items (after i count)
+
+abbrev pub IsSimple : List ℕ → List ℕ → ℕ → Type 0
+IsSimple xs ys count =
+    (i j s t whole : ℕ)
+    → i < count
+    → j < count
+    → 0 < whole
+    → s ≤ whole
+    → t ≤ whole
+    → along xs count i s whole ≡ along xs count j t whole
+    → along ys count i s whole ≡ along ys count j t whole
+    → ((i ≡ j) × (s ≡ t))
+      ⊎ (((after i count ≡ j) × (s ≡ whole) × (t ≡ 0)) ⊎ ((after j count ≡ i) × (t ≡ whole) × (s ≡ 0)))
+
+-- ## One line at every moment between two drawings
+
+-- `Deforms a b` is a path from `a` to `b` that changes one cell at a time, and whose every stop is one loop.
+pub data Deforms (goal : List Bool) : List Bool → Type 0 where
+  arrived : Deforms goal goal
+  moves : (ink : List Bool) (cell : ℕ) (value : Bool)
+      → IsDrawing (set ink cell value)
+      → Deforms goal (set ink cell value)
+      → Deforms goal ink
+
+-- A single inked cell in the middle of the grid.
+pub first : List Bool
+first = set (replicate 409600 false) 205120 true
