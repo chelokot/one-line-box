@@ -334,7 +334,7 @@ export const sceneAt = (m, s = style) => {
   const cornersOf = (edge) => [-1, 1].map((t) => cornerOf(edge, t))
   const meeting = (edge, other) => [-1, 1].find((t) => cornersOf(other).includes(cornerOf(edge, t)))
   for (const edge of edges) edge.ties = new Map(edges.filter((other) => other !== edge).map((other) => [other, { face: shared(edge, other), end: meeting(edge, other) }]))
-  const beats = (edge, other, face, end) => (edge.kind === other.kind ? wheelOf(face, edge) !== end : RANK[edge.kind] > RANK[other.kind])
+  const beats = (edge, other) => RANK[edge.kind] > RANK[other.kind]
   const cornerAt = (edge, end, { beds, side }) => {
     const face = beds.find((bed) => [...edge.ties].some(([other, tie]) => tie.end === end && tie.face === bed && other.kind !== 'rim')) ?? beds[0]
     const inward = end === edge.heading ? -1 : 1
@@ -353,7 +353,7 @@ export const sceneAt = (m, s = style) => {
     const margin = ((other?.base ?? 0) + s.gap) / Math.max(b, 0.25)
     const reach = Math.max(...[[0, inner], [1, 0], [2, arm]].map(([beams, shift]) => Math.min(edge.base + beams * edge.beam, 0.5 * l * b) * slope - shift * edge.beam))
     const calm = smoothstep(15, 60, face.thickness)
-    return { wins: !other || beats(edge, other, face, end), calm, inward, slope, arm: inward * arm, step: mix(0.5 * s.pitch, clamp(margin + reach, 0.5 * s.pitch, 150), calm) }
+    return { wins: !other || beats(edge, other), calm, inward, slope, arm: inward * arm, step: mix(0.5 * s.pitch, clamp(margin + reach, 0.5 * s.pitch, 150), calm) }
   }
   for (const edge of edges) for (const flank of edge.sides) flank.ends = [-edge.heading, edge.heading].map((end) => cornerAt(edge, end, flank))
   const past = (edge, p) => {
@@ -382,9 +382,9 @@ export const sceneAt = (m, s = style) => {
       const short = Math.min(s.wobble - own, free)
       let value = 6 * (free + 3.5)
       if (beds.includes(face) && end !== undefined) {
-        value = beats(edge, other, face, end)
+        value = beats(edge, other)
           ? 6 * (free + 1.5 - clamp(distanceTo(other, root) - other.base - s.gap, 0, s.wobble + 3))
-          : Math.max(6 * (free + 1.5 - 2 * other.beam), short)
+          : Math.max(6 * (free + 1.5 - 2 * other.beam), edge.kind === other.kind ? 3 * (free + s.gap - 3 - own) : short)
       } else if (beds.includes(face)) {
         const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
         value = 2 * (free * share - (own + 2) * (1 - share))
