@@ -85,7 +85,7 @@ const bridge = (field) => {
   const frame = framed(field)
   const buckets = Array.from({ length: LEVELS + 1 }, () => [])
   const depth = (cell) => Math.floor(clamp((BRIDGE - values[cell]) / BARRIER, 0, 1) * LEVELS)
-  const paths = []
+  const ties = []
   const visit = (from, floor) => {
     for (const by of [1, -1, columns, -columns]) {
       const cell = from + by
@@ -96,9 +96,7 @@ const bridge = (field) => {
         buckets[Math.max(floor, depth(cell))].push(cell)
       } else if (group[owner[cell]] !== group[owner[from]]) {
         const [kept, merged] = [group[owner[from]], group[owner[cell]]]
-        const width = BRIDGE * smoothstep(POCKET, FACE, Math.min(areas[kept], areas[merged]))
-        paths.push([from, width], [cell, width])
-        areas[kept] += areas[merged]
+        ties.push([from, cell])
         group.forEach((g, n) => { if (g === merged) group[n] = kept })
       }
     }
@@ -108,12 +106,21 @@ const bridge = (field) => {
   if (!apart()) return field
   for (const room of rooms) for (const cell of room) visit(cell, 0)
   for (let level = 0; level <= LEVELS && apart(); level++) for (let n = 0; n < buckets[level].length && apart(); n++) visit(buckets[level][n], level)
+  const total = areas.reduce((sum, area) => sum + area)
+  const behind = (room, tie) => ties.reduce((sum, other) => {
+    const ends = other.map((cell) => owner[cell])
+    return other === tie || !ends.includes(room) ? sum : sum + behind(ends[0] === room ? ends[1] : ends[0], other)
+  }, areas[room])
   const opened = values.slice()
   const reach = Math.ceil(BRIDGE / step)
-  for (const [start, width] of paths) for (let cell = start; cell >= 0; cell = parent[cell]) {
-    for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
-      const near = cell + j * columns + i
-      if (near >= 0 && near < values.length) opened[near] = Math.max(opened[near], width - Math.hypot(i, j) * step)
+  for (const tie of ties) {
+    const beyond = behind(owner[tie[0]], tie)
+    const width = BRIDGE * smoothstep(POCKET, FACE, Math.min(beyond, total - beyond))
+    for (const start of tie) for (let cell = start; cell >= 0; cell = parent[cell]) {
+      for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
+        const near = cell + j * columns + i
+        if (near >= 0 && near < values.length) opened[near] = Math.max(opened[near], width - Math.hypot(i, j) * step)
+      }
     }
   }
   return { ...field, values: opened }
