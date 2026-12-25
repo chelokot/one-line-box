@@ -1,14 +1,15 @@
-import { clamp, mix, smoothstep, segmentDistance } from './vector.js'
+import { clamp, mix, mixPoint, smoothstep, segmentDistance, cross2 } from './vector.js'
 
 export const style = {
   pitch: 10.5,
   half: [199.5, 126, 157.5],
+  camera: 2000,
   corridor: 5,
   beam: 9,
   frontGain: 0.8,
   backLoss: 1.6,
-  closed: 22,
-  open: 42,
+  closed: 24,
+  open: 44,
   slit: 9.5,
   hub: 12,
   hubClosed: 17.5,
@@ -23,22 +24,49 @@ export const style = {
 const AXES = [0, 1, 2]
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1]
 const FAR = 1e3
+const convexHull = (points) => {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  const chain = (list) => list.reduce((out, p) => {
+    while (out.length > 1 && cross2([out.at(-1)[0] - out.at(-2)[0], out.at(-1)[1] - out.at(-2)[1]], [p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]]) <= 1e-9) out.pop()
+    return [...out, p]
+  }, []).slice(0, -1)
+  return [...chain(sorted), ...chain(sorted.reverse())]
+}
 
 export const sceneAt = (m, s = style) => {
   const eye = AXES.map((i) => m[6 + i])
-  const axis = AXES.map((i) => [m[i], m[3 + i]])
-  const size = axis.map((v) => Math.hypot(...v))
-  const L = AXES.map((i) => 2 * s.half[i] * size[i])
   const others = (i) => [(i + 1) % 3, (i + 2) % 3]
-  const sign = eye.map((e) => (e >= 0 ? 1 : -1))
-  const thickness = AXES.map((i) => { const [j, k] = others(i); return (4 * eye[i] * s.half[j] * s.half[k]) / (L[j] + L[k]) })
-  const lean = thickness.map((t) => Math.sin((Math.PI / 2) * clamp(t / (s.closed * 0.95), -1, 1)))
-  const open = thickness.map((t) => smoothstep(s.closed, s.open, Math.abs(t)))
-  const at = (c) => [
-    axis[0][0] * c[0] * s.half[0] + axis[1][0] * c[1] * s.half[1] + axis[2][0] * c[2] * s.half[2],
-    axis[0][1] * c[0] * s.half[0] + axis[1][1] * c[1] * s.half[1] + axis[2][1] * c[2] * s.half[2],
-  ]
+  const at = (c) => {
+    const v = AXES.map((i) => c[i] * s.half[i])
+    const zoom = s.camera / (s.camera - eye[0] * v[0] - eye[1] * v[1] - eye[2] * v[2])
+    return [(m[0] * v[0] + m[1] * v[1] + m[2] * v[2]) * zoom, (m[3] * v[0] + m[4] * v[1] + m[5] * v[2]) * zoom]
+  }
   const place = (i, along, tj, tk) => { const [j, k] = others(i); const c = [0, 0, 0]; c[i] = along; c[j] = tj; c[k] = tk; return at(c) }
+  const minus = (p, q) => [p[0] - q[0], p[1] - q[1]]
+  const faces = AXES.flatMap((i) => [1, -1].map((side) => {
+    const [j, k] = others(i)
+    const corner = (tj, tk) => place(i, side, tj, tk)
+    const ring = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]
+    const area = Math.abs(cross2(minus(ring[2], ring[0]), minus(ring[3], ring[1]))) / 2
+    const extent = (Math.hypot(...minus(ring[1], ring[0])) + Math.hypot(...minus(ring[2], ring[1])) + Math.hypot(...minus(ring[3], ring[2])) + Math.hypot(...minus(ring[0], ring[3]))) / 2
+    const thickness = (area / extent) * (side * eye[i] * s.camera > s.half[i] ? 1 : -1)
+    return { i, side, ring, corner, thickness, facing: Math.sin((Math.PI / 2) * clamp(thickness / (s.closed * 0.95), -1, 1)), open: smoothstep(s.closed, s.open, Math.abs(thickness)) }
+  }))
+  const faceAt = (i, side) => faces[i * 2 + (side > 0 ? 0 : 1)]
+  const lean = AXES.map((i) => (faceAt(i, 1).facing - faceAt(i, -1).facing) / 2)
+  const sign = lean.map((v) => (v >= 0 ? 1 : -1))
+  const open = AXES.map((i) => Math.min(faceAt(i, 1).open, faceAt(i, -1).open))
+  const planesOf = (ring) => {
+    const middle = [ring.reduce((t, p) => t + p[0], 0) / ring.length, ring.reduce((t, p) => t + p[1], 0) / ring.length]
+    return ring.flatMap((p, n) => {
+      const d = minus(ring[(n + 1) % ring.length], p)
+      const l = Math.hypot(...d)
+      if (l < 1e-3) return []
+      const normal = [-d[1] / l, d[0] / l]
+      const level = dot(normal, p)
+      return [dot(normal, middle) > level ? [-normal[0], -normal[1], -level] : [...normal, level]]
+    })
+  }
 
   const crossing = (i) => {
     const [j, k] = others(i)
@@ -59,55 +87,52 @@ export const sceneAt = (m, s = style) => {
     }
     return best.point
   }
-  const centres = AXES.map((i) => {
+  const keptAt = ({ i, side, facing }) => {
     const [j, k] = others(i)
-    const front = place(i, sign[i], 0, 0)
     const c = [0, 0, 0]
-    c[i] = sign[i]; c[j] = lean[j]; c[k] = lean[k]
-    const near = at(c)
-    c[i] = -sign[i]
+    c[i] = side; c[j] = lean[j]; c[k] = lean[k]
+    if (facing > 0) return at(c)
     if (open[j] < open[k]) c[k] = -sign[k]
     else c[j] = -sign[j]
-    const slit = at(c)
-    const cross = crossing(i)
-    const w = open[j] * open[k]
-    return { front, near, far: [mix(slit[0], cross[0], w), mix(slit[1], cross[1], w)] }
-  })
-  const normals = AXES.map((i) => (size[i] > 1e-6 ? [-axis[i][1] / size[i], axis[i][0] / size[i]] : [0, 0]))
-  const reachOf = (i, n) => Math.abs(dot(normals[i], axis[n])) * s.half[n]
-  const span = AXES.map((i) => { const [j, k] = others(i); return { hull: reachOf(i, j) + reachOf(i, k), of: [reachOf(i, 0), reachOf(i, 1), reachOf(i, 2)] } })
-  const faceDistance = (i, side, x, y) => {
-    const [j, k] = others(i)
-    const cx = x - side * centres[i].front[0]
-    const cy = y - side * centres[i].front[1]
-    return Math.max(Math.abs(cx * normals[j][0] + cy * normals[j][1]) - span[j].of[k], Math.abs(cx * normals[k][0] + cy * normals[k][1]) - span[k].of[j])
+    return mixPoint(at(c), crossing(i), open[j] * open[k])
   }
-  const windows = AXES.filter((i) => open[i] < 1).flatMap((i) => {
+  const windows = faces.filter(({ open: amount }) => amount < 1).map((face) => {
+    const { i, ring, corner, facing } = face
     const [j, k] = others(i)
+    const half = (p, q) => [(p[0] - q[0]) / 4, (p[1] - q[1]) / 4]
+    const vj = half([ring[1][0] + ring[2][0], ring[1][1] + ring[2][1]], [ring[0][0] + ring[3][0], ring[0][1] + ring[3][1]])
+    const vk = half([ring[2][0] + ring[3][0], ring[2][1] + ring[3][1]], [ring[0][0] + ring[1][0], ring[0][1] + ring[1][1]])
     const twist = lean[j] * lean[k]
-    const d = [axis[j][0] * s.half[j] - twist * axis[k][0] * s.half[k], axis[j][1] * s.half[j] - twist * axis[k][1] * s.half[k]]
+    const d = [vj[0] - twist * vk[0], vj[1] - twist * vk[1]]
     const n = Math.hypot(...d)
     const along = [d[0] / n, d[1] / n]
-    const reach = Math.abs(dot(axis[j], along)) * s.half[j] + Math.abs(dot(axis[k], along)) * s.half[k]
-    return [1, -1].map((side) => {
-      const middle = side * dot(centres[i].front, along)
-      const kept = clamp(dot(side > 0 ? centres[i].near : centres[i].far, along), middle - reach, middle + reach)
-      const inner = [[j, k], [k, j]].map(([n, o]) => ({
-        normal: normals[n].map((v) => v * (dot(normals[n], axis[o]) * side * sign[o] > 0 ? 1 : -1)),
-        level: span[n].of[o] + 60 * (1 - Math.abs(lean[o])) + 0,
-      }))
-      return { i, side, along, inner, low: kept - open[i] * (kept - middle + reach), high: kept + open[i] * (middle + reach - kept) }
+    const levels = ring.map((p) => dot(p, along))
+    const [least, most] = [Math.min(...levels), Math.max(...levels)]
+    const kept = clamp(dot(keptAt(face), along), least, most)
+    const hub = facing > 0 ? 1 : -1
+    const near = corner(hub * sign[j], hub * sign[k])
+    const inner = [[corner(-hub * sign[j], hub * sign[k]), lean[k]], [corner(hub * sign[j], -hub * sign[k]), lean[j]]].map(([end, v], n) => {
+      const e = minus(end, near)
+      const l = Math.hypot(...e)
+      const opposite = minus(n ? corner(-hub * sign[j], hub * sign[k]) : corner(hub * sign[j], -hub * sign[k]), near)
+      const flip = cross2(e, opposite) > 0 ? 1 : -1
+      return { normal: [(-e[1] / l) * flip, (e[0] / l) * flip], near, spare: 60 * (1 - Math.abs(v)) }
     })
+    return { planes: planesOf(ring), along, inner, low: kept - face.open * (kept - least), high: kept + face.open * (most - kept) }
   })
-  const outside = (x, y) => {
+  const hull = planesOf(convexHull([...faceAt(0, 1).ring, ...faceAt(0, -1).ring]))
+  const beyond = (planes, x, y) => {
     let value = -FAR
-    for (const i of AXES) value = Math.max(value, Math.abs(x * normals[i][0] + y * normals[i][1]) - span[i].hull)
-    for (const { i, side, along, inner, low, high } of windows) {
+    for (const [a, b, level] of planes) value = Math.max(value, x * a + y * b - level)
+    return value
+  }
+  const outside = (x, y) => {
+    let value = beyond(hull, x, y)
+    for (const { planes, along, inner, low, high } of windows) {
       const u = x * along[0] + y * along[1]
-      const cx = x - side * centres[i].front[0]
-      const cy = y - side * centres[i].front[1]
-      const height = Math.min(...inner.map(({ normal, level }) => level - cx * normal[0] - cy * normal[1]))
-      value = Math.max(value, Math.min(-faceDistance(i, side, x, y), 0.7 * (Math.max(low - u, u - high) + height)))
+      let height = FAR
+      for (const { normal, near, spare } of inner) height = Math.min(height, (x - near[0]) * normal[0] + (y - near[1]) * normal[1] + spare)
+      value = Math.max(value, Math.min(-beyond(planes, x, y), 0.32 * (Math.max(low - u, u - high) + 3 * height)))
     }
     return value
   }
@@ -116,8 +141,8 @@ export const sceneAt = (m, s = style) => {
   for (const i of AXES) {
     const [j, k] = others(i)
     for (const tj of [1, -1]) for (const tk of [1, -1]) {
-      const fj = tj * sign[j]
-      const fk = tk * sign[k]
+      const fj = faceAt(j, tj).facing
+      const fk = faceAt(k, tk).facing
       const kind = fj > 0 && fk > 0 ? 'front' : fj < 0 && fk < 0 ? 'back' : 'rim'
       const hubSign = kind === 'back' ? -sign[i] : sign[i]
       const hub = place(i, hubSign, tj, tk)
@@ -125,10 +150,11 @@ export const sceneAt = (m, s = style) => {
       const length = Math.hypot(hub[0] - tail[0], hub[1] - tail[1])
       if (length < 1) continue
       const direction = [(hub[0] - tail[0]) / length, (hub[1] - tail[1]) / length]
-      edges.push({ i, j, k, tj, tk, fj, fk, kind, hub, tail, length, direction, normal: [-direction[1], direction[0]] })
+      edges.push({ i, j, k, tj, tk, fj, fk, kind, hub, tail, length, direction, normal: [-direction[1], direction[0]], solid: Math.min(faceAt(j, tj).open, faceAt(k, tk).open) })
     }
   }
-  const beamOf = ({ kind, j, k }) => s.beam + (kind === 'front' ? s.frontGain : kind === 'back' ? -s.backLoss : 0) * Math.min(open[j], open[k])
+  const beamOf = ({ kind, solid }) => s.beam + (kind === 'front' ? s.frontGain : kind === 'back' ? -s.backLoss : 0) * solid
+  const edgeAt = (i, tj, tk) => edges.find((e) => e.i === i && e.tj === tj && e.tk === tk)
   const fronts = edges.filter(({ kind }) => kind === 'front')
   const distanceTo = (edge, p) => segmentDistance(p[0], p[1], edge.hub[0], edge.hub[1], edge.tail[0], edge.tail[1])
   const along = (edge, fromTail) => [edge.tail[0] + edge.direction[0] * fromTail, edge.tail[1] + edge.direction[1] * fromTail]
@@ -165,7 +191,10 @@ export const sceneAt = (m, s = style) => {
     for (const edge of backs) {
       const amount = Math.abs(lean[edge.i])
       const half = Math.min(edge.length / 2 - s.slit, edge.middle)
-      edge.pieces = [[0, mix(half, edge.outer, amount)], [edge.length - mix(half, Math.min(edge.inner, attached), amount), edge.length]]
+      const clear = 1 - open[edge.i]
+      const outer = edge.outer * open[edge.i]
+      const inner = Math.min(edge.inner, attached, edge.length - clear * (2 * s.corridor + 2 * s.beam + s.gap))
+      edge.pieces = [[0, mix(half, outer, amount)], [edge.length - mix(half, inner, amount), edge.length]]
     }
   }
   for (const edge of fronts) {
@@ -224,9 +253,20 @@ export const sceneAt = (m, s = style) => {
     }
     return c
   }
+  const towards = (edge, n) => {
+    const c = [0, 0, 0]
+    c[edge.j] = edge.tj
+    c[edge.k] = edge.tk
+    const p = at(c)
+    const t = c[n]
+    c[n] = t * 0.9
+    const q = at(c)
+    return [((p[0] - q[0]) * t * 10) / s.half[n], ((p[1] - q[1]) * t * 10) / s.half[n]]
+  }
   const skewOf = (edge, n, side) => {
-    const a = dot(axis[n], edge.direction)
-    const c = dot(axis[n], edge.normal)
+    const axis = towards(edge, n)
+    const a = dot(axis, edge.direction)
+    const c = dot(axis, edge.normal)
     const total = a * a + c * c
     return (side * a * c) / (c * c + (s.skewSoftness / 2) * total + 0.015)
   }
@@ -239,7 +279,7 @@ export const sceneAt = (m, s = style) => {
       continue
     }
     for (const [face, inPlane, t] of [[j, k, edge.tk], [k, j, edge.tj]]) {
-      const side = Math.sign(-t * dot(axis[inPlane], edge.normal)) || 1
+      const side = Math.sign(-t * dot(towards(edge, inPlane), edge.normal)) || 1
       edge.skews[side] = [skewOf(edge, face, -side), skewOf(edge, inPlane, side)]
     }
     for (const side of [1, -1]) edge.skews[side] ??= [...edge.skews[-side]].reverse()
@@ -312,16 +352,19 @@ export const sceneAt = (m, s = style) => {
     if (edge.kind === 'rim') {
       const [front, back] = edge.fj > 0 ? [j, k] : [k, j]
       const inward = -(edge.fj > 0 ? tk : tj)
-      const side = Math.sign(dot(axis[front], edge.normal) * -(edge.fj > 0 ? tj : tk)) || inward
+      const side = Math.sign(dot(towards(edge, front), edge.normal) * -(edge.fj > 0 ? tj : tk)) || inward
       edge.middleRow(side, back, front)
       continue
     }
     for (const [face, inPlane, t] of [[j, k, tk], [k, j, tj]]) {
-      const side = Math.sign(-t * dot(axis[inPlane], edge.normal)) || 1
-      const foreign = L[face] * open[i]
-      const pull = Math.abs(lean[i]) * (1 - (1 - Math.abs(lean[inPlane])) * Math.max(0, (edge.length - foreign) / edge.length))
+      const side = Math.sign(-t * dot(towards(edge, inPlane), edge.normal)) || 1
+      const hubSide = edge.kind === 'back' ? -sign[i] : sign[i]
+      const [a, b] = others(face)
+      const next = edgeAt(face, a === i ? hubSide : t, b === i ? hubSide : t)
+      const foreign = (next?.length ?? 0) * open[i]
+      const pull = Math.abs(lean[i]) * (1 - (1 - Math.abs(faceAt(inPlane, t).facing)) * Math.max(0, (edge.length - foreign) / edge.length))
       row(edge, side, face, inPlane, foreign, ((1 - pull) / 2) * edge.length)
     }
   }
-  return { outside, capsules, edges, open, lean, thickness }
+  return { outside, capsules, edges, open, lean, thickness: faces.map(({ thickness }) => thickness) }
 }

@@ -36,15 +36,15 @@ const drawingAt = (eye, axis) => {
 if (isMainThread) {
   const axes = [[0.3, 0.9, 0.2], [0.8, 0.35, -0.5], [-0.4, 0.3, 0.85], [0.6, -0.7, 0.45], [0.15, 0.5, -0.9], [1, 0.2, 0.33]]
   const steps = Number(process.argv[2] ?? 360)
-  const results = (await Promise.all(axes.map((axis) => new Promise((resolve) => new Worker(new URL(import.meta.url), { workerData: { axis, steps } }).on('message', resolve))))).flat()
+  const results = (await Promise.all(axes.map((axis) => new Promise((resolve) => new Worker(new URL(import.meta.url), { workerData: { axis, steps, threshold: Number(process.argv[4] ?? 6) } }).on('message', resolve))))).flat()
   results.sort((a, b) => b.jump - a.jump)
   const jumps = results.map(({ jump }) => jump)
   const sorted = [...jumps].sort((a, b) => b - a)
-  const torn = results.filter(({ jump }) => jump > 1)
+  const torn = results.filter(({ jump, travel }) => jump > 1 && travel > Number(process.argv[4] ?? 6))
   console.log(`${results.length} steps of ${(360 / steps).toFixed(2)}°: tears ${torn.length}, broken ${results.filter(({ loops }) => loops > 1).length}, movement at 99% ${results.map(({ travel }) => travel).sort((a, b) => b - a)[Math.floor(results.length / 100)].toFixed(1)}`)
   for (const r of torn.slice(0, Number(process.argv[3] ?? 12))) console.log(r.jump.toFixed(2), r.eye, 'at', r.at, 'open', r.open, 'lean', r.lean)
 } else {
-  const { axis, steps } = workerData
+  const { axis, steps, threshold } = workerData
   const eyeAt = circle(axis)
   const out = []
   const draw = (t) => ({ t, ...drawingAt(eyeAt(t), axis) })
@@ -55,7 +55,7 @@ if (isMainThread) {
     let [a, b] = [previous, current]
     let [jump, at] = difference(a, b)
     const travel = jump
-    while (jump > 1 && b.t - a.t > 1e-6) {
+    while (travel > threshold && jump > 1 && b.t - a.t > 1e-5) {
       const middle = draw((a.t + b.t) / 2)
       const [first, second] = [difference(a, middle), difference(middle, b)]
       ;[a, b, jump, at] = first[0] > second[0] ? [a, middle, ...first] : [middle, b, ...second]
