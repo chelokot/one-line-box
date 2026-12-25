@@ -1,6 +1,10 @@
 const REACH = 6
 const BLOCK = 4
 const BLEND = 2.4
+const NECK = 0.6
+const LEVELS = 128
+const DEPTH = 8
+const POCKET = 250
 
 export const fieldOf = ({ outside, capsules }, extent, step) => {
   const columns = Math.floor((2 * extent) / step) + 1
@@ -31,7 +35,47 @@ export const fieldOf = ({ outside, capsules }, extent, step) => {
       if (blend > 0) values[n] -= (blend * blend) / (4 * BLEND)
     }
   }
-  return { values, columns, step, extent }
+  return drain({ values, columns, step, extent })
+}
+
+export const drain = (field) => {
+  const { values, columns } = field
+  const beside = [1, -1, columns, -columns]
+  const seen = new Uint8Array(values.length)
+  const buckets = Array.from({ length: LEVELS + 1 }, () => [])
+  const travelled = new Float32Array(values.length)
+  const offer = (cell, neck, distance) => {
+    seen[cell] = 1
+    const free = values[cell]
+    travelled[cell] = free > neck ? distance : 0
+    buckets[Math.floor((Math.min(neck, free) / NECK) * LEVELS + 1e-6)].push(cell)
+  }
+  const rooms = []
+  const visited = new Uint8Array(values.length)
+  for (let start = 0; start < values.length; start++) {
+    if (visited[start] || values[start] < NECK) continue
+    const room = [start]
+    visited[start] = 1
+    for (let n = 0; n < room.length; n++) for (const by of beside) {
+      const cell = room[n] + by
+      if (visited[cell] || values[cell] < NECK) continue
+      visited[cell] = 1
+      room.push(cell)
+    }
+    if (room.length > POCKET) rooms.push(room)
+  }
+  for (const room of rooms) for (const cell of room) seen[cell] = 1
+  for (const room of rooms) for (const cell of room) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
+  const drained = values.map((value, cell) => (value > 0 && !seen[cell] ? -value : value))
+  for (let level = LEVELS; level >= 0; level--) {
+    const neck = (level / LEVELS) * NECK
+    for (let n = 0; n < buckets[level].length; n++) {
+      const cell = buckets[level][n]
+      drained[cell] = values[cell] - DEPTH * (1 - level / LEVELS) * Math.min(1, travelled[cell] / 3)
+      for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, neck, travelled[cell] + field.step)
+    }
+  }
+  return { ...field, values: drained }
 }
 
 export const trace = ({ values, columns, step, extent }) => {

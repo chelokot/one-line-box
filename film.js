@@ -9,7 +9,7 @@ export const PATHS = {
   roll: (t) => compose(rotation([0.35, 1, 0.3], 2 * Math.PI * t), compose(rotation([1, 0, 0], 0.55), rotation([0, 1, 0], 0.6))),
 }
 const [output, name = 'tumble', seconds = '12', fps = '30', size = '1080'] = process.argv.slice(2)
-if (isMainThread) {
+if (isMainThread && process.argv[1].endsWith("film.js")) {
   const total = Number(seconds) * Number(fps)
   const file = encoder(Number(size), Number(fps), output, ['-c:v', 'libopenh264', '-b:v', '9M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'])
   const done = new Map()
@@ -29,7 +29,7 @@ if (isMainThread) {
   })))
   await file.close()
   console.log(`${total} frames, ${broken} with more than one line`)
-} else {
+} else if (!isMainThread) {
   parentPort.on('message', (frame) => {
     const cell = Number(size)
     const loops = loopsAt(PATHS[name](frame / workerData.total))
