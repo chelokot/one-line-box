@@ -6,6 +6,7 @@ const BLEND = 2.4
 const NECK = 0.7
 const LEVELS = 128
 const RETREAT = 15
+const ENDLESS = 1000
 const POCKET = 250
 const FACE = 800
 const BRIDGE = 1
@@ -134,30 +135,28 @@ const bridge = (field) => {
 }
 
 const drain = (field) => {
-  const { values, columns } = field
+  const { values, columns, step } = field
   const beside = [1, -1, columns, -columns]
-  const seen = framed(field)
+  const frame = framed(field)
+  const reach = new Float64Array(values.length)
+  const drained = values.map((value) => -Math.abs(value))
   const buckets = Array.from({ length: LEVELS + 1 }, () => [])
-  const travelled = new Float32Array(values.length)
-  const entrance = new Float32Array(values.length)
-  const offer = (cell, neck, distance) => {
-    seen[cell] = 1
-    entrance[cell] = neck
-    const free = values[cell]
-    travelled[cell] = free > neck || distance > field.step ? distance : 0
-    buckets[Math.floor((Math.min(neck, free) / NECK) * LEVELS + 1e-6)].push(cell)
+  const levelOf = (cell) => Math.floor(Math.cbrt(reach[cell] / ENDLESS) * LEVELS)
+  const through = (value) => (value < NECK ? Math.min(ENDLESS, (RETREAT * value) / (NECK - value)) : ENDLESS)
+  const offer = (cell, left) => {
+    if (frame[cell] || values[cell] <= 0) return
+    drained[cell] = Math.max(drained[cell], Math.min(values[cell], left))
+    const beyond = Math.min(left, through(values[cell]))
+    if (beyond <= reach[cell]) return
+    reach[cell] = beyond
+    buckets[levelOf(cell)].push(cell)
   }
-  const main = roomsOf(field, 0.9 * BRIDGE).reduce((p, q) => (q.length > p.length ? q : p))
-  for (const cell of main) seen[cell] = 1
-  for (const cell of main) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
-  const drained = values.map((value, cell) => (value > 0 && !seen[cell] ? -value : value))
-  for (let level = LEVELS; level >= 0; level--) {
-    for (let n = 0; n < buckets[level].length; n++) {
-      const cell = buckets[level][n]
-      const neck = Math.min(entrance[cell], values[cell])
-      drained[cell] = Math.min(values[cell], (RETREAT * entrance[cell]) / (NECK * (1 + 1e-3) - entrance[cell]) - travelled[cell] - 1e-3)
-      for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, neck, travelled[cell] + field.step)
-    }
+  for (const cell of roomsOf(field, 0.9 * BRIDGE).reduce((p, q) => (q.length > p.length ? q : p))) offer(cell, ENDLESS)
+  for (let level = LEVELS; level >= 0; level--) for (let n = 0; n < buckets[level].length; n++) {
+    const cell = buckets[level][n]
+    if (levelOf(cell) !== level) continue
+    const left = reach[cell] < ENDLESS ? reach[cell] - step : ENDLESS
+    for (const by of beside) offer(cell + by, left)
   }
   return { ...field, values: drained }
 }
