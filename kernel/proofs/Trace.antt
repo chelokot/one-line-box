@@ -1,0 +1,205 @@
+-- A walk along the outline that comes back to its start has met every edge once.
+mod Trace where
+from Rattle.kernel.crate.proofs.Loop use IsFar, is_turn
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.kernel.specs use IsEdge, IsOneLoop, Turn, east, go, left, next, north, right, south, west
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub seed : (c : ℕ) → 641 ≤ c → IsOneLoop (λ x. eqb x c)
+seed c far marked follows x y t u edge edge' =
+    grind_qf (follows c east, follows c south, follows c west, first_turn x t edge, first_turn y u edge')
+  where
+    first_turn : (x : ℕ) (t : Turn) → IsEdge (λ x. eqb x c) x t → (x ≡ c) × (marked x t ≡ marked c east)
+    first_turn x east edge = grind_qf
+    first_turn x south edge = grind_qf (follows c east)
+    first_turn x west edge = grind_qf (follows c east, follows c south)
+    first_turn x north edge = grind_qf (follows c east, follows c south, follows c west)
+
+-- The edge before.
+abbrev pub before : (ℕ → Bool) → ℕ → Turn → ℕ × Turn
+before ink cell turn =
+    cond (ink (go (left turn) cell))
+      (cond (ink (go turn (go (left turn) cell)))
+        (go turn (go (left turn) cell), right turn)
+        (go (left turn) cell, turn))
+      (cell, left turn)
+
+pub before-next : (ink : ℕ → Bool) (x : ℕ) (t : Turn)
+    → IsFar ink
+    → IsEdge ink x t
+    → (before ink (next ink x t).0 (next ink x t).1).0 ≡ x × (before ink (next ink x t).0 (next ink x t).1).1 ≡ t
+before-next ink x east far edge = grind_qf (far x edge.0)
+before-next ink x south far edge = grind_qf (far x edge.0)
+before-next ink x west far edge = grind_qf (far x edge.0)
+before-next ink x north far edge = grind_qf (far x edge.0)
+
+pub next-edge : (ink : ℕ → Bool) (x : ℕ) (t : Turn)
+    → IsFar ink
+    → IsEdge ink x t
+    → IsEdge ink (next ink x t).0 (next ink x t).1
+next-edge ink x east far edge = grind_qf (far x edge.0)
+next-edge ink x south far edge = grind_qf (far x edge.0)
+next-edge ink x west far edge = grind_qf (far x edge.0)
+next-edge ink x north far edge = grind_qf (far x edge.0)
+
+abbrev pub is_met : (ℕ → ℕ) → (ℕ → Turn) → ℕ → ℕ → Turn → Bool
+is_met cells turns zero x t = false
+is_met cells turns (suc n) x t = eqb (cells n) x && is_turn (turns n) t || is_met cells turns n x t
+
+same_turn : (t u : Turn) → is_turn t u ≡ true → t ≡ u
+same_turn east u e = grind_qf
+same_turn south u e = grind_qf
+same_turn west u e = grind_qf
+same_turn north u e = grind_qf
+
+is_itself : (t : Turn) → is_turn t t ≡ true
+is_itself east = refl
+is_itself south = refl
+is_itself west = refl
+is_itself north = refl
+
+mod _ (cells : ℕ → ℕ) (turns : ℕ → Turn) where
+  met_at : (n i : ℕ) → i < n → is_met cells turns n (cells i) (turns i) ≡ true
+  met_at zero i below = absurd omega
+  met_at (suc n) i below =
+      let cases : (i ≡ n) ⊎ (i < n) = omega in
+      elim cases [
+        | inl same ↦ rw same (grind_qf (is_itself (turns n)))
+        | inr less ↦ grind_qf (met_at n i less)
+      ]
+
+  abbrev IsMet : ℕ → ℕ → Turn → Type 0
+  IsMet n x t = (i : ℕ) × (i < n) × (cells i ≡ x) × (turns i ≡ t)
+
+  met_last : (n x : ℕ) (t : Turn) (b : Bool)
+      → (eqb (cells n) x && is_turn (turns n) t) ≡ b
+      → is_met cells turns (suc n) x t ≡ true
+      → (is_met cells turns n x t ≡ true → IsMet n x t)
+      → IsMet (suc n) x t
+  met_last n x t true e met earlier = (n, omega, grind_qf, same_turn (turns n) t grind_qf)
+  met_last n x t false e met earlier =
+      let found = earlier grind_qf in
+      (found.0, omega found.1, found.2, found.3)
+
+  met_where : (n x : ℕ) (t : Turn) → is_met cells turns n x t ≡ true → IsMet n x t
+  met_where zero x t met = absurd grind_qf
+  met_where (suc n) x t met = met_last n x t _ refl met (met_where n x t)
+
+both_ways : (a b : Bool) → (a ≡ true → b ≡ true) → (b ≡ true → a ≡ true) → a ≡ b
+both_ways true b to from = sym (to refl)
+both_ways false true to from = from refl
+both_ways false false to from = refl
+
+pub next-injective : (ink : ℕ → Bool) (x y : ℕ) (t u : Turn)
+    → IsFar ink
+    → IsEdge ink x t
+    → IsEdge ink y u
+    → (next ink x t).0 ≡ (next ink y u).0
+    → (next ink x t).1 ≡ (next ink y u).1
+    → (x ≡ y) × (t ≡ u)
+next-injective ink x y t u far edge edge' e e' =
+    let one = before-next ink x t far edge in
+    let other = before-next ink y u far edge' in
+    let one' : ((before ink (next ink y u).0 (next ink y u).1).0 ≡ x)
+        × ((before ink (next ink y u).0 (next ink y u).1).1 ≡ t) =
+      rw (← e, ← e') one in
+    (sym one'.0 ∙ other.0, sym one'.1 ∙ other.1)
+
+pub covers : (ink : ℕ → Bool) (cells : ℕ → ℕ) (turns : ℕ → Turn) (last : ℕ)
+    → IsFar ink
+    → IsOneLoop ink
+    → ((i : ℕ) → i < suc last → IsEdge ink (cells i) (turns i))
+    → ((i : ℕ)
+      → i < last
+      → ((next ink (cells i) (turns i)).0 ≡ cells (suc i)) × ((next ink (cells i) (turns i)).1 ≡ turns (suc i)))
+    → ((next ink (cells last) (turns last)).0 ≡ cells 0) × ((next ink (cells last) (turns last)).1 ≡ turns 0)
+    → (x : ℕ) (t : Turn)
+    → IsEdge ink x t
+    → (i : ℕ) × (i < suc last) × (cells i ≡ x) × (turns i ≡ t)
+covers ink cells turns last far one edges links closes x t edge =
+    met_where cells turns (suc last) x t
+      (one (is_met cells turns (suc last)) follows x (cells 0) t (turns 0) edge (edges 0 omega)
+        ∙ met_at cells turns (suc last) 0 omega)
+  where
+    forth : (y : ℕ) (u : Turn)
+        → is_met cells turns (suc last) y u ≡ true
+        → is_met cells turns (suc last) (next ink y u).0 (next ink y u).1 ≡ true
+    forth y u met =
+        let found = met_where cells turns (suc last) y u met in
+        let cases : (found.0 ≡ last) ⊎ (found.0 < last) = omega found.1 in
+        elim cases [
+          | inl is_last ↦
+              rw (← found.2, ← found.3, is_last, closes.0, closes.1) (met_at cells turns (suc last) 0 omega)
+          | inr is_before ↦
+              rw (← found.2, ← found.3, (links found.0 is_before).0, (links found.0 is_before).1)
+                (met_at cells turns (suc last) (suc found.0) omega)
+        ]
+    from_edge : (y : ℕ) (u : Turn) (i : ℕ)
+        → IsEdge ink y u
+        → i < suc last
+        → (next ink (cells i) (turns i)).0 ≡ (next ink y u).0
+        → (next ink (cells i) (turns i)).1 ≡ (next ink y u).1
+        → is_met cells turns (suc last) y u ≡ true
+    from_edge y u i edge' is_in e e' =
+        let same = next-injective ink (cells i) y (turns i) u far (edges i is_in) edge' e e' in
+        rw (← same.0, ← same.1) (met_at cells turns (suc last) i is_in)
+    back_from : (y : ℕ) (u : Turn) (i : ℕ)
+        → IsEdge ink y u
+        → i < suc last
+        → cells i ≡ (next ink y u).0
+        → turns i ≡ (next ink y u).1
+        → is_met cells turns (suc last) y u ≡ true
+    back_from y u zero edge' is_in e e' = from_edge y u last edge' omega (closes.0 ∙ e) (closes.1 ∙ e')
+    back_from y u (suc i) edge' is_in e e' =
+        let link = links i omega in
+        from_edge y u i edge' omega (link.0 ∙ e) (link.1 ∙ e')
+    back : (y : ℕ) (u : Turn)
+        → IsEdge ink y u
+        → is_met cells turns (suc last) (next ink y u).0 (next ink y u).1 ≡ true
+        → is_met cells turns (suc last) y u ≡ true
+    back y u edge' met =
+        let found = met_where cells turns (suc last) (next ink y u).0 (next ink y u).1 met in
+        back_from y u found.0 edge' found.1 found.2 found.3
+    follows : (y : ℕ) (u : Turn)
+        → IsEdge ink y u
+        → is_met cells turns (suc last) (next ink y u).0 (next ink y u).1 ≡ is_met cells turns (suc last) y u
+    follows y u edge' = both_ways _ _ (back y u edge') (forth y u)
+
+-- ## Different numbers below `limit` are at most `limit`
+
+abbrev pub AreDistinct : (ℕ → ℕ) → ℕ → Type 0
+AreDistinct f n = (i j : ℕ) → i < n → j < n → f i ≡ f j → i ≡ j
+
+find : (f : ℕ → ℕ) (n value : ℕ) → ((i : ℕ) × (i < n) × (f i ≡ value)) ⊎ ((i : ℕ) → i < n → f i ≢ value)
+find f zero value = inr (λ i below. absurd omega)
+find f (suc n) value =
+    let cases : (f n ≡ value) ⊎ (f n ≢ value) = grind in
+    elim cases [
+      | inl here ↦ inl (n, omega, here)
+      | inr not_here ↦
+          elim (find f n value) [
+            | inl found ↦ inl (found.0, omega found.1, found.2)
+            | inr nowhere ↦ inr (λ i below. grind (nowhere i))
+          ]
+    ]
+
+pub at_most : (limit n : ℕ) (f : ℕ → ℕ) → ((i : ℕ) → i < n → f i < limit) → AreDistinct f n → n ≤ limit
+at_most zero zero f bound distinct = omega
+at_most zero (suc n) f bound distinct = absurd (omega (bound 0 omega))
+at_most (suc limit) zero f bound distinct = omega
+at_most (suc limit) (suc n) f bound distinct =
+    elim (find f (suc n) limit) [
+      | inl found ↦
+          let less = at_most limit n (λ j. cond (eqb j found.0) (f n) (f j))
+            (λ i below.
+              grind (found, bound n omega, bound i omega, distinct i found.0 omega found.1, distinct n found.0 omega found.1))
+            (λ i j below below'.
+              grind (found, distinct i j omega omega, distinct n j omega omega, distinct i n omega omega)) in
+          omega less
+      | inr nowhere ↦
+          let less = at_most limit (suc n) f (λ i below. omega (bound i below, nowhere i below)) distinct in omega less
+    ]
+

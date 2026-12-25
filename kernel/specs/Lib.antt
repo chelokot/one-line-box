@@ -1,0 +1,69 @@
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- The grid is 640 cells wide and 640 high, and a cell is 640 · row + column.
+
+pub data Turn : Type 0 where
+  east : Turn
+  south : Turn
+  west : Turn
+  north : Turn
+
+abbrev pub right : Turn → Turn
+right east = south
+right south = west
+right west = north
+right north = east
+
+abbrev pub left : Turn → Turn
+left east = north
+left south = east
+left west = south
+left north = west
+
+abbrev pub go : Turn → ℕ → ℕ
+go east cell = cell + 1
+go south cell = cell + 640
+go west cell = cell - 1
+go north cell = cell - 640
+
+-- An edge is a cell and a turn. The outline of the ink is every edge from an inked cell to a blank one.
+abbrev pub IsEdge : (ℕ → Bool) → ℕ → Turn → Type 0
+IsEdge ink cell turn = (ink cell ≡ true) × (ink (go turn cell) ≡ false)
+
+-- The edge that follows, with the ink on the same side.
+abbrev pub next : (ℕ → Bool) → ℕ → Turn → ℕ × Turn
+next ink cell turn =
+    cond (ink (go (right turn) cell))
+      (cond (ink (go turn (go (right turn) cell)))
+        (go turn (go (right turn) cell), left turn)
+        (go (right turn) cell, turn))
+      (cell, right turn)
+
+-- The ink keeps off the border of the grid.
+abbrev pub IsInside : (ℕ → Bool) → Type 0
+IsInside ink = (cell : ℕ) → ink cell ≡ true → 641 ≤ cell × cell < 408960 × 1 ≤ cell % 640 × cell % 640 ≤ 638
+
+-- Lengths are in 64ths of a cell. The point lies strictly between the two cells of the edge.
+abbrev pub IsOn : ℕ → Turn → ℕ → ℕ → Type 0
+IsOn cell east x y = 64 * (cell % 640) < x × x < 64 * (cell % 640) + 64 × y ≡ 64 * (cell / 640)
+IsOn cell south x y = 64 * (cell / 640) < y × y < 64 * (cell / 640) + 64 × x ≡ 64 * (cell % 640)
+IsOn cell west x y = x < 64 * (cell % 640) × 64 * (cell % 640) < x + 64 × y ≡ 64 * (cell / 640)
+IsOn cell north x y = y < 64 * (cell / 640) × 64 * (cell / 640) < y + 64 × x ≡ 64 * (cell % 640)
+
+-- Whatever holds of an edge exactly when it holds of the next one, holds of all edges or of none.
+abbrev pub IsOneLoop : (ℕ → Bool) → Type 0
+IsOneLoop ink =
+    (marked : ℕ → Turn → Bool)
+    → ((cell : ℕ) (turn : Turn)
+      → IsEdge ink cell turn
+      → marked (next ink cell turn).0 (next ink cell turn).1 ≡ marked cell turn)
+    → (cell cell' : ℕ) (turn turn' : Turn)
+    → IsEdge ink cell turn
+    → IsEdge ink cell' turn'
+    → marked cell turn ≡ marked cell' turn'

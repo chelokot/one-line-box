@@ -1,0 +1,5 @@
+#![targets("x86_64-linux")]
+
+fn main() -> u8 {
+    0
+}

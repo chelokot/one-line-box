@@ -1,0 +1,345 @@
+-- One point on every edge, joined in order, never touches itself.
+mod Shape where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.kernel.crate.proofs.Loop use is_turn
+from Rattle.kernel.crate.proofs.Trace use next-edge, next-injective
+from Rattle.kernel.crate.proofs.Weights use
+    never-falling, never-rising, no-first, no-fourth, no-second, no-third
+from Rattle.kernel.specs use IsEdge, IsInside, IsOn, Turn, east, go, left, next, north, right, south, west
+from native.Nat use eq_of_mul-eq-mul_left
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The square between four cells that an edge and its next one both border, by its lowest cell.
+abbrev column : ℕ → Turn → ℕ
+column c east = c % 640
+column c south = c % 640 - 1
+column c west = c % 640 - 1
+column c north = c % 640
+
+abbrev row : ℕ → Turn → ℕ
+row c east = c / 640
+row c south = c / 640
+row c west = c / 640 - 1
+row c north = c / 640 - 1
+
+-- Both points are in the square, and no side of it has both.
+abbrev IsAcross : (u v ax ay bx by : ℕ) → Type 0
+IsAcross u v ax ay bx by =
+    (64 * u ≤ ax × ax ≤ 64 * u + 64)
+    × (64 * u ≤ bx × bx ≤ 64 * u + 64)
+    × (64 * v ≤ ay × ay ≤ 64 * v + 64)
+    × (64 * v ≤ by × by ≤ 64 * v + 64)
+    × ((64 * u < ax) ⊎ (64 * u < bx))
+    × ((ax < 64 * u + 64) ⊎ (bx < 64 * u + 64))
+    × ((64 * v < ay) ⊎ (64 * v < by))
+    × ((ay < 64 * v + 64) ⊎ (by < 64 * v + 64))
+
+across : (ink : ℕ → Bool) (c : ℕ) (t : Turn) (ax ay bx by : ℕ)
+    → IsInside ink
+    → IsEdge ink c t
+    → IsOn c t ax ay
+    → IsOn (next ink c t).0 (next ink c t).1 bx by
+    → IsAcross (column c t) (row c t) ax ay bx by
+across ink c east ax ay bx by inside edge a b = grind (inside c edge.0)
+across ink c south ax ay bx by inside edge a b = grind (inside c edge.0)
+across ink c west ax ay bx by inside edge a b = grind (inside c edge.0)
+across ink c north ax ay bx by inside edge a b = grind (inside c edge.0)
+
+-- ## Two edges with one point are the same
+
+IsSame : ℕ → ℕ → Turn → Turn → Type 0
+IsSame c c' t u = (c ≡ c') × (is_turn t u ≡ true)
+
+same_edge : (ink : ℕ → Bool) (c c' : ℕ) (t u : Turn) (x y : ℕ)
+    → IsInside ink
+    → IsEdge ink c t
+    → IsEdge ink c' u
+    → IsOn c t x y
+    → IsOn c' u x y
+    → (c ≡ c') × (t ≡ u)
+same_edge ink c c' east east x y inside edge edge' a b = (omega (inside c edge.0, inside c' edge'.0, a, b), refl)
+same_edge ink c c' east south x y inside edge edge' a b = absurd omega
+same_edge ink c c' east west x y inside edge edge' a b =
+    let near : c' ≡ c + 1 = omega (inside c edge.0, inside c' edge'.0, a, b) in absurd (grind_qf near)
+same_edge ink c c' east north x y inside edge edge' a b = absurd omega
+same_edge ink c c' south east x y inside edge edge' a b = absurd omega
+same_edge ink c c' south south x y inside edge edge' a b = (omega (inside c edge.0, inside c' edge'.0, a, b), refl)
+same_edge ink c c' south west x y inside edge edge' a b = absurd omega
+same_edge ink c c' south north x y inside edge edge' a b =
+    let near : c' ≡ c + 640 = omega (inside c edge.0, inside c' edge'.0, a, b) in absurd (grind_qf near)
+same_edge ink c c' west east x y inside edge edge' a b =
+    let near : c ≡ c' + 1 = omega (inside c edge.0, inside c' edge'.0, a, b) in absurd (grind_qf near)
+same_edge ink c c' west south x y inside edge edge' a b = absurd omega
+same_edge ink c c' west west x y inside edge edge' a b = (omega (inside c edge.0, inside c' edge'.0, a, b), refl)
+same_edge ink c c' west north x y inside edge edge' a b = absurd omega
+same_edge ink c c' north east x y inside edge edge' a b = absurd omega
+same_edge ink c c' north south x y inside edge edge' a b =
+    let near : c ≡ c' + 640 = omega (inside c edge.0, inside c' edge'.0, a, b) in absurd (grind_qf near)
+same_edge ink c c' north west x y inside edge edge' a b = absurd omega
+same_edge ink c c' north north x y inside edge edge' a b = (omega (inside c edge.0, inside c' edge'.0, a, b), refl)
+
+-- ## Pieces in different squares meet only at their ends
+
+mod _ (r s r' s' ax ay bx by cx cy dx dy : ℕ)
+    (total : r + s ≡ r' + s')
+    (same-x : r * ax + s * bx ≡ r' * cx + s' * dx)
+    (same-y : r * ay + s * by ≡ r' * cy + s' * dy) where
+
+  abbrev AtEnds : Type 0
+  AtEnds = ((r ≡ 0) ⊎ (s ≡ 0)) × ((r' ≡ 0) ⊎ (s' ≡ 0))
+
+  ends : (u v u' v' : ℕ)
+      → IsAcross u v ax ay bx by
+      → IsAcross u' v' cx cy dx dy
+      → (u ≢ u') ⊎ (v ≢ v')
+      → AtEnds
+  ends u v u' v' one other differ =
+      let cases : ((u < u') ⊎ (u' < u)) ⊎ ((v < v') ⊎ (v' < v)) = grind_qf in
+      let turned-x : r' * cx + s' * dx ≡ r * ax + s * bx = sym same-x in
+      let turned-y : r' * cy + s' * dy ≡ r * ay + s * by = sym same-y in
+      elim cases [
+        | inl (inl less) ↦
+            let m : ℕ = 64 * u + 64 in
+            grind_qf
+              (no-first r s r' s' ax bx cx dx m total same-x omega omega omega omega,
+                no-second r s r' s' ax bx cx dx m total same-x omega omega omega omega,
+                no-third r s r' s' ax bx cx dx m total same-x omega omega omega omega,
+                no-fourth r s r' s' ax bx cx dx m total same-x omega omega omega omega)
+        | inl (inr more) ↦
+            let m : ℕ = 64 * u' + 64 in
+            grind_qf
+              (no-first r' s' r s cx dx ax bx m (sym total) turned-x omega omega omega omega,
+                no-second r' s' r s cx dx ax bx m (sym total) turned-x omega omega omega omega,
+                no-third r' s' r s cx dx ax bx m (sym total) turned-x omega omega omega omega,
+                no-fourth r' s' r s cx dx ax bx m (sym total) turned-x omega omega omega omega)
+        | inr (inl less) ↦
+            let m : ℕ = 64 * v + 64 in
+            grind_qf
+              (no-first r s r' s' ay by cy dy m total same-y omega omega omega omega,
+                no-second r s r' s' ay by cy dy m total same-y omega omega omega omega,
+                no-third r s r' s' ay by cy dy m total same-y omega omega omega omega,
+                no-fourth r s r' s' ay by cy dy m total same-y omega omega omega omega)
+        | inr (inr more) ↦
+            let m : ℕ = 64 * v' + 64 in
+            grind_qf
+              (no-first r' s' r s cy dy ay by m (sym total) turned-y omega omega omega omega,
+                no-second r' s' r s cy dy ay by m (sym total) turned-y omega omega omega omega,
+                no-third r' s' r s cy dy ay by m (sym total) turned-y omega omega omega omega,
+                no-fourth r' s' r s cy dy ay by m (sym total) turned-y omega omega omega omega)
+      ]
+
+-- ## Pieces in one square never meet
+
+rising : (ink : ℕ → Bool) (c c' r s r' s' ax ay bx by cx cy dx dy : ℕ)
+    → r + s ≡ r' + s'
+    → r * ax + s * bx ≡ r' * cx + s' * dx
+    → r * ay + s * by ≡ r' * cy + s' * dy
+    → IsInside ink
+    → IsEdge ink c east
+    → IsEdge ink c' west
+    → c' ≡ c + 641
+    → IsOn c east ax ay
+    → IsOn (next ink c east).0 (next ink c east).1 bx by
+    → IsOn c' west cx cy
+    → IsOn (next ink c' west).0 (next ink c' west).1 dx dy
+    → r + s ≡ 0
+rising ink c c' r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' is_far a b p q =
+    let b' : IsOn c south bx by = grind_qf in
+    let q' : IsOn c' north dx dy = grind_qf (inside c' edge'.0) in
+    let in-here = inside c edge.0 in
+    let in-there = inside c' edge'.0 in
+    never-rising r s r' s' ax ay bx by cx cy dx dy (64 * (c % 640) + 64 * (c / 640) + 64) total same-x same-y
+      omega omega omega omega
+
+falling : (ink : ℕ → Bool) (c c' r s r' s' ax ay bx by cx cy dx dy : ℕ)
+    → r + s ≡ r' + s'
+    → r * ax + s * bx ≡ r' * cx + s' * dx
+    → r * ay + s * by ≡ r' * cy + s' * dy
+    → IsInside ink
+    → IsEdge ink c south
+    → IsEdge ink c' north
+    → c' ≡ c + 639
+    → IsOn c south ax ay
+    → IsOn (next ink c south).0 (next ink c south).1 bx by
+    → IsOn c' north cx cy
+    → IsOn (next ink c' north).0 (next ink c' north).1 dx dy
+    → r + s ≡ 0
+falling ink c c' r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' is_far a b p q =
+    let in-here = inside c edge.0 in
+    let in-there = inside c' edge'.0 in
+    let b' : IsOn c west bx by = grind_qf in
+    let q' : IsOn c' east dx dy = grind_qf in
+    never-falling r s r' s' ax ay bx by cx cy dx dy (64 * (c % 640)) (64 * (c / 640) + 64) total same-x same-y
+      omega omega omega omega
+
+one_square : (ink : ℕ → Bool) (c c' : ℕ) (t u : Turn) (r s r' s' ax ay bx by cx cy dx dy : ℕ)
+    → r + s ≡ r' + s'
+    → r * ax + s * bx ≡ r' * cx + s' * dx
+    → r * ay + s * by ≡ r' * cy + s' * dy
+    → IsInside ink
+    → IsEdge ink c t
+    → IsEdge ink c' u
+    → column c t ≡ column c' u
+    → row c t ≡ row c' u
+    → IsOn c t ax ay
+    → IsOn (next ink c t).0 (next ink c t).1 bx by
+    → IsOn c' u cx cy
+    → IsOn (next ink c' u).0 (next ink c' u).1 dx dy
+    → (r + s ≡ 0) ⊎ ((c ≡ c') × (t ≡ u))
+one_square ink c c' east east r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inr (omega (inside c edge.0, inside c' edge'.0), refl)
+one_square ink c c' south south r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inr (omega (inside c edge.0, inside c' edge'.0), refl)
+one_square ink c c' west west r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inr (omega (inside c edge.0, inside c' edge'.0), refl)
+one_square ink c c' north north r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inr (omega (inside c edge.0, inside c' edge'.0), refl)
+one_square ink c c' east west r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inl
+      (rising ink c c' r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge'
+        (omega (inside c edge.0, inside c' edge'.0)) a b p q)
+one_square ink c c' west east r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inl
+      (total
+        ∙ rising ink c' c r' s' r s cx cy dx dy ax ay bx by (sym total) (sym same-x) (sym same-y) inside edge' edge
+          (omega (inside c edge.0, inside c' edge'.0)) p q a b)
+one_square ink c c' south north r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inl
+      (falling ink c c' r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge'
+        (omega (inside c edge.0, inside c' edge'.0)) a b p q)
+one_square ink c c' north south r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    inl
+      (total
+        ∙ falling ink c' c r' s' r s cx cy dx dy ax ay bx by (sym total) (sym same-x) (sym same-y) inside edge' edge
+          (omega (inside c edge.0, inside c' edge'.0)) p q a b)
+one_square ink c c' east south r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c' ≡ c + 1 = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+one_square ink c c' east north r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c + 640 ≡ c' = omega (inside c edge.0, inside c' edge'.0) in
+    let far : 641 ≤ c = (inside c edge.0).0 in
+    let back : c' - 640 ≡ c = omega in absurd (grind_qf back)
+one_square ink c c' south east r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c ≡ c' + 1 = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+one_square ink c c' south west r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c' ≡ c + 640 = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+one_square ink c c' west south r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c ≡ c' + 640 = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+one_square ink c c' west north r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c - 1 ≡ c' = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+one_square ink c c' north east r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c - 640 ≡ c' = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+one_square ink c c' north west r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' cols rows a b p q =
+    let near : c' - 1 ≡ c = omega (inside c edge.0, inside c' edge'.0) in absurd (grind_qf near)
+
+-- ## Any two pieces
+
+one_side : (s w b c : ℕ) → 0 < s → s ≡ w → s * b ≡ w * c → b ≡ c
+one_side s w b c some e same = eq_of_mul-eq-mul_left s some b c (rw (← e) at same)
+
+gone : (r s a b : ℕ) → r ≡ 0 → r * a + s * b ≡ s * b
+gone r s a b e = rw e omega
+
+last_gone : (r s a b : ℕ) → s ≡ 0 → r * a + s * b ≡ r * a
+last_gone r s a b e = rw e omega
+
+abbrev pub AreJoined : (ink : ℕ → Bool) (c c' : ℕ) (t u : Turn) (r s r' s' : ℕ) → Type 0
+AreJoined ink c c' t u r s r' s' =
+    ((r ≡ 0) × (s' ≡ 0) × ((next ink c t).0 ≡ c') × ((next ink c t).1 ≡ u))
+    ⊎ ((s ≡ 0) × (r' ≡ 0) × ((next ink c' u).0 ≡ c) × ((next ink c' u).1 ≡ t))
+
+pub meets : (ink : ℕ → Bool) (c c' : ℕ) (t u : Turn) (r s r' s' ax ay bx by cx cy dx dy : ℕ)
+    → 0 < r + s
+    → r + s ≡ r' + s'
+    → r * ax + s * bx ≡ r' * cx + s' * dx
+    → r * ay + s * by ≡ r' * cy + s' * dy
+    → IsInside ink
+    → IsEdge ink c t
+    → IsEdge ink c' u
+    → ((c ≡ c') × (t ≡ u) → ⊥)
+    → IsOn c t ax ay
+    → IsOn (next ink c t).0 (next ink c t).1 bx by
+    → IsOn c' u cx cy
+    → IsOn (next ink c' u).0 (next ink c' u).1 dx dy
+    → AreJoined ink c c' t u r s r' s'
+meets ink c c' t u r s r' s' ax ay bx by cx cy dx dy some total same-x same-y inside edge edge' differ a b p q =
+    let cases : ((column c t ≡ column c' u) × (row c t ≡ row c' u))
+        ⊎ ((column c t ≢ column c' u) ⊎ (row c t ≢ row c' u)) = grind in
+    elim cases [
+      | inl here ↦
+          elim (one_square ink c c' t u r s r' s' ax ay bx by cx cy dx dy total same-x same-y inside edge edge' here.0
+            here.1 a b p q) [
+            | inl none ↦ absurd omega
+            | inr same ↦ absurd (differ same)
+          ]
+      | inr apart ↦
+          let far : (x : ℕ) → ink x ≡ true → 641 ≤ x = λ x is_ink. (inside x is_ink).0 in
+          let at_ends = ends r s r' s' ax ay bx by cx cy dx dy total same-x same-y _ _ _ _
+            (across ink c t ax ay bx by inside edge a b) (across ink c' u cx cy dx dy inside edge' p q) apart in
+          elim at_ends.0 [
+            | inl r-none ↦
+                elim at_ends.1 [
+                  | inl r'-none ↦
+                      let x : bx ≡ dx = one_side s s' bx dx omega omega
+                        (sym (gone r s ax bx r-none) ∙ (same-x ∙ gone r' s' cx dx r'-none)) in
+                      let y : by ≡ dy = one_side s s' by dy omega omega
+                        (sym (gone r s ay by r-none) ∙ (same-y ∙ gone r' s' cy dy r'-none)) in
+                      let same = same_edge ink _ _ _ _ dx dy inside (next-edge ink c t far edge)
+                        (next-edge ink c' u far edge') (rw (x, y) at b) q in
+                      absurd (differ (next-injective ink c c' t u far edge edge' same.0 same.1))
+                  | inr s'-none ↦
+                      let x : bx ≡ cx = one_side s r' bx cx omega omega
+                        (sym (gone r s ax bx r-none) ∙ (same-x ∙ last_gone r' s' cx dx s'-none)) in
+                      let y : by ≡ cy = one_side s r' by cy omega omega
+                        (sym (gone r s ay by r-none) ∙ (same-y ∙ last_gone r' s' cy dy s'-none)) in
+                      let same = same_edge ink _ c' _ u cx cy inside (next-edge ink c t far edge) edge'
+                        (rw (x, y) at b) p in
+                      inl (r-none, s'-none, same.0, same.1)
+                ]
+            | inr s-none ↦
+                elim at_ends.1 [
+                  | inl r'-none ↦
+                      let x : dx ≡ ax = one_side s' r dx ax omega omega
+                        (sym (gone r' s' cx dx r'-none) ∙ (sym same-x ∙ last_gone r s ax bx s-none)) in
+                      let y : dy ≡ ay = one_side s' r dy ay omega omega
+                        (sym (gone r' s' cy dy r'-none) ∙ (sym same-y ∙ last_gone r s ay by s-none)) in
+                      let same = same_edge ink _ c _ t ax ay inside (next-edge ink c' u far edge') edge
+                        (rw (x, y) at q) a in
+                      inr (s-none, r'-none, same.0, same.1)
+                  | inr s'-none ↦
+                      let x : ax ≡ cx = one_side r r' ax cx omega omega
+                        (sym (last_gone r s ax bx s-none) ∙ (same-x ∙ last_gone r' s' cx dx s'-none)) in
+                      let y : ay ≡ cy = one_side r r' ay cy omega omega
+                        (sym (last_gone r s ay by s-none) ∙ (same-y ∙ last_gone r' s' cy dy s'-none)) in
+                      absurd (differ (same_edge ink c c' t u cx cy inside edge edge' (rw (x, y) at a) p))
+                ]
+          ]
+    ]
+
+climb : (r s r' s' a d : ℕ)
+    → r + s ≡ r' + s'
+    → 0 < d
+    → r * a + s * (a + d) ≡ r' * a + s' * (a + d)
+    → s ≡ s'
+climb r s r' s' a d total up same =
+    let rise : d * s ≡ d * s' = omega (ap (λ k. k * a) total, same) in eq_of_mul-eq-mul_left d up s s' rise
+
+-- A place on one piece is there once, since its two ends differ.
+pub once : (r s r' s' a b : ℕ)
+    → r + s ≡ r' + s'
+    → a ≢ b
+    → r * a + s * b ≡ r' * a + s' * b
+    → s ≡ s'
+once r s r' s' a b total differ same =
+    let cases : (a < b) ⊎ (b < a) = omega in
+    elim cases [
+      | inl less ↦
+          let rise : b ≡ a + (b - a) = omega in climb r s r' s' a (b - a) total omega 
+            (ap (λ z. r * a + s * z) (sym rise) ∙ (same ∙ ap (λ z. r' * a + s' * z) rise))
+      | inr more ↦
+          let fall : a ≡ b + (a - b) = omega in
+          let other : s * b + r * a ≡ s' * b + r' * a = omega same in
+          let less : r ≡ r' = climb s r s' r' b (a - b) omega omega 
+            (ap (λ z. s * b + r * z) (sym fall) ∙ (other ∙ ap (λ z. s' * b + r' * z) fall)) in omega
+    ]
