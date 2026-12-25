@@ -413,8 +413,9 @@ export const sceneAt = (m, s = style) => {
     const hidden = edge.kind === 'back'
     for (const other of edges) {
       if (other === edge) continue
-      const free = distanceTo(other, p) - other.base - s.gap
       const { face, end, sharp } = edge.ties.get(other)
+      if (face && end === undefined && !beds.includes(face)) continue
+      const free = distanceTo(other, p) - other.base - s.gap
       const both = Math.min(edge.firm, other.firm)
       const short = Math.min(s.wobble - own, free)
       let value = end === undefined ? mix(free, 6 * (free + 3.5), both) : 6 * (free + s.gap + 3)
@@ -467,7 +468,8 @@ export const sceneAt = (m, s = style) => {
     const [bed] = rim.sides[0].beds
     rim.cut = rim.length * mix((1 + Math.abs(lean[rim.i])) / 2, 0, settled * smoothstep(0.2, 0.8, hidden / (shown + hidden)))
     rim.fading = settled * smoothstep(15, s.closed, shown)
-    rim.clear = rim.length - advance(rim, shadesOf(rim, fronts.filter(({ fj, fk }) => fj !== bed && fk !== bed)).reverse())
+    const shades = shadesOf(rim, fronts.filter(({ fj, fk }) => fj !== bed && fk !== bed))
+    rim.covered = [advance(rim, shades), rim.length - advance(rim, [...shades].reverse())]
     for (const flank of rim.sides) flank.slot = slotAt(rim, flank, ...rim.skews[flank.side], 0)
   }
   for (const front of fronts) {
@@ -627,7 +629,7 @@ export const sceneAt = (m, s = style) => {
     }
   }
 
-  const uncovered = (edge, x) => (edge.kind === 'rim' ? 1 - edge.fading * smoothstep(0, edge.pitch / 2, edge.clear - x) : 1)
+  const uncovered = (edge, x) => (edge.kind === 'rim' ? 1 - edge.fading * smoothstep(0, edge.pitch / 2, Math.min(x - edge.covered[0], edge.covered[1] - x)) : 1)
   const stroke = (edge, x, flank, weight) => {
     const shown = weight * opened(flank) * smoothstep(0, 4, Math.min(x, edge.length - x))
     if (shown > 0) barb(edge, x, flank, shown)
