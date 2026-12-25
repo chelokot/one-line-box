@@ -168,6 +168,9 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
         else stroke(edge, x, flank, grown * held)
       })
       spread(ruler, [{ x: a, held: ends[0].held }, { x: b, held: ends[1].held }], (x, weight) => stroke(edge, x, flank, grown * weight))
+      if (edge.kind === 'rim') continue
+      if (from === 0) for (let x = a - edge.pitch; x > 0; x -= edge.pitch) stroke(edge, x, flank, grown * edge.firm * near.held)
+      if (to === edge.length) for (let x = b + edge.pitch; x < edge.length; x += edge.pitch) stroke(edge, x, flank, grown * edge.firm * far.held)
     }
     if (edge.kind === 'front') for (const { before, after, marks, lids, grown } of edge.knots) {
       const { weight } = lids.get(flank.side)
