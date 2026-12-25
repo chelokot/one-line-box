@@ -540,7 +540,7 @@ export const sceneAt = (m, s = style) => {
     }
     const whole = passed[slices]
     const count = Math.floor(whole)
-    const born = smoothstep(0.3, 0.7, whole - count)
+    const born = smoothstep(0.15, 0.85, whole - count)
     if (count + born === 0) return
     const placeOf = (strokes) => {
       const sought = clamp((strokes * whole) / (count + born), 0, whole)

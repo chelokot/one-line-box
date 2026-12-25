@@ -6,7 +6,7 @@ const BLEND = 2.4
 const NECK = 0.8
 const LEVELS = 128
 const RETREAT = 15
-const POCKET = 250
+const POCKET = 900
 const BRIDGE = 1.3
 const BARRIER = 30
 
@@ -121,8 +121,10 @@ const drain = (field) => {
   const seen = framed(field)
   const buckets = Array.from({ length: LEVELS + 1 }, () => [])
   const travelled = new Float32Array(values.length)
+  const entrance = new Float32Array(values.length)
   const offer = (cell, neck, distance) => {
     seen[cell] = 1
+    entrance[cell] = neck
     const free = values[cell]
     travelled[cell] = free > neck || distance > field.step ? distance : 0
     buckets[Math.floor((Math.min(neck, free) / NECK) * LEVELS + 1e-6)].push(cell)
@@ -132,10 +134,10 @@ const drain = (field) => {
   for (const room of rooms) for (const cell of room) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
   const drained = values.map((value, cell) => (value > 0 && !seen[cell] ? -value : value))
   for (let level = LEVELS; level >= 0; level--) {
-    const neck = (level / LEVELS) * NECK
     for (let n = 0; n < buckets[level].length; n++) {
       const cell = buckets[level][n]
-      drained[cell] = Math.min(values[cell], (RETREAT * neck) / (NECK * (1 + 1e-3) - neck) - travelled[cell] - 1e-3)
+      const neck = Math.min(entrance[cell], values[cell])
+      drained[cell] = Math.min(values[cell], (RETREAT * entrance[cell]) / (NECK * (1 + 1e-3) - entrance[cell]) - travelled[cell] - 1e-3)
       for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, neck, travelled[cell] + field.step)
     }
   }
