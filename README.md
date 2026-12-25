@@ -12,11 +12,11 @@ Full quality films are in the [releases](https://github.com/chelokot/one-line-bo
 
 ## Can the drawing be a continuous function of the rotation?
 
-**Yes.** The version tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous) does it.
+**Yes.** The first version, tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous), does it with plain corners. The current one keeps almost all of it while drawing after Foust.
 
-![The continuous version](images/continuous.gif)
+![The first, plain version](images/continuous.gif)
 
-Checked on 2160 half-degree steps along six full circles around the box. Wherever the line moved by more than 6 units, the step was halved again and again to see whether a jump remains. The largest was 1.06 units on a box about 500 units wide, with the line sampled on a grid of 1 unit. This is a measurement and not a formal proof. One of the 2160 frames also had a stray second loop.
+The plain version was checked on 2160 half-degree steps along six full circles around the box. Wherever the line moved by more than 6 units, the step was halved again and again to see whether a jump remains. The largest was 1.06 units on a box about 500 units wide, with the line sampled on a grid of 1 unit. This is a measurement and not a formal proof. One of the 2160 frames also had a stray second loop.
 
 What makes it hard, and how it is solved:
 
@@ -24,22 +24,26 @@ What makes it hard, and how it is solved:
 2. **When the box turns, the passage has to move to another beam.** Closing one and opening another is a jump, so the passage slides along the beams instead.
 3. **Faces and strokes appear and disappear.** A face seen edge-on folds flat first. A new stroke is born with zero length and grows.
 
-The price is speed. The line never jumps, but it sometimes has to hurry: in the fastest 1% of half-degree steps some point travels 180 units or more.
+The price is speed. The line does not jump, but it sometimes has to hurry: in the fastest 1% of half-degree steps some point of the plain version travels 180 units or more.
 
-The final version draws much closer to Foust's style and gives part of this up. Large shapes still move smoothly (the median point moves 0.64 units per 0.3°), but 57 of 200 checked steps contain a local jump above 2 units, the largest 36. They happen where strokes pinch together near corners.
+The first version in Foust's style lost the continuity and trembled. Nothing fundamental was in the way, only the construction: strokes were spread evenly between two ends, so one new stroke pushed all the others. Now every stroke stays where it is and a new one grows beside the passage.
 
-| | `continuous` | final |
-|---|---|---|
-| One line | 2159 of 2160 frames | 1500 of 1500 angles spread over the sphere, 2400 of 2400 film frames |
-| Largest jump found | 1.06 units | 36 units |
-| Corners, crossings, depth | plain | after Foust |
+| | plain | after Foust, before | after Foust, now |
+|---|---|---|---|
+| One line | 2159 of 2160 frames | 1500 of 1500 angles | 1500 of 1500 angles spread over the sphere |
+| Steps of 0.3° with a jump above 2 units | 0 | 57 of 200 | 4 of 420 |
+| Largest jump found | 1.06 units | 36 units | 13 units |
+| Points that tremble | 1.7% | 13.6% | 4.6% |
+| Trained critic, lower is better | not measured | 0.68 | 0.65 |
+
+A point trembles when its motion changes by more than 1 unit from one 60 fps frame to the next. The two larger of the jumps that are left happen at the moment a face turns out of view.
 
 ## Is it as good as Foust?
 
 **No, but it got much closer.** Two critics were built to answer this without mercy.
 
-- **A trained critic** learned his hand from 25 of his other works and then had to tell small patches of his box from patches of mine. 1.0 means it always can, 0.5 means it is guessing. It went from **0.94 to 0.68**, the last number on angles never used for tuning.
-- **A blind judge**, a fresh model each time, saw his box and mine shuffled, unlabelled, redrawn with the same pen. In nine rounds it was never fooled: his gets about 90% "drawn by a human", mine 4 to 7% in the last one. In that round my best view got 7/10 for beauty and 9/10 for reading as a 3D box, his got 8 and 8.
+- **A trained critic** learned his hand from 25 of his other works and then had to tell small patches of his box from patches of mine. 1.0 means it always can, 0.5 means it is guessing. It went from **0.94 to 0.65**, the last number on angles never used for tuning.
+- **A blind judge**, a fresh model each time, saw his box and mine shuffled, unlabelled, redrawn with the same pen. In nine rounds it was never fooled: his gets about 90% "drawn by a human", mine 4 to 7% in the last one. In that round my best view got 7/10 for beauty and 9/10 for reading as a 3D box, his got 8 and 8. The judge has not seen the current version yet.
 
 What still gives it away, in the judge's words: visible passages that only join loops, hidden beams ending in the same rounded cap, and corners that all follow one rule where Foust invents each one.
 
@@ -62,7 +66,7 @@ Needs Node 24 and ffmpeg with `libopenh264`. No dependencies.
 
 ## How it was done
 
-One afternoon of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and seven messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and nine messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -157,4 +161,16 @@ One afternoon of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6)
 
 *His near strokes turn out to be as fine as the far ones, and his hand wanders more. The biggest late gain, 0.76 to 0.68:*
 
-![Final](images/8-finer.png)
+![Finer strokes](images/8-finer.png)
+
+### 20:20
+
+> why did you send two videos? explain difference shortly  
+
+### 20:23
+
+> Is there anything fundamental preventing us from having both? I'll give you feedback on things that are bad in "as good as Foust's" version later, first I'd like to see the unified version, sounds good to you? Result is pretty cool already. I guess what I imagined is possible. Lot of still frames are not bad, and animation seems pretty continuous, I'm quite invested in this now. But still a bit rough sometimes, trembling weirdly etc. But we'll get there  
+
+*Claude works for almost two hours. One version with both, and narrow faces no longer lose their tips:*
+
+![Unified](images/9-unified.png)
