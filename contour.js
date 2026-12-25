@@ -3,15 +3,15 @@ import { clamp, smoothstep } from './vector.js'
 const REACH = 6
 const BLOCK = 4
 const BLEND = 2.4
-const NECK = 0.8
+const NECK = 0.7
 const LEVELS = 128
 const RETREAT = 15
 const POCKET = 250
 const FACE = 800
-const BRIDGE = 1.3
+const BRIDGE = 1
 const BARRIER = 30
 
-export const fieldOf = ({ outside, capsules }, extent, step) => {
+export const fieldOf = ({ outside, capsules, passages }, extent, step) => {
   const columns = Math.floor((2 * extent) / step) + 1
   const values = new Float32Array(columns * columns)
   for (let j = 0; j < columns; j += BLOCK) for (let i = 0; i < columns; i += BLOCK) {
@@ -21,6 +21,16 @@ export const fieldOf = ({ outside, capsules }, extent, step) => {
     const far = Math.abs(middle) > 1.5 * BLOCK * step + REACH
     for (let y = j; y < bottom; y++) for (let x = i; x < right; x++) values[y * columns + x] = far ? middle : -outside(x * step - extent, y * step - extent)
   }
+  const field = { values, columns, step, extent }
+  stamp(field, capsules, (value, d) => {
+    const blend = BLEND - Math.abs(d - value)
+    return Math.min(value, d) - (blend > 0 ? (blend * blend) / (4 * BLEND) : 0)
+  })
+  stamp(field, passages, (value, d) => Math.max(value, -d))
+  return [bridge, drain].reduce((previous, open) => open(invert(open(invert(previous)))), field)
+}
+
+const stamp = ({ values, columns, step, extent }, capsules, merge) => {
   for (const [ax, ay, bx, by, ra, rb] of capsules) {
     const reach = Math.max(ra, rb) + REACH
     const dx = bx - ax
@@ -35,12 +45,9 @@ export const fieldOf = ({ outside, capsules }, extent, step) => {
       t = t < 0 ? 0 : t > 1 ? 1 : t
       const d = Math.sqrt((px - dx * t) ** 2 + (py - dy * t) ** 2) - ra - (rb - ra) * t
       const n = j * columns + i
-      const blend = BLEND - Math.abs(d - values[n])
-      if (d < values[n]) values[n] = d
-      if (blend > 0) values[n] -= (blend * blend) / (4 * BLEND)
+      values[n] = merge(values[n], d)
     }
   }
-  return [bridge, drain].reduce((field, open) => open(invert(open(invert(field)))), { values, columns, step, extent })
 }
 
 const invert = (field) => ({ ...field, values: field.values.map((value) => -value) })

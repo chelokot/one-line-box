@@ -13,7 +13,7 @@ export const style = {
   open: 6,
   thin: 38,
   slit: 11.5,
-  hub: 12,
+  hub: 15,
   gap: 5.5,
   tuck: 1.5,
   skewSoftness: 0.2,
@@ -28,13 +28,17 @@ export const style = {
   upright: 0.1,
   spare: 25,
   steepness: 5,
+  turn: 20,
+  berth: 2.5,
+  passage: 2,
 }
 
 const AXES = [0, 1, 2]
 const FAR = 1e3
+const UNBORN = -3
+const SAMPLES = 120
 const NEAR = 24
 const LEAD = 3
-const RANK = { back: 0, rim: 1, front: 2 }
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1]
 const minus = (p, q) => [p[0] - q[0], p[1] - q[1]]
 const others = (i) => [(i + 1) % 3, (i + 2) % 3]
@@ -111,7 +115,8 @@ export const sceneAt = (m, s = style) => {
       const size = 1 + s.depth * AXES.reduce((depth, n) => depth + (eye[n] * middle[n] * s.half[n]) / Math.hypot(s.half[j], s.half[k]), 0)
       const beam = s.beam * size
       const pitch = s.pitch * mix(1, size, s.stretch)
-      const width = kind === 'rim' ? 0 : size * mix(s.hairline, s.corridor, smoothstep(s.closed, s.thin, Math.min(fj.thickness, fk.thickness)))
+      const slimmest = Math.min(fj.thickness, fk.thickness)
+      const width = kind === 'rim' ? 0 : size * mix(s.hairline * smoothstep(0, s.closed, slimmest), s.corridor, smoothstep(s.closed, s.thin, slimmest))
       edges.push({ name: `${kind} ${'xyz'[i]}${tj > 0 ? '+' : '-'}${tk > 0 ? '+' : '-'}`, i, j, k, tj, tk, fj, fk, kind, heading, hub, tail, length, direction, normal: [-direction[1], direction[0]], solid, firm, beam, pitch, width, base: kind === 'rim' ? 0 : width })
     }
   }
@@ -119,6 +124,7 @@ export const sceneAt = (m, s = style) => {
   const backs = edges.filter(({ kind }) => kind === 'back')
   const distanceTo = (edge, p) => segmentDistance(p[0], p[1], edge.hub[0], edge.hub[1], edge.tail[0], edge.tail[1])
   const along = (edge, x) => [edge.tail[0] + edge.direction[0] * x, edge.tail[1] + edge.direction[1] * x]
+  const beside = (edge, side, x, height) => [0, 1].map((n) => edge.tail[n] + edge.direction[n] * x + edge.normal[n] * side * height)
   const shareOf = (edge, p) => clamp(dot(minus(p, edge.tail), edge.direction), 0, edge.length)
 
   const crossing = (i, side) => {
@@ -225,7 +231,7 @@ export const sceneAt = (m, s = style) => {
   const cornerOf = (edge, end) => spot(edge.i, end, edge.j, edge.tj, edge.k, edge.tk).join()
   const surplus = new Map()
   for (const edge of backs) {
-    const steps = Math.ceil(edge.length / 3)
+    const steps = SAMPLES
     const samples = Array.from({ length: steps + 1 }, (_, n) => shade(along(edge, (edge.length * n) / steps), edge))
     const u = (n) => (edge.length * n) / steps
     const advance = (list, steepness = s.steepness) => list.reduce((reach, c, n) => {
@@ -237,6 +243,7 @@ export const sceneAt = (m, s = style) => {
     edge.inner = advance([...samples].reverse())
     const beside = fronts.filter(({ i }) => i === edge.i)
     const parallel = samples.map((_, n) => shade(along(edge, u(n)), edge, beside))
+    edge.tucked = [0, 0]
     edge.clear = [parallel, [...parallel].reverse()].map((list) => advance(list, 4 * s.steepness))
     edge.middle = s.steepness * Math.max(0, samples[Math.floor(steps / 2)])
     if (turning[edge.i]) continue
@@ -270,7 +277,8 @@ export const sceneAt = (m, s = style) => {
     })
     const best = crossings.reduce((p, q) => (q.weight > p.weight ? q : p), { weight: 0 })
     front.met = best
-    const tighter = (1 - best.weight) * Math.max(0, s.slit - front.width - front.pitch / 4)
+    front.here = smoothstep(0, 2 * s.slit, Math.min(front.cut, front.length - front.cut))
+    const tighter = front.here * (1 - best.weight) *Math.max(0, s.slit - front.width - front.pitch / 4)
     front.pieces[0][1] += tighter
     front.pieces[1][0] -= tighter
     if (best.weight === 0) continue
@@ -293,10 +301,10 @@ export const sceneAt = (m, s = style) => {
     const [head, foot] = [-edge.heading, edge.heading].map((end) => edge.width - narrowest(edge, end))
     for (const [from, to] of edge.pieces) {
       const [start, end] = [Math.max(from, head), Math.min(to, edge.length - foot)]
-      const radius = edge.width * clamp((end - start) / 8, 0, 1)
+      const radius = mix(UNBORN, edge.width, clamp((end - start) / 8, 0, 1))
       if (end > start) capsules.push([...along(edge, start), ...along(edge, end), radius, radius, `${edge.name} corridor`])
       if (edge.kind !== 'front') continue
-      const corner = edge.pitch / 4
+      const corner = mix(UNBORN, edge.pitch / 4, clamp((end - start) / 8, 0, 1))
       for (const [tip, way] of [[end, 1], [start, -1]]) {
         const shoulder = Math.max(0, radius - corner) * smoothstep(0, 12, Math.min(tip, edge.length - tip))
         const [x, y] = along(edge, tip + way * shoulder)
@@ -350,9 +358,10 @@ export const sceneAt = (m, s = style) => {
   const cornersOf = (edge) => [-1, 1].map((t) => cornerOf(edge, t))
   const meeting = (edge, other) => [-1, 1].find((t) => cornersOf(other).includes(cornerOf(edge, t)))
   for (const edge of edges) edge.ties = new Map(edges.filter((other) => other !== edge).map((other) => [other, { face: shared(edge, other), end: meeting(edge, other) }]))
-  const beats = (edge, other) => RANK[edge.kind] > RANK[other.kind]
-  const cornerAt = (edge, end, { beds, side }) => {
-    const face = beds.find((bed) => [...edge.ties].some(([other, tie]) => tie.end === end && tie.face === bed && other.kind !== 'rim')) ?? beds[0]
+  const look = ({ seen, thickness }) => (seen ? 1 : -1) * smoothstep(0, s.turn, thickness)
+  const beyondOf = (edge, face) => (edge.fj === face ? edge.fk : edge.fj)
+  const dominance = (edge, other, face) => clamp(look(beyondOf(edge, face)) - look(beyondOf(other, face)), -1, 1)
+  const cornerAt = (edge, end, side, face) => {
     const inward = end === edge.heading ? -1 : 1
     const [inner, outer] = edge.skews[side].map((skew) => skew * inward)
     const n = face.i === edge.j ? edge.k : edge.j
@@ -369,13 +378,22 @@ export const sceneAt = (m, s = style) => {
     const margin = ((other?.base ?? 0) + s.gap) / Math.max(b, 0.25)
     const reach = Math.max(...[[0, inner], [1, 0], [2, arm]].map(([beams, shift]) => Math.min(edge.base + beams * edge.beam, 0.5 * l * b) * slope - shift * edge.beam))
     const calm = smoothstep(15, 60, face.thickness)
-    if (other?.kind === edge.kind) {
-      const half = clamp((1 + a) / Math.max(b, 0.1), 0, 2)
-      return { meets: true, calm, bend: [-inward * half, inward * half], step: Math.max(0.5 * edge.pitch, (edge.base + edge.beam) * half) }
-    }
-    return { wins: !other || beats(edge, other), calm, inward, slope, bend: [null, inward * arm], step: mix(0.5 * edge.pitch, clamp(margin + reach, 0.5 * edge.pitch, s.blunt * edge.pitch), calm) }
+    const won = other ? dominance(edge, other, face) : 1
+    const half = clamp((1 + a) / Math.max(b, 0.1), 0, 2)
+    const held = 1 + Math.min(0, won)
+    const wins = Math.max(0, won)
+    const met = Math.max(0.5 * edge.pitch, (edge.base + edge.beam) * half)
+    const marched = mix(0.5 * edge.pitch, clamp(margin + reach, 0.5 * edge.pitch, s.blunt * edge.pitch), calm)
+    return { held, wins, calm, inward, slope, turned: [held * calm * (1 - wins), held * calm], bend: [-inward * half, inward * mix(half, arm, wins)], step: held * mix(met, marched, wins) }
   }
-  for (const edge of edges) for (const flank of edge.sides) flank.ends = [-edge.heading, edge.heading].map((end) => cornerAt(edge, end, flank))
+  for (const edge of edges) for (const flank of edge.sides) flank.ends = [-edge.heading, edge.heading].map((end) => {
+    const near = (1 + look(faceAt(edge.i, end))) / 2
+    const shares = flank.beds.length > 1 ? [near, 1 - near] : [1]
+    const corners = flank.beds.map((bed, n) => ({ share: shares[n], ...cornerAt(edge, end, flank.side, bed) }))
+    const blend = (value) => corners.reduce((sum, corner) => sum + corner.share * value(corner), 0)
+    const turned = [0, 1].map((half) => blend((corner) => corner.turned[half]))
+    return { corners, held: blend(({ held }) => held), step: blend(({ step }) => step), turned, bend: [0, 1].map((half) => (turned[half] ? blend((corner) => corner.turned[half] * corner.bend[half]) / turned[half] : 0)) }
+  })
   const past = (edge, p) => {
     const q = minus(p, edge.tail)
     const across = dot(q, edge.normal)
@@ -400,16 +418,15 @@ export const sceneAt = (m, s = style) => {
       const { face, end } = edge.ties.get(other)
       const both = Math.min(edge.firm, other.firm)
       const short = Math.min(s.wobble - own, free)
-      let value = 6 * (free + (end === undefined ? 3.5 : s.gap + 3))
-      if (beds.includes(face) && end !== undefined) {
-        value = beats(edge, other)
-          ? 6 * (free + 1.5)
-          : Math.max(6 * (free + 1.5 - 2 * other.beam), edge.kind === other.kind ? 3 * (free + s.gap + 2 - own) : short)
-      } else if (beds.includes(face)) {
+      let value = end === undefined ? mix(free, 6 * (free + 3.5), both) : 6 * (free + s.gap + 3)
+      if (beds.includes(face)) {
         const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
-        value = 2 * (free * share - (own + 2) * (1 - share))
+        const won = dominance(edge, other, face)
+        const [ahead, level, back] = [6 * (free + 1.5), 3 * (free + s.gap + 2 - own), short].map((room, n) => (n ? Math.max(6 * (free + 1.5 - 2 * other.beam), room) : room))
+        const within = end === undefined ? 2 * (free * share - (own + 2) * (1 - share)) : won > 0 ? mix(level, ahead, won) : mix(level, back, -won)
+        value = mix(value, within, face.open)
       } else if (hidden && other.kind !== 'back' && end === undefined) {
-        value = Math.max(6 * (free + 1 - Math.max(0, 2 * other.beam - Math.max(0, past(other, p)))), mix(short, free - 2 * other.beam, both))
+        value = mix(free, Math.max(6 * (free - 0.5 - Math.max(0, 2 * other.beam - Math.max(0, past(other, p)))), free - 2 * other.beam), both)
       } else if (!hidden && other.kind === 'back' && end === undefined) {
         let apart = FAR
         for (const { ends, length, width } of other.lanes) apart = Math.min(apart, segmentDistance(...p, ...ends) - width - s.gap - 1 + 8 * Math.max(0, 8 - length))
@@ -425,7 +442,8 @@ export const sceneAt = (m, s = style) => {
     if (!best) continue
     for (const flank of front.sides) {
       const [inner, outer] = front.skews[flank.side]
-      flank.slot = { x: front.cut - inner * front.beam, inner, outer, weight: 0 }
+      const { here } = front
+      flank.slot = { x: front.cut - inner * front.beam * here, inner, outer, weight: 0, here }
       if (best.weight === 0) continue
       const { back, y } = best
       const bend = (inner + outer) / 2
@@ -436,13 +454,14 @@ export const sceneAt = (m, s = style) => {
       const weight = best.weight * smoothstep(0, 0.5, away) * smoothstep(2.2, 1.3, away)
       if (weight === 0) continue
       const [low, high] = [mix(inner, bend - slope, weight), mix(outer, bend + slope, weight)]
-      const x = front.cut - low * front.beam
-      flank.slot = { x, inner: low, outer: high, weight }
-      const spotAt = (t, height) => [front.tail[0] + front.direction[0] * t + front.normal[0] * flank.side * height, front.tail[1] + front.direction[1] * t + front.normal[1] * flank.side * height]
-      const way = [along(back, open), spotAt(x + front.beam * high, front.base + 2 * front.beam), spotAt(x, front.base + front.beam), spotAt(x + front.beam * low, front.base + back.pitch / 4)]
+      const x = front.cut - low * front.beam * here
+      flank.slot = { x, inner: low, outer: high, weight, here, back, turn: Math.max(0.3, Math.abs(across)) }
+      back.tucked[across > 0 ? 1 : 0] = weight
+      const spotAt = (t, height) => beside(front, flank.side, t, height)
+      const way = [along(back, open), spotAt(x + front.beam * high, front.base + 2 * front.beam), spotAt(x, front.base + front.beam), spotAt(x + front.beam * low, front.base + back.pitch / 4 + s.berth)]
       const spans = way.slice(1).map((p, n) => Math.hypot(...minus(p, way[n])))
       let left = weight * (spans[0] + spans[1] + spans[2])
-      const radius = (front.pitch / 4) * clamp(left / 8, 0, 1)
+      const radius = mix(UNBORN, front.pitch / 4, clamp(left / 8, 0, 1))
       for (let n = 0; n < 3 && left > 0; n++) {
         const t = Math.min(1, left / (spans[n] || 1))
         const ends = [...way[n], ...mixPoint(way[n], way[n + 1], t)]
@@ -453,25 +472,83 @@ export const sceneAt = (m, s = style) => {
     }
   }
 
+  const opened = ({ beds }) => Math.max(...beds.map(({ open }) => open))
   const bendAt = (edge, x, { side, ends, slot }) => {
-    const near = slot ? 1 - smoothstep(0.8 * edge.pitch, 5 * edge.pitch, Math.abs(x - slot.x)) : 0
-    const turned = ends.map(({ wins, meets, calm, step }, n) => (wins || meets ? calm * (1 - smoothstep(0, s.fan * edge.pitch, (n ? edge.length - x : x) - step)) : 0))
-    return [slot?.inner ?? 0, slot?.outer ?? 0].map((tucked, half) => ends.reduce((skew, { bend }, n) => mix(skew, bend[half] ?? skew, turned[n]), mix(edge.skews[side][half] + s.wander * drift(edge, x, side * (1 + half)), tucked, near)))
+    const near = slot ? slot.here * (1 - smoothstep(0.8 * edge.pitch, 5 * edge.pitch, Math.abs(x - slot.x))) : 0
+    const fade = ends.map(({ step }, n) => 1 - smoothstep(0, s.fan * edge.pitch, (n ? edge.length - x : x) - step))
+    return [slot?.inner ?? 0, slot?.outer ?? 0].map((tucked, half) => mix(ends.reduce((skew, { bend, turned }, n) => mix(skew, bend[half], turned[half] * fade[n]), edge.skews[side][half] + edge.heading * s.wander * drift(edge, x, side * (1 + half))), tucked, near))
   }
   const drift = (edge, x, voice) => {
-    const phase = edge.i * 2.1 + edge.tj * 1.3 + edge.tk * 0.7 + voice * 2.9
-    return (Math.sin(x / 13 + phase) + Math.sin(x / 31 + 1.7 * phase) + Math.sin(x / 7.3 - phase)) / 3
+    const phase = edge.i * 2.1 + edge.tj * 1.3 + edge.tk * 0.7 + voice * edge.heading * 2.9
+    const place = edge.heading * (2 * x / edge.length - 1) * s.half[edge.i]
+    return (Math.sin(place / 13 + phase) + Math.sin(place / 31 + 1.7 * phase) + Math.sin(place / 7.3 - phase)) / 3
   }
-  const plug = (edge, x, flank, { inward, slope, calm }, end) => {
+  const within = (face, height) => Math.min(height, 0.6 * face.thickness)
+  const passages = []
+  const reserve = (points, wide) => {
+    if (wide <= 0) return
+    const radius = mix(UNBORN, s.passage, wide)
+    for (let n = 1; n < points.length; n++) passages.push([...points[n - 1], ...points[n], radius, radius])
+  }
+  const leaving = smoothstep(0.3, 0, joined)
+  const corners = hubs.length < 3 ? [] : hubs.map((hub, n) => {
+    const next = hubs[(n + 1) % 3]
+    const { face } = hub.ties.get(next)
+    const edge = wheelOf(face, hub) * hub.heading > 0 ? hub : next
+    const flank = edge.sides.find(({ beds }) => beds[0] === face)
+    const far = flank.ends[1]
+    const last = edge.length - far.step
+    const [inner, outer] = bendAt(edge, last, flank)
+    const lip = [edge.length - s.hub + edge.width + s.passage, edge.width + s.passage]
+    const bends = [lip, lip, [last + inner * edge.beam, edge.base + s.passage], [last - edge.pitch / 2, edge.base + edge.beam], [last - edge.pitch / 2 + outer * edge.beam, edge.base + 2 * edge.beam + s.passage], [last - edge.pitch / 2 + outer * edge.beam, edge.base + 3 * edge.beam]]
+    const needed = Math.max(leaving, ...[hub, next].map(({ here }) => (here === undefined ? 0 : 1 - here)))
+    return { face, far, needed, path: bends.map(([x, height]) => beside(edge, flank.side, x, within(face, height))) }
+  })
+  for (const { face, path } of corners) reserve([hubs[0].hub, ...path], leaving * face.open)
+  for (const front of fronts) {
+    if (!front.met) continue
+    const gate = along(front, front.cut)
+    for (const { side, beds: [face], slot } of front.sides) {
+      const { x, inner, outer, weight, here, back, turn } = slot
+      const apart = (front.pitch * Math.hypot(1, 0.8 * inner) * mix(0.5, 1, weight) * weight) / 2
+      const beyond = weight > 0 ? (smoothstep(0, 0.2, weight) * (back.width + 2 * back.beam + 2 * s.gap)) / turn : 0
+      const corner = front.cut > front.length / 2 ? corners.find((c) => c.face === face)?.path : undefined
+      for (const way of weight > 0 ? [1, -1] : [1]) {
+        const root = x + way * apart
+        const [mouth, tip] = [front.pitch / 4, root + outer * front.beam]
+        const straight = [[front.cut, 0.8 * front.base], [root + inner * (front.beam - mouth), front.base + mouth], [root, front.base + front.beam], [tip, front.base + 2 * front.beam + s.passage], [tip + way * beyond, front.base + 2 * front.beam + s.passage], [tip + way * beyond, front.base + 3 * front.beam]].map(([t, height]) => beside(front, side, t, within(face, height)))
+        reserve([gate, ...(corner ? straight.map((p, n) => mixPoint(corner[n], p, here)) : straight)], face.open)
+      }
+    }
+    for (const { side, beds: [face], ends } of front.sides) for (const back of backs) {
+      const det = cross2(front.direction, back.direction)
+      const steep = smoothstep(0.15, 0.35, Math.abs(det))
+      if (steep === 0) continue
+      const height = front.base + 2 * front.beam + s.passage
+      const from = minus(back.tail, beside(front, side, 0, height))
+      const [x, y] = [cross2(from, back.direction) / det, cross2(from, front.direction) / det]
+      const later = dot(back.direction, front.normal) * side > 0 ? 1 : 0
+      const [[, low], [high]] = back.pieces
+      const [short, shown] = later ? [high - y, back.length - high] : [y - low, low]
+      const spread = (back.width + 2 * back.beam + 2 * s.gap) / Math.max(0.3, Math.abs(det))
+      const wide = steep * back.firm * smoothstep(height, 1.6 * height, face.thickness) * smoothstep(-10, 10, Math.min(x, front.length - x)) * smoothstep(back.width + 14, back.width + 6, short * Math.abs(det)) * smoothstep(0, 10, shown) * smoothstep(0.4, 0.2, back.tucked[later])
+      reserve([x - spread, x + spread].map((t) => beside(front, side, clamp(t, ends[0].step, Math.max(ends[0].step, front.length - ends[1].step)), height)), wide)
+    }
+  }
+  for (const { far, needed } of corners) far.held *= 1 - needed
+
+  const plug = (edge, x, flank, { share, wins, inward, slope, calm }, end) => {
     const [inner, outer] = bendAt(edge, x, flank)
     const across = (h) => edge.base + h * edge.beam
     const shift = (h) => edge.beam * (h < 1 ? inner * (1 - h) : outer * (h - 1))
     const inside = (h) => inward * (x - end + shift(h)) - across(h) * slope
-    let top = 0
-    while (top < 2 && inside(top) > 0) top += 0.05
+    const [low, bend] = [0, 1].map((h) => Math.max(0, inside(h)) / edge.beam)
+    const top = Math.min(2, s.steepness * low, low > 0 && inside(1) < 0 ? inside(0) / (inside(0) - inside(1)) : 2, 1 + s.steepness * bend, bend > 0 && inside(2) < 0 ? 1 + inside(1) / (inside(1) - inside(2)) : 2)
     const at = (h) => [0, 1].map((n) => edge.tail[n] + edge.direction[n] * (x + shift(h)) + edge.normal[n] * flank.side * across(h))
     const root = [0, 1].map((n) => edge.tail[n] + edge.direction[n] * (x + shift(0)))
-    const radius = edge.pitch / 4 * 1.3 * calm
+    const grown = opened(flank) * share * wins * calm * clamp(2 * top, 0, 1) * smoothstep(0, edge.pitch / 2, inward * (x - end))
+    if (grown === 0) return
+    const radius = mix(UNBORN, 1.3 * edge.pitch / 4, grown)
     const line = [root, at(0), at(Math.min(top, 1)), at(top)]
     for (let n = 1; n < line.length; n++) capsules.push([...line[n - 1], ...line[n], radius, radius, `${edge.name} plug`])
   }
@@ -492,7 +569,7 @@ export const sceneAt = (m, s = style) => {
     let rooted = smoothstep(rim ? -LEAD : -1, rim ? -0.5 : -0.2, outside(...root))
     for (const [from, to] of edge.pieces ?? []) {
       const inside = Math.min(from === 0 ? FAR : x + lower - from, to === length ? FAR : to - x - lower) + (edge.kind === 'front' ? edge.width : 0)
-      rooted = Math.max(rooted, to - from > 2 ? smoothstep(-0.6 * edge.width, edge.pitch * 0.2, inside) * clamp((to - from) / 8, 0, 1) : 0)
+      rooted = Math.max(rooted, smoothstep(-0.6 * edge.width, edge.pitch * 0.2, inside) * clamp((to - from - 2) / 8, 0, 1))
     }
     const share = weight * rooted
     if (share <= 0) return
@@ -515,20 +592,24 @@ export const sceneAt = (m, s = style) => {
     }
     let left = (Math.min(u, reach) - edge.pitch / 4) * share + lead
     if (left <= lead) return
-    const thickness = edge.pitch / 4 * weight * clamp((left - lead) / 6, 0, 1)
+    const grown = weight * clamp((left - lead) / 6, 0, 1)
+    const spans = knots.slice(1).map(([a, b], n) => Math.hypot(a - knots[n][0], b - knots[n][1]))
+    const radii = spans.map((l, n) => mix(UNBORN, (edge.pitch / 4) * (l ? (knots[n + 1][0] - knots[n][0]) / l : 1), grown))
+    const joints = [radii[0], (radii[0] + radii[1]) / 2, (radii[1] + radii[2]) / 2, radii[2]]
     for (let n = 0; n < 3 && left > 0; n++) {
-      const [a0, b0] = knots[n]
-      const [a1, b1] = knots[n + 1]
-      const l = Math.hypot(a1 - a0, b1 - b0)
-      if (l === 0) continue
-      const t = Math.min(1, left / l)
-      const radius = (thickness * Math.abs(a1 - a0)) / l
-      capsules.push([...point(a0, b0), ...point(mix(a0, a1, t), mix(b0, b1, t)), radius, radius, `${edge.name} barb`])
-      left -= l
+      if (spans[n] === 0) continue
+      const t = Math.min(1, left / spans[n])
+      const [from, to] = [knots[n], mixPoint(knots[n], knots[n + 1], t)].map(([across, shift]) => point(across, shift))
+      capsules.push([...from, ...to, joints[n], mix(joints[n], joints[n + 1], t), `${edge.name} barb`])
+      left -= spans[n]
     }
   }
 
-  const fill = (edge, flank, from, to, hidden) => {
+  const stroke = (edge, x, flank, weight) => {
+    const shown = weight * opened(flank) * smoothstep(0, 4, Math.min(x, edge.length - x))
+    if (shown > 0) barb(edge, x, flank, shown)
+  }
+  const fill = (edge, flank, from, to, held) => {
     if (to <= from) return
     const slices = 60
     const at = (n) => mix(from, to, n / slices)
@@ -547,36 +628,31 @@ export const sceneAt = (m, s = style) => {
     const born = smoothstep(0.15, 0.85, whole - count)
     if (count + born === 0) return
     const placeOf = (strokes) => {
-      const sought = clamp((strokes * whole) / (count + born), 0, whole)
+      const reached = clamp((strokes * whole) / (count + born), 0, whole)
+      const sought = edge.heading > 0 ? reached : whole - reached
       const n = Math.min(slices, passed.findIndex((p) => p >= sought - 1e-9))
       return n > 0 ? at(n - 1 + (sought - passed[n - 1]) / (passed[n] - passed[n - 1])) : from
     }
-    for (let n = 1; n <= count + 1; n++) {
-      const x = placeOf(hidden < 0 ? count + born - n : n)
-      const last = hidden ? count + 1 : count
-      if (n <= last && x > 0 && x < edge.length) barb(edge, x, flank, (n === last ? born : 1) * smoothstep(0, 4, Math.min(x, edge.length - x)))
-    }
+    for (let n = 1; n <= count + 1; n++) stroke(edge, placeOf(n), flank, n < count ? 1 : n === count ? mix(1, born, held) : born * (1 - held))
   }
   for (const edge of edges) for (const flank of edge.sides) {
-    const steps = flank.ends.map(({ wins, meets, step }) => (wins || meets ? step : 0))
+    const steps = flank.ends.map(({ step }) => step)
     const squeeze = Math.min(1, edge.length / (steps[0] + steps[1] || 1))
     const [first, last] = [steps[0] * squeeze, edge.length - steps[1] * squeeze]
-    const apart = flank.slot ? edge.pitch * mix(0.5, Math.hypot(1, 0.8 * flank.slot.inner, 0.3), flank.slot.weight) : 0
+    const apart = flank.slot ? edge.pitch * Math.hypot(1, 0.8 * flank.slot.inner) * mix(0.5, 1, flank.slot.weight) * flank.slot.here : 0
     const stops = edge.kind === 'back' ? [edge.pieces[0][1] - edge.pitch / 4, edge.pieces[1][0] + edge.pitch / 4] : flank.slot ? [flank.slot.x - apart, flank.slot.x + apart] : []
     if (stops.length > 1 && stops[1] <= stops[0]) stops.pop()
     const anchors = stops.map((x) => clamp(x, first, last))
-    for (const x of anchors) barb(edge, x, flank, 1)
     const [near, far] = flank.ends
-    if (near.wins || near.meets) barb(edge, first, flank, 1)
-    if (far.wins || far.meets) barb(edge, last, flank, 1)
-    if (near.wins) for (let x = first - edge.pitch; x > 0; x -= edge.pitch / 2) plug(edge, x, flank, near, 0)
-    if (far.wins) for (let x = last + edge.pitch; x < edge.length; x += edge.pitch / 2) plug(edge, x, flank, far, edge.length)
-    if (!anchors.length) {
-      fill(edge, flank, first, last, first > 0 ? 1 : last < edge.length ? -1 : 0)
-      continue
-    }
-    fill(edge, flank, first, anchors[0], first > 0 ? 0 : -1)
-    fill(edge, flank, anchors.at(-1), last, last < edge.length ? 0 : 1)
+    const here = flank.slot?.here ?? 1
+    stroke(edge, first, flank, near.held)
+    stroke(edge, last, flank, far.held)
+    for (const x of anchors) stroke(edge, x, flank, here)
+    for (const corner of near.corners) for (let x = first - edge.pitch; x > 0; x -= edge.pitch / 2) plug(edge, x, flank, corner, 0)
+    for (const corner of far.corners) for (let x = last + edge.pitch; x < edge.length; x += edge.pitch / 2) plug(edge, x, flank, corner, edge.length)
+    const newest = (edge.heading > 0 ? far : near).held
+    const parts = anchors.length ? [[first, anchors[0]], [anchors.at(-1), last]] : [[first, last]]
+    parts.forEach(([from, to], n) => fill(edge, flank, from, to, (n === 0) === edge.heading > 0 && anchors.length ? mix(newest, 1, here) : newest))
   }
-  return { outside, capsules, edges, lean, open: faces.map(({ open }) => open), thickness: faces.map(({ thickness, seen }) => (seen ? thickness : -thickness)) }
+  return { outside, capsules, passages, edges, lean, open: faces.map(({ open }) => open), thickness: faces.map(({ thickness, seen }) => (seen ? thickness : -thickness)) }
 }
