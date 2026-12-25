@@ -5,7 +5,7 @@ import { createImage, strokeLoop, encoder } from './raster.js'
 
 const [output, name = 'tumble', seconds = '12', fps = '30', size = '1080'] = process.argv.slice(2)
 if (isMainThread && process.argv[1].endsWith("film.js")) {
-  const total = Number(seconds) * Number(fps)
+  const total = Math.round(Number(seconds) * Number(fps))
   const file = encoder(Number(size), Number(fps), output, ['-c:v', 'libopenh264', '-b:v', '9M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'])
   const done = new Map()
   let next = 0
