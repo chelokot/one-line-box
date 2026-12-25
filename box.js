@@ -222,16 +222,16 @@ export const sceneAt = (m, s = style) => {
     const steps = Math.ceil(edge.length / 3)
     const samples = Array.from({ length: steps + 1 }, (_, n) => shade(along(edge, (edge.length * n) / steps), edge))
     const u = (n) => (edge.length * n) / steps
-    const advance = (list) => list.reduce((reach, c, n) => {
+    const advance = (list, steepness = s.steepness) => list.reduce((reach, c, n) => {
       const before = n ? list[n - 1] : c
       const stop = before > 0 && c < 0 ? mix(u(n - 1), u(n), before / (before - c)) : FAR
-      return Math.min(reach, stop, u(n) + s.steepness * Math.max(0, c))
+      return Math.min(reach, stop, u(n) + steepness * Math.max(0, c))
     }, edge.length)
     edge.outer = advance(samples)
     edge.inner = advance([...samples].reverse())
     const beside = fronts.filter(({ i }) => i === edge.i)
     const parallel = samples.map((_, n) => shade(along(edge, u(n)), edge, beside))
-    edge.clear = [advance(parallel), advance([...parallel].reverse())]
+    edge.clear = [parallel, [...parallel].reverse()].map((list) => advance(list, 4 * s.steepness))
     edge.middle = s.steepness * Math.max(0, samples[Math.floor(steps / 2)])
     if (turning[edge.i]) continue
     const key = cornerOf(edge, edge.heading)
@@ -405,19 +405,22 @@ export const sceneAt = (m, s = style) => {
     if (!best) continue
     for (const flank of front.sides) {
       const [inner, outer] = front.skews[flank.side]
-      const bend = (inner + outer) / 2
-      const across = best.weight > 0 ? dot(best.back.direction, front.normal) * flank.side : 1
-      const slope = best.weight > 0 ? clamp((dot(best.back.direction, front.direction) / (across || 1e-6)) * (1 + front.base / (2 * front.beam)), -1.4, 1.4) : 0
-      flank.slot = { x: front.cut + best.weight * (slope - bend) * front.beam, inner: mix(inner, bend - slope, best.weight), outer: mix(outer, bend + slope, best.weight), weight: best.weight }
+      flank.slot = { x: front.cut, inner, outer, weight: 0 }
       if (best.weight === 0) continue
       const { back, y } = best
-      const open = back.pieces.map(([from, to], n) => (n ? from : to)).sort((p, q) => Math.abs(p - y - Math.sign(across) * front.beam) - Math.abs(q - y - Math.sign(across) * front.beam)).find((t) => Math.sign(t - y) === Math.sign(across))
-      if (open === undefined) continue
-      const { x, inner: low, outer: high } = flank.slot
+      const bend = (inner + outer) / 2
+      const across = dot(back.direction, front.normal) * flank.side
+      const slope = clamp((dot(back.direction, front.direction) / across) * (1 + front.base / (2 * front.beam)), -1.4, 1.4)
+      const open = across > 0 ? back.pieces[1][0] : back.pieces[0][1]
+      const away = ((open - y) * across) / (front.width + 2 * front.beam + s.gap + back.width)
+      const weight = best.weight * smoothstep(0, 0.5, away) * smoothstep(2.2, 1.3, away)
+      if (weight === 0) continue
+      const [x, low, high] = [front.cut + weight * (slope - bend) * front.beam, mix(inner, bend - slope, weight), mix(outer, bend + slope, weight)]
+      flank.slot = { x, inner: low, outer: high, weight }
       const spotAt = (t, height) => [front.tail[0] + front.direction[0] * t + front.normal[0] * flank.side * height, front.tail[1] + front.direction[1] * t + front.normal[1] * flank.side * height]
       const way = [along(back, open), spotAt(x + front.beam * high, front.base + 2 * front.beam), spotAt(x, front.base + front.beam), spotAt(x + front.beam * low, front.base + stub)]
       const spans = way.slice(1).map((p, n) => Math.hypot(...minus(p, way[n])))
-      let left = best.weight * (spans[0] + spans[1] + spans[2])
+      let left = weight * (spans[0] + spans[1] + spans[2])
       const radius = stub * clamp(left / 8, 0, 1)
       for (let n = 0; n < 3 && left > 0; n++) {
         const t = Math.min(1, left / (spans[n] || 1))

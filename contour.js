@@ -127,7 +127,7 @@ const drain = (field) => {
     travelled[cell] = free > neck || distance > field.step ? distance : 0
     buckets[Math.floor((Math.min(neck, free) / NECK) * LEVELS + 1e-6)].push(cell)
   }
-  const rooms = roomsOf(field, NECK)
+  const rooms = roomsOf(field, BRIDGE)
   for (const room of rooms) for (const cell of room) seen[cell] = 1
   for (const room of rooms) for (const cell of room) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
   const drained = values.map((value, cell) => (value > 0 && !seen[cell] ? -value : value))
