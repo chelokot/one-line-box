@@ -12,7 +12,7 @@ Full quality films are in the [releases](https://github.com/chelokot/one-line-bo
 
 ## Can the drawing be a continuous function of the rotation?
 
-**Yes.** The first version, tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous), does it with plain corners. The current one keeps almost all of it while drawing after Foust.
+**Yes, if the line may cross a beam anywhere. Almost, if it may only do so where Foust does.** The first version, tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous), is continuous and has plain corners. The current one draws after Foust and has a few single instants where the line changes its route.
 
 ![The first, plain version](images/continuous.gif)
 
@@ -26,7 +26,11 @@ What makes it hard, and how it is solved:
 
 The price is speed. The line does not jump, but it sometimes has to hurry: in the fastest 1% of half-degree steps some point of the plain version travels 180 units or more.
 
-The first version in Foust's style lost the continuity and trembled. Nothing fundamental was in the way, only the construction: strokes were spread evenly between two ends, so one new stroke pushed all the others. Now every stroke stays where it is and a new one grows beside the passage.
+### Why Foust's trick makes it harder
+
+Foust never cuts a passage through a beam. He joins faces only where a hidden beam runs behind a near one: the crossing is busy anyway, so nobody notices that the line slips through. The earlier versions here cheated and let the passage slide along the open beam, where his drawing has nothing.
+
+With honest joints a face can only be attached at a crossing. When the box turns far enough, it has to change from one crossing to another, and there is nothing to slide along in between. This is an argument and not a formal proof. The program picks that moment so that both gaps are just touching, which makes the picture almost the same before and after, although the line runs through it in a different order. The strokes on an edge also swap at one instant when a side turns edge-on.
 
 | | plain | after Foust, before | after Foust, now |
 |---|---|---|---|
@@ -66,7 +70,7 @@ Needs Node 24 and ffmpeg with `libopenh264`. No dependencies.
 
 ## How it was done
 
-One afternoon and evening of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and eleven messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon and evening of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and twelve messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -206,6 +210,12 @@ One afternoon and evening of [Claude Code](https://claude.com/claude-code) (Clau
 
 ![The four crops, in order](images/feedback-motion.png)
 
-*Claude works for almost two hours. No more invented passages: beams join only where they cross, and strokes travel together with the crossing:*
+*Claude works for a bit over two hours. No more invented passages: beams join only where they cross, and strokes travel together with the crossing:*
 
 ![Honest joints](images/10-honest-joints.png)
+
+### 01:12
+
+> why is all of it so slow. what language is it written in?  
+
+*Plain JavaScript. The drawing itself takes 0.02 s, the check that keeps it one line 0.25 s, the painting most of the rest of 0.42 s per frame.*
