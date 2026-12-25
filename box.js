@@ -356,7 +356,7 @@ export const sceneAt = (m, s = style) => {
   const shared = (edge, other) => [edge.fj, edge.fk].find((face) => face === other.fj || face === other.fk)
   const cornersOf = (edge) => [-1, 1].map((t) => cornerOf(edge, t))
   const meeting = (edge, other) => [-1, 1].find((t) => cornersOf(other).includes(cornerOf(edge, t)))
-  for (const edge of edges) edge.ties = new Map(edges.filter((other) => other !== edge).map((other) => [other, { face: shared(edge, other), end: meeting(edge, other) }]))
+  for (const edge of edges) edge.ties = new Map(edges.filter((other) => other !== edge).map((other) => [other, { face: shared(edge, other), end: meeting(edge, other), sharp: smoothstep(0.8, 0.45, Math.abs(cross2(edge.direction, other.direction))) }]))
   const look = ({ seen, thickness }) => (seen ? 1 : -1) * smoothstep(0, s.turn, thickness)
   const beyondOf = (edge, face) => (edge.fj === face ? edge.fk : edge.fj)
   const dominance = (edge, other, face) => clamp(look(beyondOf(edge, face)) - look(beyondOf(other, face)), -1, 1)
@@ -414,14 +414,14 @@ export const sceneAt = (m, s = style) => {
     for (const other of edges) {
       if (other === edge) continue
       const free = distanceTo(other, p) - other.base - s.gap
-      const { face, end } = edge.ties.get(other)
+      const { face, end, sharp } = edge.ties.get(other)
       const both = Math.min(edge.firm, other.firm)
       const short = Math.min(s.wobble - own, free)
       let value = end === undefined ? mix(free, 6 * (free + 3.5), both) : 6 * (free + s.gap + 3)
       if (beds.includes(face)) {
         const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
         const won = dominance(edge, other, face)
-        const [ahead, level, back] = [6 * (free + 1.5), 3 * (free + s.gap + 2 - own), short].map((room, n) => (n ? Math.max(6 * (free + 1.5 - 2 * other.beam), room) : room))
+        const [ahead, level, back] = [6 * (free + 1.5 - 7 * sharp), 3 * (free + s.gap + 2 - 11 * sharp - own), short].map((room, n) => (n ? Math.max(6 * (free + 1.5 - 5 * sharp - 2 * other.beam), room) : room))
         const within = end === undefined ? 2 * (free * share - (own + 2) * (1 - share)) : won > 0 ? mix(level, ahead, won) : mix(level, back, -won)
         value = mix(value, within, face.open)
       } else if (hidden && other.kind !== 'back' && end === undefined) {
