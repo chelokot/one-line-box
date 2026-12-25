@@ -15,6 +15,7 @@ export const style = {
   slit: 11.5,
   hub: 12,
   gap: 5.5,
+  tuck: 1.5,
   skewSoftness: 0.2,
   wobble: 5,
   fan: 5,
@@ -218,7 +219,7 @@ export const sceneAt = (m, s = style) => {
 
   const shade = (p, edge, among = fronts) => {
     let c = FAR
-    for (const front of among) c = Math.min(c, distanceTo(front, p) - (front.width + edge.width + 2 * front.beam + s.gap))
+    for (const front of among) c = Math.min(c, distanceTo(front, p) - (front.width + edge.width + 2 * front.beam + s.tuck))
     return c
   }
   const cornerOf = (edge, end) => spot(edge.i, end, edge.j, edge.tj, edge.k, edge.tk).join()
