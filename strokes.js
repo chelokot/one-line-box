@@ -4,6 +4,7 @@ import { FAR, along, beside, distanceTo, dot, minus, shareOf } from './frame.js'
 const LEAD = 3
 const SLICES = 60
 const ROOMY = 60
+const HANDOVER = [0.04, 0.05]
 
 export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bendAt }, { lidded, tipGap }, { add, born }, s) => {
   const opened = ({ beds }) => Math.max(...beds.map(({ open }) => open))
@@ -17,7 +18,8 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
     const yielding = !beyondOf(edge).seen && beyondOf(other).seen
     if (end === undefined) {
       const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
-      return mix(yielding ? free : ROOMY, beds.includes(face) ? 2 * (free * share - (own + 5) * (1 - share)) + past : ROOMY, face.open)
+      const ahead = side * dot(minus(along(other, shareOf(other, p)), p), edge.normal) - other.width - s.gap
+      return mix(yielding ? -ROOMY : ROOMY, beds.includes(face) ? 2 * (ahead * share - (own + 5) * (1 - share)) + past : ROOMY, smoothstep(...HANDOVER, face.open))
     }
     const meeting = past + 6 * (free + s.gap + 3)
     const apart = yielding ? mix(free, meeting, face.open) : meeting

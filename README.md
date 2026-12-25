@@ -51,22 +51,22 @@ What still gives it away, in the judge's words: visible passages that only join 
 
 ## How it works
 
-- `box.js` places beams, corridors and strokes for a rotation. At a corner the nearer beam wins and marches its chevrons right to the tip, the other one gives way.
-- `contour.js` turns them into a field, keeps every room attached by one passage, and traces the border. A border of one connected region cannot cross itself.
+- `box.js` draws one rotation out of four steps. `frame.js` projects the box. `bends.js` leans the strokes: at a corner the nearer beam wins and marches its chevrons right to the tip, the other one gives way. `ribbons.js` lays the beams and their crossings, and `links.js` decides which gaps are open there, so that everything hangs together as one tree. `strokes.js` draws the strokes.
+- `contour.js` turns them into a field, repairs what is still cut off, and traces the border. A border of one connected region cannot cross itself.
 - `film.js`, `sheet.js` draw films and still sheets. `scan.js`, `continuity.js`, `judge.js` look for second lines, jumps and missing edges.
 - `critic/` holds the critic and its [sources](critic/SOURCES.md).
 - `thread.js`, `original.js`, `replica.js` are the first study, the reproduction of one drawing.
 
 ```sh
 node sheet.js box.png 1 1600 322,-26
-node film.js turn.mp4 turn 20 60 1080
+node film.js turn.mp4 turn 16.6667 60 1080
 ```
 
 Needs Node 24 and ffmpeg with `libopenh264`. No dependencies.
 
 ## How it was done
 
-One afternoon of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and nine messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon and evening of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and eleven messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -174,3 +174,38 @@ One afternoon of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6)
 *Claude works for almost two hours. One version with both, and narrow faces no longer lose their tips:*
 
 ![Unified](images/9-unified.png)
+
+### 22:50
+
+> It's not strictly continuous yet? As in, it can't be, for example, be turned into continous svg paramterized by angles?  
+
+### 23:04
+
+> Apart from that, geometry is kinda fucked, no?  
+> In the reference, all conntection are honest ones  
+>
+> ![Feedback on the joints](images/feedback-joints.png)
+>
+> here, you have two red ones, that are conencting sides in places, where real image would be completely empty. Reference is more smart. It uses a trick. It overuses the conenction areas for its goals in a clever way. and you are just cheating?  
+> also some sides feel to be missing. I might be wrong, but blue ones are missing?  
+> Also I dislike the right yellow place, it's almost a bad line  
+> and left yellow corner feels like... like it's not built enough to the very corner  
+> but all green corners - I like them! good!  
+>
+> some things are weird  
+> for example, sides are generally pretty consistent  
+> but they have one "weak spot", like a more empty spot that moves along the side as it rotates. sometimes slow and sometimes it suddenly gets fast  
+> `[image 1]` thats weird  
+>
+> soemtimes things get unreasoanly messy `[image 2]`  
+> and this corner facing us is still very often not nice `[image 3]`  
+> `[image 4]`  
+>
+> it need to become better AND continuous  
+> also I want animation in video to be a bit faster, maybe 20% faster  
+
+![The four crops, in order](images/feedback-motion.png)
+
+*Claude works for almost two hours. No more invented passages: beams join only where they cross, and strokes travel together with the crossing:*
+
+![Honest joints](images/10-honest-joints.png)
