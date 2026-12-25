@@ -219,7 +219,7 @@ export const sceneAt = (m, s = style) => {
 
   const shade = (p, edge, among = fronts) => {
     let c = FAR
-    for (const front of among) c = Math.min(c, distanceTo(front, p) - (front.width + edge.width + 2 * front.beam + s.tuck))
+    for (const front of among) c = Math.min(c, distanceTo(front, p) - (front.width + edge.width + 2 * front.beam + (front.i === edge.i ? s.gap : s.tuck)))
     return c
   }
   const cornerOf = (edge, end) => spot(edge.i, end, edge.j, edge.tj, edge.k, edge.tk).join()
