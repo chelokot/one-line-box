@@ -48,6 +48,5 @@ export const sceneAt = (m, s = style) => {
   const frame = frameAt(m, s)
   const bends = bendEdges(frame, s)
   layStrokes(frame, bends, layRibbons(frame, bends, pen, s), pen, s)
-  const { outside, edges, faces } = frame
-  return { outside, capsules, passages: [], edges, thickness: faces.map(({ thickness, seen }) => (seen ? thickness : -thickness)) }
+  return { outside: frame.outside, capsules }
 }

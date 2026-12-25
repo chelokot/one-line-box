@@ -8,11 +8,11 @@ const LEVELS = 128
 const RETREAT = 15
 const ENDLESS = 1000
 const POCKET = 600
-const FACE = 1500
+const FACE = 800
 const BRIDGE = 1
 const BARRIER = 30
 
-export const fieldOf = ({ outside, capsules, passages }, extent, step) => {
+export const fieldOf = ({ outside, capsules }, extent, step) => {
   const columns = Math.floor((2 * extent) / step) + 1
   const values = new Float32Array(columns * columns)
   for (let j = 0; j < columns; j += BLOCK) for (let i = 0; i < columns; i += BLOCK) {
@@ -27,7 +27,6 @@ export const fieldOf = ({ outside, capsules, passages }, extent, step) => {
     const blend = BLEND - Math.abs(d - value)
     return Math.min(value, d) - (blend > 0 ? (Math.min(1, length / BLEND) * blend * blend) / (4 * BLEND) : 0)
   })
-  stamp(field, passages, (value, d) => Math.max(value, -d))
   return [bridge, drain].reduce((previous, open) => open(invert(open(invert(previous)))), field)
 }
 

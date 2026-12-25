@@ -117,12 +117,15 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
         add(...[0, near].map((t) => beside(front, side, wall + way * front.cap - way * t, 0.45 * front.width)), radius, radius, `${front.name} rung`)
       }
     }
-    for (const flank of front.sides) for (const { marks, lids, from, to } of front.knots) {
+    for (const flank of front.sides) for (const { lids, from, to } of front.knots) {
       const lid = lids.get(flank.side)
       if (lid.weight === 0) continue
       const [inner, outer] = bendAt(front, (from + to) / 2, flank)
       const shift = front.beam * (outer - inner)
-      lid.span = [Math.min(from + front.cap / 2 + shift, ...lid.stops), Math.max(to - front.cap / 2 + shift, ...lid.stops)]
+      const room = (x) => -outside(...beside(front, flank.side, x, lidded(front))) - s.lid - s.wall
+      const kept = (stop, end) => (room(end) >= 0 ? end : mix(stop, end, clamp(room(stop) / (room(stop) - room(end)), 0, 1)))
+      const [low, high] = [Math.min(...lid.stops), Math.max(...lid.stops)]
+      lid.span = [kept(low, Math.min(from + front.cap / 2 + shift, low)), kept(high, Math.max(to - front.cap / 2 + shift, high))]
     }
   }
   for (const { lids, ...link } of links) if (lids) {
@@ -135,5 +138,5 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
   for (const front of fronts) for (const { lids } of front.knots) for (const { side, weight, span } of lids.values()) {
     if (weight > 0) add(...span.map((x) => beside(front, side, x, lidded(front))), born(s.lid, weight), born(s.lid, weight), `${front.name} lid`)
   }
-  return { roomOn, lidded, tipGap: (link) => (link ? Math.min(s.wall, gapOf(link)) : s.wall) }
+  return { lidded, tipGap: (link) => (link ? Math.min(s.wall, gapOf(link)) : s.wall) }
 }

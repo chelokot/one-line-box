@@ -5,7 +5,7 @@ const LEAD = 3
 const SLICES = 60
 const ROOMY = 60
 
-export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bendAt }, { roomOn, lidded, tipGap }, { add, born }, s) => {
+export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bendAt }, { lidded, tipGap }, { add, born }, s) => {
   const opened = ({ beds }) => Math.max(...beds.map(({ open }) => open))
   const behind = (edge, other, p, side) => Math.max(0, -side * dot(minus(along(other, shareOf(other, p)), edge.tail), edge.normal))
   const besideOf = (edge, other, { beds, side }, p, own) => {
@@ -33,13 +33,15 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
   }
   const clearance = (edge, flank, p, height) => {
     if (height < edge.width) return FAR
-    const depth = -outside(...p)
+    const depth = edge.shut - outside(...p)
     let c = 2.5 * mix(depth + 2 - Math.min(0.9 * height, s.gap - 1), depth - edge.cap - s.rim, edge.kind === 'rim' ? 0 : edge.firm)
     const own = Math.max(0, height - edge.width)
     const veil = mix(...flank.ends.map((end) => end.veil),shareOf(edge, p) / edge.length)
     for (const other of edges) {
       if (other === edge) continue
-      const apart = other.kind === 'rim' ? 0 : other.firm * (other.kind === 'front' ? veil : 1 - veil)
+      const { face, end } = edge.ties.get(other)
+      const opposite = end === undefined && flank.beds.includes(face)
+      const apart = other.kind === 'rim' || opposite ? 0 : other.firm * (other.kind === 'front' ? veil : 1 - veil)
       const level = apart < 1 ? Math.min(ROOMY, besideOf(edge, other, flank, p, own)) : 0
       const through = apart > 0 ? Math.min(ROOMY, acrossOf[other.kind](edge, other, p, flank.side)) : 0
       c = Math.min(c, mix(level, through, apart))
@@ -180,7 +182,7 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
       const inner = Math.max(1, Math.floor(room - 0.9))
       const steps = inner + 1 + smoothstep(inner + 1.5, inner + 1.9, room)
       for (const [near, far, flanked] of [[a, b, before], [b, a, after]]) {
-        for (let n = flanked ? 1 : 0; n <= inner / 2 + 1; n++) hanging(edge, ruler.placeOf(mix(near, far, n / steps)), flank, weight * grown)
+        for (let n = flanked ? 1 : 0; n <= inner / 2 + 1; n++) hanging(edge, ruler.placeOf(mix(near, far, n / steps)), flank, weight * grown * smoothstep(1.5, 1.9, room))
       }
     }
   }
