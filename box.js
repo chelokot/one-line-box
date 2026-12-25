@@ -13,10 +13,11 @@ export const style = {
   hub: 12,
   hubClosed: 17.5,
   gap: 5,
-  skew: 0.8,
+  skewSoftness: 0.45,
+  wobble: 5,
   steepness: 5,
   first: 0.5,
-  dominance: 0.45,
+  rank: [1, 2, 0],
 }
 
 const AXES = [0, 1, 2]
@@ -183,6 +184,24 @@ export const sceneAt = (m, s = style) => {
     const near = along(other, w)
     return Math.max(0, -side * ((near[0] - edge.tail[0]) * edge.normal[0] + (near[1] - edge.tail[1]) * edge.normal[1]))
   }
+  const folded = AXES.map((i) => 1 - open[i])
+  const authority = (edge, other) => {
+    if (edge.kind === 'rim' || other.kind === 'rim') return edge.kind === other.kind ? 0.5 : edge.kind === 'rim' ? 0 : 1
+    if (edge.i === other.i) return 0.5
+    const [mine, theirs] = [folded[edge.i], folded[other.i]]
+    return mix(mix(s.rank[edge.i] > s.rank[other.i] ? 1 : 0, 1, mine * (1 - theirs)), 0, theirs * (1 - mine))
+  }
+  const past = (edge, p) => {
+    const q = [p[0] - edge.tail[0], p[1] - edge.tail[1]]
+    const across = dot(q, edge.normal)
+    const side = across < 0 ? -1 : 1
+    const start = edge.kind === 'rim' ? 0 : s.corridor
+    const beam = beamOf(edge)
+    const [inner, outer] = edge.skews[side]
+    const w = clamp(Math.abs(across), start, start + 2 * beam) - start - beam
+    const shifted = dot(q, edge.direction) - (w < 0 ? -w * inner : w * outer)
+    return Math.max(-shifted, shifted - edge.length) / Math.hypot(1, w < 0 ? inner : outer)
+  }
   const clearance = (edge, p, height, side) => {
     if (height < 0) return FAR
     let c = 10 * (1 - outside(...p) - Math.min(0.9 * height, s.gap))
@@ -193,8 +212,12 @@ export const sceneAt = (m, s = style) => {
         continue
       }
       const d = distanceTo(other, p)
-      const share = edge.kind === 'rim' ? 1 / s.dominance : other.kind === 'rim' ? s.dominance : 1
-      const equal = Math.min(d - share * height - s.gap * (share < 1 ? 1 : share > 1 ? 1 : 1), other.kind === 'rim' ? FAR : d - s.corridor - s.pitch / 4 - s.gap)
+      const base = other.kind === 'rim' ? 0 : s.corridor
+      const own = Math.max(0, height - (edge.kind === 'rim' ? 0 : s.corridor))
+      const right = authority(edge, other)
+      const taken = Math.min(2 * beamOf(other), own * Math.exp(8 * (0.5 - right)))
+      const beyond = right < 0.5 ? (1 - 2 * right) * Math.max(0, past(other, p)) : 0
+      const equal = Math.max(d - base - s.gap - Math.max(taken - beyond, s.wobble * right), Math.min(s.wobble * (1 - right) - own, d - base - s.gap))
       let value = equal
       if (edge.kind === 'back' && other.kind === 'front') value = d - (s.corridor + 2 * beamOf(other) + s.gap + s.pitch / 4)
       if (value < c) c = Math.min(c, value + 10 * behind(edge, other, p, side))
@@ -204,7 +227,22 @@ export const sceneAt = (m, s = style) => {
   const skewOf = (edge, n, side) => {
     const a = dot(axis[n], edge.direction)
     const c = dot(axis[n], edge.normal)
-    return (side * 2 * s.skew * a * c) / (a * a + c * c + 0.03)
+    const total = a * a + c * c
+    return (side * a * c) / (c * c + (s.skewSoftness / 2) * total + 0.015)
+  }
+  for (const edge of edges) {
+    const { i, j, k } = edge
+    edge.skews = {}
+    if (edge.kind === 'rim') {
+      const [front, back] = edge.fj > 0 ? [j, k] : [k, j]
+      for (const side of [1, -1]) edge.skews[side] = [skewOf(edge, back, -side), skewOf(edge, front, side)]
+      continue
+    }
+    for (const [face, inPlane, t] of [[j, k, edge.tk], [k, j, edge.tj]]) {
+      const side = Math.sign(-t * dot(axis[inPlane], edge.normal)) || 1
+      edge.skews[side] = [skewOf(edge, face, -side), skewOf(edge, inPlane, side)]
+    }
+    for (const side of [1, -1]) edge.skews[side] ??= [...edge.skews[-side]].reverse()
   }
   const barb = (edge, x, side, inAxis, outAxis, weight) => {
     if (weight <= 0) return
@@ -245,14 +283,14 @@ export const sceneAt = (m, s = style) => {
     const tip = Math.min(total, reach) - s.pitch / 4
     let left = rim ? tip * share + 3 : start + (tip - start) * share
     if (left <= start + 0.2) return
-    const bend = Math.hypot(1, (upper - lower) / (2 * beam))
-    const radius = ((s.pitch / 4) / bend) * clamp((left - start) / 5, 0, 1)
+    const thickness = (s.pitch / 4) * clamp((left - start) / 5, 0, 1)
     for (let n = 0; n < 3 && left > 0; n++) {
       const [a0, b0] = knots[n]
       const [a1, b1] = knots[n + 1]
       const l = Math.hypot(a1 - a0, b1 - b0)
       if (l === 0) continue
       const t = Math.min(1, left / l)
+      const radius = (thickness * Math.abs(a1 - a0)) / l
       capsules.push([...point(a0, b0), ...point(mix(a0, a1, t), mix(b0, b1, t)), radius, radius])
       left -= l
     }

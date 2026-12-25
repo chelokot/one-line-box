@@ -35,7 +35,8 @@ export const fieldOf = ({ outside, capsules }, extent, step) => {
 }
 
 export const trace = ({ values, columns, step, extent }) => {
-  const next = new Map()
+  const next = new Int32Array(values.length * 2).fill(-1)
+  const heads = []
   const edgeKey = (a, b) => (a < b ? a * 2 + (b - a === 1 ? 0 : 1) : b * 2 + (a - b === 1 ? 0 : 1))
   const point = (key) => {
     const a = key >> 1
@@ -48,10 +49,13 @@ export const trace = ({ values, columns, step, extent }) => {
   }
   for (let j = 0; j < columns - 1; j++) for (let i = 0; i < columns - 1; i++) {
     const a = j * columns + i
+    const p = values[a] < 0
+    const q = values[a + 1] < 0
+    const u = values[a + columns] < 0
+    const w = values[a + columns + 1] < 0
+    if (p === q && q === u && u === w) continue
+    const inside = [p, q, w, u]
     const c = [a, a + 1, a + columns + 1, a + columns]
-    const inside = [values[c[0]] < 0, values[c[1]] < 0, values[c[2]] < 0, values[c[3]] < 0]
-    const count = inside[0] + inside[1] + inside[2] + inside[3]
-    if (count === 0 || count === 4) continue
     const starts = []
     const ends = []
     for (let e = 0; e < 4; e++) {
@@ -59,17 +63,32 @@ export const trace = ({ values, columns, step, extent }) => {
       if (inside[e] && !inside[f]) starts.push([e, edgeKey(c[e], c[f])])
       if (!inside[e] && inside[f]) ends.push([e, edgeKey(c[e], c[f])])
     }
-    if (starts.length === 1) { next.set(starts[0][1], ends[0][1]); continue }
+    if (starts.length === 1) { next[starts[0][1]] = ends[0][1]; heads.push(starts[0][1]); continue }
     const joined = values[c[0]] + values[c[1]] + values[c[2]] + values[c[3]] < 0
-    for (const [e, key] of starts) next.set(key, ends.find(([o]) => o === (joined ? e + 1 : e + 3) % 4)[1])
+    for (const [e, key] of starts) { next[key] = ends.find(([o]) => o === (joined ? e + 1 : e + 3) % 4)[1]; heads.push(key) }
   }
   const loops = []
-  const seen = new Set()
-  for (const start of next.keys()) {
-    if (seen.has(start)) continue
+  for (const start of heads) {
+    if (next[start] < 0) continue
     const loop = []
-    for (let key = start; !seen.has(key); key = next.get(key)) { seen.add(key); loop.push(point(key)) }
+    for (let key = start; next[key] >= 0;) {
+      loop.push(point(key))
+      const following = next[key]
+      next[key] = -1
+      key = following
+    }
     loops.push(loop)
   }
   return loops.sort((a, b) => b.length - a.length)
+}
+
+export const sample = ({ values, columns, step, extent }, [x, y]) => {
+  const u = (x + extent) / step
+  const v = (y + extent) / step
+  const i = Math.floor(u)
+  const j = Math.floor(v)
+  const n = j * columns + i
+  const s = u - i
+  const t = v - j
+  return (values[n] * (1 - s) + values[n + 1] * s) * (1 - t) + (values[n + columns] * (1 - s) + values[n + columns + 1] * s) * t
 }
