@@ -1,20 +1,37 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { EXTENT } from './view.js'
-import { fieldOf, trace, sample } from './contour.js'
+import { fieldOf, trace } from './contour.js'
 import { sceneAt } from './box.js'
 import { segmentDistance } from './vector.js'
 
-const farthest = (loop, field) => {
+const CELL = 8
+const cellsOf = (loop) => {
+  const cells = new Map()
+  loop.forEach(([x, y], n) => {
+    const key = Math.floor(x / CELL) * 1024 + Math.floor(y / CELL)
+    if (!cells.has(key)) cells.set(key, [])
+    cells.get(key).push(n)
+  })
+  return cells
+}
+const away = ([x, y], { line, cells }) => {
+  const [i, j] = [Math.floor(x / CELL), Math.floor(y / CELL)]
+  let best = Infinity
+  for (let ring = 0; best > (ring - 1) * CELL && ring < 80; ring++) for (let p = -ring; p <= ring; p++) for (let q = -ring; q <= ring; q += Math.abs(p) === ring || ring === 0 ? 1 : 2 * ring)
+    for (const n of cells.get((i + p) * 1024 + j + q) ?? []) best = Math.min(best, segmentDistance(x, y, ...line[n], ...line[(n + 1) % line.length]))
+  return best
+}
+const farthest = (line, other) => {
   let worst = [0, null]
-  for (let n = 0; n < loop.length; n += 2) {
-    const away = Math.abs(sample(field, loop[n]))
-    if (away > worst[0]) worst = [away, loop[n]]
+  for (let n = 0; n < line.length; n += 3) {
+    const distance = away(line[n], other)
+    if (distance > worst[0]) worst = [distance, line[n]]
   }
   return worst
 }
 export const difference = (a, b) => {
-  const forward = farthest(a.loops[0], b.field)
-  const backward = farthest(b.loops[0], a.field)
+  const forward = farthest(a.line, b)
+  const backward = farthest(b.line, a)
   return forward[0] > backward[0] ? forward : backward
 }
 const normal = (v) => { const n = Math.hypot(...v); return v.map((a) => a / n) }
@@ -40,8 +57,8 @@ const suspects = (a, b, [x, y]) => {
 }
 const drawingAt = (eye, axis) => {
   const matrix = frameAt(eye, axis)
-  const field = fieldOf(sceneAt(matrix), EXTENT, 1)
-  return { matrix, field, loops: trace(field) }
+  const loops = trace(fieldOf(sceneAt(matrix), EXTENT, 1))
+  return { matrix, loops, line: loops[0], cells: cellsOf(loops[0]) }
 }
 if (isMainThread) {
   const axes = [[0.3, 0.9, 0.2], [0.8, 0.35, -0.5], [-0.4, 0.3, 0.85], [0.6, -0.7, 0.45], [0.15, 0.5, -0.9], [1, 0.2, 0.33]]

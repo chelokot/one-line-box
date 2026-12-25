@@ -3,7 +3,7 @@ const BLOCK = 4
 const BLEND = 2.4
 const NECK = 0.6
 const LEVELS = 128
-const DEPTH = 8
+const RETREAT = 15
 const POCKET = 250
 
 export const fieldOf = ({ outside, capsules }, extent, step) => {
@@ -35,10 +35,12 @@ export const fieldOf = ({ outside, capsules }, extent, step) => {
       if (blend > 0) values[n] -= (blend * blend) / (4 * BLEND)
     }
   }
-  return drain({ values, columns, step, extent })
+  return drain(invert(drain(invert({ values, columns, step, extent }))))
 }
 
-export const drain = (field) => {
+const invert = (field) => ({ ...field, values: field.values.map((value) => -value) })
+
+const drain = (field) => {
   const { values, columns } = field
   const beside = [1, -1, columns, -columns]
   const seen = new Uint8Array(values.length)
@@ -47,31 +49,36 @@ export const drain = (field) => {
   const offer = (cell, neck, distance) => {
     seen[cell] = 1
     const free = values[cell]
-    travelled[cell] = free > neck ? distance : 0
+    travelled[cell] = free > neck || distance > field.step ? distance : 0
     buckets[Math.floor((Math.min(neck, free) / NECK) * LEVELS + 1e-6)].push(cell)
   }
-  const rooms = []
+  const queue = new Int32Array(values.length)
   const visited = new Uint8Array(values.length)
+  for (let n = 0; n < columns; n++) for (const cell of [n, values.length - 1 - n, n * columns, (n + 1) * columns - 1]) visited[cell] = seen[cell] = 1
+  let first = 0
+  let last = 0
   for (let start = 0; start < values.length; start++) {
     if (visited[start] || values[start] < NECK) continue
-    const room = [start]
+    first = last
+    queue[last++] = start
     visited[start] = 1
-    for (let n = 0; n < room.length; n++) for (const by of beside) {
-      const cell = room[n] + by
+    for (let n = first; n < last; n++) for (const by of beside) {
+      const cell = queue[n] + by
       if (visited[cell] || values[cell] < NECK) continue
       visited[cell] = 1
-      room.push(cell)
+      queue[last++] = cell
     }
-    if (room.length > POCKET) rooms.push(room)
+    if (last - first <= POCKET) last = first
   }
-  for (const room of rooms) for (const cell of room) seen[cell] = 1
-  for (const room of rooms) for (const cell of room) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
+  const rooms = queue.subarray(0, last)
+  for (const cell of rooms) seen[cell] = 1
+  for (const cell of rooms) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
   const drained = values.map((value, cell) => (value > 0 && !seen[cell] ? -value : value))
   for (let level = LEVELS; level >= 0; level--) {
     const neck = (level / LEVELS) * NECK
     for (let n = 0; n < buckets[level].length; n++) {
       const cell = buckets[level][n]
-      drained[cell] = values[cell] - DEPTH * (1 - level / LEVELS) * Math.min(1, travelled[cell] / 3)
+      drained[cell] = Math.min(values[cell], (RETREAT * neck) / (NECK * (1 + 1e-3) - neck) - travelled[cell] - 1e-3)
       for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, neck, travelled[cell] + field.step)
     }
   }
@@ -124,15 +131,4 @@ export const trace = ({ values, columns, step, extent }) => {
     loops.push(loop)
   }
   return loops.sort((a, b) => b.length - a.length)
-}
-
-export const sample = ({ values, columns, step, extent }, [x, y]) => {
-  const u = (x + extent) / step
-  const v = (y + extent) / step
-  const i = Math.floor(u)
-  const j = Math.floor(v)
-  const n = j * columns + i
-  const s = u - i
-  const t = v - j
-  return (values[n] * (1 - s) + values[n + 1] * s) * (1 - t) + (values[n + columns] * (1 - s) + values[n + columns + 1] * s) * t
 }
