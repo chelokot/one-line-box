@@ -33,7 +33,6 @@ export const style = {
   knot: 0.9,
   lid: 2,
   wall: 4.5,
-  ease: 6,
   brim: 6,
   rim: 3,
 }

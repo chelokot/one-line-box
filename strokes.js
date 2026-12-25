@@ -3,38 +3,46 @@ import { FAR, along, beside, distanceTo, dot, minus, shareOf } from './frame.js'
 
 const LEAD = 3
 const SLICES = 60
+const ROOMY = 60
 
 export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bendAt }, { roomOn, lidded, tipGap }, { add, born }, s) => {
   const opened = ({ beds }) => Math.max(...beds.map(({ open }) => open))
   const behind = (edge, other, p, side) => Math.max(0, -side * dot(minus(along(other, shareOf(other, p)), edge.tail), edge.normal))
-  const clearance = (edge, beds, p, height, side) => {
+  const besideOf = (edge, other, { beds, side }, p, own) => {
+    const { face, end, sharp } = edge.ties.get(other)
+    const past = 10 * behind(edge, other, p, side)
+    const free = distanceTo(other, p) - other.width - s.gap
+    if (!face) return past + mix(free, 6 * (free + 3.5), Math.min(edge.firm, other.firm))
+    const beyondOf = ({ fj, fk }) => (fj === face ? fk : fj)
+    const yielding = !beyondOf(edge).seen && beyondOf(other).seen
+    if (end === undefined) {
+      const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
+      return mix(yielding ? free : ROOMY, beds.includes(face) ? 2 * (free * share - (own + 2) * (1 - share)) + past : ROOMY, face.open)
+    }
+    const meeting = past + 6 * (free + s.gap + 3)
+    const apart = yielding ? mix(free, meeting, face.open) : meeting
+    if (!beds.includes(face)) return apart
+    const won = dominance(edge, other, face)
+    const tips = 6 * (free - 2 - 2 * other.beam)
+    const level = Math.max(tips, 3 * (free + s.gap + 2 - 11 * sharp - own))
+    return mix(apart, past + (won > 0 ? mix(level, 6 * (free + 1.5 - 7 * sharp), won) : mix(level, Math.max(tips, Math.min(s.wobble - own, free)), -won)), face.open)
+  }
+  const acrossOf = {
+    front: (edge, other, p, side) => distanceTo(other, p) - lidded(other) - s.gap + behind(edge, other, p, side),
+    back: (edge, other, p) => Math.min(FAR, ...other.pieces.map(({ from, to }) => 2.5 * (Math.hypot(...minus(p, along(other, clamp(dot(minus(p, other.tail), other.direction), from, to)))) - other.width - edge.cap - s.wall))),
+  }
+  const clearance = (edge, flank, p, height) => {
     if (height < edge.width) return FAR
-    let c = 2.5 * (edge.kind === 'rim' ? 2 - outside(...p) - Math.min(0.9 * height, s.gap - 1) : -outside(...p) - edge.cap - s.rim)
+    const depth = -outside(...p)
+    let c = 2.5 * mix(depth + 2 - Math.min(0.9 * height, s.gap - 1), depth - edge.cap - s.rim, edge.kind === 'rim' ? 0 : edge.firm)
     const own = Math.max(0, height - edge.width)
+    const veil = mix(...flank.ends.map((end) => end.veil),shareOf(edge, p) / edge.length)
     for (const other of edges) {
       if (other === edge) continue
-      if (edge.kind === 'front' && other.kind === 'back') {
-        for (const { from, to } of other.pieces) c = Math.min(c, 2.5 * (Math.hypot(...minus(p, along(other, clamp(dot(minus(p, other.tail), other.direction), from, to)))) - other.width - edge.cap - s.wall))
-        continue
-      }
-      if (edge.kind === 'back' && other.kind === 'front') {
-        c = Math.min(c, distanceTo(other, p) - lidded(other) - s.gap + behind(edge, other, p, side))
-        continue
-      }
-      const { face, end, sharp } = edge.ties.get(other)
-      if (face && end === undefined && !beds.includes(face)) continue
-      const free = distanceTo(other, p) - other.width - s.gap
-      const both = Math.min(edge.firm, other.firm)
-      const short = Math.min(s.wobble - own, free)
-      let value = end === undefined ? mix(free, 6 * (free + 3.5), both) : 6 * (free + s.gap + 3)
-      if (beds.includes(face)) {
-        const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
-        const won = dominance(edge, other, face)
-        const [ahead, level, back] = [6 * (free + 1.5 - 7 * sharp), 3 * (free + s.gap + 2 - 11 * sharp - own), short].map((room, n) => (n ? Math.max(6 * (free - 2 - 2 * other.beam), room) : room))
-        const within = end === undefined ? 2 * (free * share - (own + 2) * (1 - share)) : won > 0 ? mix(level, ahead, won) : mix(level, back, -won)
-        value = mix(value, within, face.open)
-      }
-      if (value < c) c = Math.min(c, value + 10 * behind(edge, other, p, side))
+      const apart = other.kind === 'rim' ? 0 : other.firm * (other.kind === 'front' ? veil : 1 - veil)
+      const level = apart < 1 ? Math.min(ROOMY, besideOf(edge, other, flank, p, own)) : 0
+      const through = apart > 0 ? Math.min(ROOMY, acrossOf[other.kind](edge, other, p, flank.side)) : 0
+      c = Math.min(c, mix(level, through, apart))
     }
     return c
   }
@@ -50,14 +58,14 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
     const point = ([across, shift]) => beside(edge, flank.side, x + shift, across)
     return { knots, spans, point, root: point([0, beam * inner]), base: spans[0], tip: spans[0] + spans[1] + spans[2] }
   }
-  const reachOf = (edge, { side, beds }, { knots, spans, point, tip }) => {
+  const reachOf = (edge, flank, { knots, spans, point, tip }) => {
     let reach = tip
     let last = null
     let u = 0
     for (let n = 0; n < 3; n++) {
       for (let q = n ? 1 : 0; q <= 3; q++) {
         const [across, shift] = mixPoint(knots[n], knots[n + 1], q / 3)
-        const free = clearance(edge, beds, point([across, shift]), across, side)
+        const free = clearance(edge, flank, point([across, shift]), across)
         const here = u + (spans[n] * q) / 3
         if (last && last.free > 0 && free < 0) reach = Math.min(reach, mix(last.here, here, last.free / (last.free - free)))
         reach = Math.min(reach, here + s.steepness * Math.max(0, free))
@@ -136,12 +144,10 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
   const spread = ({ countAt, placeOf }, ends, pen) => {
     const [low, high] = ends.map(({ x, held }) => ({ count: countAt(x), held })).sort((p, q) => p.count - q.count)
     const [first, last] = [Math.ceil(low.count - 1e-6), Math.floor(high.count + 1e-6)]
-    const [early, late] = [first - low.count, high.count - last].map((rest) => ({ born: smoothstep(0.2, 0.8, rest), rest }))
-    const pull = ({ rest, born: grown }, steps) => (rest - grown) * Math.max(0, 1 - steps / s.ease)
     for (let n = first; n <= last; n++) {
-      const count = n - low.held * pull(early, n - first) + high.held * pull(late, last - n)
-      const weight = (n === first ? mix(early.born, 1, low.held) : 1) * (n === last ? mix(late.born, 1, high.held) : 1)
-      if (Math.min(count - low.count, high.count - count) > 1e-3) pen(placeOf(count), weight)
+      const [early, late] = [n - low.count, high.count - n]
+      const weight = mix(Math.min(1, early), 1, low.held) * mix(Math.min(1, late), 1, high.held)
+      if (Math.min(early, late) > 1e-3) pen(placeOf(n), weight)
     }
   }
   for (const edge of edges) for (const flank of edge.sides) {

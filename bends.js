@@ -74,11 +74,14 @@ export const bendEdges = ({ at, faceAt, edges }, s) => {
   for (const edge of edges) for (const flank of edge.sides) {
     flank.ends = [-edge.heading, edge.heading].map((end) => {
       const near = (1 + look(faceAt(edge.i, end))) / 2
-      const shares = flank.beds.length > 1 ? [near, 1 - near] : [1]
+      const wide = flank.beds.map((bed) => Math.max(1e-6, Math.abs(look(bed))))
+      const weights = flank.beds.length > 1 ? [near, 1 - near].map((share, n) => wide[n] * (share + (1 - share) * (1 - wide[1 - n]))) : [1]
+      const total = weights.reduce((sum, weight) => sum + weight)
+      const shares = weights.map((weight) => weight / total)
       const corners = flank.beds.map((bed, n) => ({ share: shares[n], ...cornerAt(edge, end, flank.side, bed) }))
       const blend = (value) => corners.reduce((sum, corner) => sum + corner.share * value(corner), 0)
       const turned = [0, 1].map((half) => blend((corner) => corner.turned[half]))
-      return { held: blend(({ held }) => held), step: blend(({ step }) => step), turned, bend: [0, 1].map((half) => (turned[half] ? blend((corner) => corner.turned[half] * corner.bend[half]) / turned[half] : 0)) }
+      return { veil: flank.beds.reduce((sum, bed, n) => sum + (bed.seen ? 0 : shares[n]), 0), held: blend(({ held }) => held), step: blend(({ step }) => step), turned, bend: [0, 1].map((half) => (turned[half] ? blend((corner) => corner.turned[half] * corner.bend[half]) / turned[half] : 0)) }
     })
     const steps = flank.ends.map(({ step }) => step)
     const squeeze = Math.min(1, edge.length / (steps[0] + steps[1] || 1))

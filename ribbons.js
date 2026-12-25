@@ -13,6 +13,7 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
     front: (front, p) => backs.reduce((room, back) => (front.i === back.i ? room : Math.min(room, distanceTo(back, p) - mix(-s.gap, back.width + s.knot * back.beam, Math.min(front.firm, back.firm)))), FAR),
     back: (back, p) => fronts.reduce((room, front) => Math.min(room, distanceTo(front, p) - lidded(front)), FAR),
   }
+  for (const edge of edges) edge.cap = edge.pitch / 4
   const ribbons = [...fronts, ...backs]
   for (const edge of ribbons) {
     const xs = Array.from({ length: SAMPLES + 1 }, (_, n) => (edge.length * n) / SAMPLES)
@@ -20,7 +21,6 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
     const bounds = xs.slice(1).flatMap((x, n) => (room[n] > 0 === room[n + 1] > 0 ? [] : [mix(xs[n], x, room[n] / (room[n] - room[n + 1]))]))
     if (room[0] > 0) bounds.unshift(0)
     if (room.at(-1) > 0) bounds.push(edge.length)
-    edge.cap = edge.pitch / 4
     edge.pieces = Array.from({ length: bounds.length / 2 }, (_, n) => ({ edge, from: bounds[2 * n], to: bounds[2 * n + 1] }))
     const walls = [null, ...edge.pieces, null]
     edge.knots = walls.slice(1).map((after, n) => ({ before: walls[n], after, from: walls[n]?.to ?? 0, to: after?.from ?? edge.length })).filter(({ from, to }) => to > from)
