@@ -82,7 +82,7 @@ export const frameAt = (m, s) => {
       const middle = spot(i, 0, j, tj, k, tk)
       const size = 1 + s.depth * AXES.reduce((depth, n) => depth + (eye[n] * middle[n] * s.half[n]) / Math.hypot(s.half[j], s.half[k]), 0)
       const width = kind === 'rim' ? 0 : size * mix(s.hairline * smoothstep(0, s.closed, slimmest), s.corridor, smoothstep(s.closed, s.thin, slimmest))
-      return [{ name: `${kind} ${'xyz'[i]}${tj > 0 ? '+' : '-'}${tk > 0 ? '+' : '-'}`, i, j, k, tj, tk, fj, fk, kind, heading, hub, tail, length, direction, normal: [-direction[1], direction[0]], firm: smoothstep(s.closed, 15, slimmest), beam: s.beam * size, pitch: s.pitch * mix(1, size, s.stretch), width }]
+      return [{ name: `${kind} ${'xyz'[i]}${tj > 0 ? '+' : '-'}${tk > 0 ? '+' : '-'}`, i, j, k, tj, tk, fj, fk, kind, heading, hub, tail, length, direction, normal: [-direction[1], direction[0]], firm: smoothstep(s.closed, 15, slimmest), cut: smoothstep(s.closed, s.open, slimmest), beam: s.beam * size, pitch: s.pitch * mix(1, size, s.stretch), width }]
     }))
   })
   const [fronts, backs] = ['front', 'back'].map((kind) => edges.filter((edge) => edge.kind === kind))

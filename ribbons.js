@@ -10,7 +10,7 @@ const TIGHT = 1.5
 export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add, born }, s) => {
   const lidded = (front) => front.width + 2 * front.beam + s.lid
   const roomOn = {
-    front: (front, p) => backs.reduce((room, back) => (front.i === back.i ? room : Math.min(room, distanceTo(back, p) - mix(-s.gap, back.width + s.knot * back.beam, Math.min(front.firm, back.firm)))), FAR),
+    front: (front, p) => backs.reduce((room, back) => (front.i === back.i ? room : Math.min(room, distanceTo(back, p) - mix(-s.gap, back.width + s.knot * back.beam, Math.min(front.cut, back.cut)))), FAR),
     back: (back, p) => fronts.reduce((room, front) => Math.min(room, distanceTo(front, p) - lidded(front)), FAR),
   }
   for (const edge of edges) edge.cap = edge.pitch / 4
@@ -24,15 +24,19 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
     edge.pieces = Array.from({ length: bounds.length / 2 }, (_, n) => ({ edge, from: bounds[2 * n], to: bounds[2 * n + 1] }))
     const walls = [null, ...edge.pieces, null]
     edge.knots = walls.slice(1).map((after, n) => ({ before: walls[n], after, from: walls[n]?.to ?? 0, to: after?.from ?? edge.length })).filter(({ from, to }) => to > from)
-    for (const knot of edge.knots) knot.lids = new Map(SIDES.map((side) => [side, { front: edge, side, knot, weight: 0, stops: [], pieces: [] }]))
+    for (const knot of edge.knots) knot.lids = new Map(SIDES.map((side) => [side, { front: edge, side, knot, weight: 0, stops: [] }]))
   }
 
+  const links = []
+  const join = (a, b, weight, more) => { const link = { a, b, weight, ...more }; links.push(link); return link }
   for (const back of backs) for (const piece of back.pieces) for (const y of [piece.from, piece.to]) {
     if (y === 0 || y === back.length) continue
     const p = along(back, y)
     const front = fronts.reduce((best, other) => (distanceTo(other, p) - lidded(other) < distanceTo(best, p) - lidded(best) ? other : best))
-    if (front.i === back.i || front.knots.length === 0) continue
     const x = shareOf(front, p)
+    const under = front.pieces.find(({ from, to }) => from <= x && x <= to)
+    if (under) join(piece, under, -12 - 0.05 * distanceTo(front, p) - (y === piece.to ? 8 : 0), { bridge: [p, along(front, x)], edge: back })
+    if (front.i === back.i || front.knots.length === 0) continue
     const away = ({ from, to }) => Math.max(from - x, x - to)
     const knot = front.knots.reduce((best, other) => (away(other) < away(best) ? other : best))
     const lid = knot.lids.get(Math.sign(dot(minus(p, front.tail), front.normal)))
@@ -41,12 +45,10 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
     if (near === 0) continue
     lid.weight = Math.max(lid.weight, (ending ? smoothstep(2, 12, piece.to - piece.from) : 1) * near)
     lid.stops.push(mix(clamp(x, knot.from, knot.to), x, near))
-    lid.pieces.push(piece)
+    join(piece, lid, 200 * (near - 0.7))
   }
 
   const rims = new Set(edges.filter(({ kind }) => kind === 'rim').flatMap((edge) => SIDES.map((end) => cornerOf(edge, end))))
-  const links = []
-  const join = (a, b, weight, more) => { const link = { a, b, weight, ...more }; links.push(link); return link }
   for (const edge of ribbons) {
     for (const [end, x] of [[-edge.heading, 0], [edge.heading, edge.length]]) {
       const corner = cornerOf(edge, end)
@@ -62,9 +64,8 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
       const { before, after, from, to, lids } = knot
       if (before && after) knot.through = join(before, after, -Math.min(3, (to - from) / 4) - 0.05 * Math.min(before.to - before.from, after.to - after.from))
       for (const lid of lids.values()) if (lid.weight > 0) {
-        for (const piece of lid.pieces) join(piece, lid, FAR)
-        if (before) lid.before = join(lid, before, -6)
-        if (after) lid.after = join(lid, after, -6)
+        if (before) lid.before = join(lid, before, -6 - 0.03 * (before.to - before.from))
+        if (after) lid.after = join(lid, after, -6 - 0.03 * (after.to - after.from))
       }
     }
     for (let n = 1; n < edge.knots.length; n++) for (const side of SIDES) {
@@ -99,8 +100,8 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
   for (const link of links) if (link.bridge) {
     const { bridge: [from, to], edge: { cap, name } } = link
     const long = Math.hypot(...minus(to, from))
-    const short = clamp(2 * cap + gapOf(link), 0, long)
-    add(from, from.map((v, n) => mix(to[n], v, short / (long || 1))), cap, cap, `${name} bridge`)
+    const short = clamp(2 * cap - TIGHT * link.slack, 0, long)
+    if (short < long) add(from, from.map((v, n) => mix(to[n], v, short / (long || 1))), cap, cap, `${name} bridge`)
   }
 
   for (const front of fronts) {

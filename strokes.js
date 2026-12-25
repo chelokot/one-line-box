@@ -17,7 +17,7 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
     const yielding = !beyondOf(edge).seen && beyondOf(other).seen
     if (end === undefined) {
       const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
-      return mix(yielding ? free : ROOMY, beds.includes(face) ? 2 * (free * share - (own + 2) * (1 - share)) + past : ROOMY, face.open)
+      return mix(yielding ? free : ROOMY, beds.includes(face) ? 2 * (free * share - (own + 5) * (1 - share)) + past : ROOMY, face.open)
     }
     const meeting = past + 6 * (free + s.gap + 3)
     const apart = yielding ? mix(free, meeting, face.open) : meeting
