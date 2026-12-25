@@ -1,4 +1,4 @@
-import { clamp } from './vector.js'
+import { clamp, smoothstep } from './vector.js'
 
 const REACH = 6
 const BLOCK = 4
@@ -6,7 +6,8 @@ const BLEND = 2.4
 const NECK = 0.8
 const LEVELS = 128
 const RETREAT = 15
-const POCKET = 900
+const POCKET = 250
+const FACE = 800
 const BRIDGE = 1.3
 const BARRIER = 30
 
@@ -78,6 +79,7 @@ const bridge = (field) => {
   const { values, columns, step } = field
   const rooms = roomsOf(field, BRIDGE)
   const group = rooms.map((_, n) => n)
+  const areas = rooms.map((room) => room.length * step ** 2)
   const owner = new Int32Array(values.length).fill(-1)
   const parent = new Int32Array(values.length).fill(-1)
   const frame = framed(field)
@@ -93,8 +95,10 @@ const bridge = (field) => {
         parent[cell] = from
         buckets[Math.max(floor, depth(cell))].push(cell)
       } else if (group[owner[cell]] !== group[owner[from]]) {
-        paths.push(from, cell)
         const [kept, merged] = [group[owner[from]], group[owner[cell]]]
+        const width = BRIDGE * smoothstep(POCKET, FACE, Math.min(areas[kept], areas[merged]))
+        paths.push([from, width], [cell, width])
+        areas[kept] += areas[merged]
         group.forEach((g, n) => { if (g === merged) group[n] = kept })
       }
     }
@@ -106,10 +110,10 @@ const bridge = (field) => {
   for (let level = 0; level <= LEVELS && apart(); level++) for (let n = 0; n < buckets[level].length && apart(); n++) visit(buckets[level][n], level)
   const opened = values.slice()
   const reach = Math.ceil(BRIDGE / step)
-  for (const start of paths) for (let cell = start; cell >= 0; cell = parent[cell]) {
+  for (const [start, width] of paths) for (let cell = start; cell >= 0; cell = parent[cell]) {
     for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
       const near = cell + j * columns + i
-      if (near >= 0 && near < values.length) opened[near] = Math.max(opened[near], BRIDGE - Math.hypot(i, j) * step)
+      if (near >= 0 && near < values.length) opened[near] = Math.max(opened[near], width - Math.hypot(i, j) * step)
     }
   }
   return { ...field, values: opened }
@@ -129,9 +133,9 @@ const drain = (field) => {
     travelled[cell] = free > neck || distance > field.step ? distance : 0
     buckets[Math.floor((Math.min(neck, free) / NECK) * LEVELS + 1e-6)].push(cell)
   }
-  const rooms = roomsOf(field, BRIDGE)
-  for (const room of rooms) for (const cell of room) seen[cell] = 1
-  for (const room of rooms) for (const cell of room) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
+  const main = roomsOf(field, 0.9 * BRIDGE).reduce((p, q) => (q.length > p.length ? q : p))
+  for (const cell of main) seen[cell] = 1
+  for (const cell of main) for (const by of beside) if (!seen[cell + by] && values[cell + by] > 0) offer(cell + by, NECK, 0)
   const drained = values.map((value, cell) => (value > 0 && !seen[cell] ? -value : value))
   for (let level = LEVELS; level >= 0; level--) {
     for (let n = 0; n < buckets[level].length; n++) {

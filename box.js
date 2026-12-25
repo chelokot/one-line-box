@@ -269,6 +269,9 @@ export const sceneAt = (m, s = style) => {
     })
     const best = crossings.reduce((p, q) => (q.weight > p.weight ? q : p), { weight: 0 })
     front.met = best
+    const tighter = (1 - best.weight) * Math.max(0, s.slit - front.width - front.pitch / 4)
+    front.pieces[0][1] += tighter
+    front.pieces[1][0] -= tighter
     if (best.weight === 0) continue
     const { back, y } = best
     const [low, high] = back.pieces
@@ -421,7 +424,7 @@ export const sceneAt = (m, s = style) => {
     if (!best) continue
     for (const flank of front.sides) {
       const [inner, outer] = front.skews[flank.side]
-      flank.slot = { x: front.cut, inner, outer, weight: 0 }
+      flank.slot = { x: front.cut - inner * front.beam, inner, outer, weight: 0 }
       if (best.weight === 0) continue
       const { back, y } = best
       const bend = (inner + outer) / 2
@@ -431,7 +434,8 @@ export const sceneAt = (m, s = style) => {
       const away = ((open - y) * across) / (front.width + 2 * front.beam + s.gap + back.width)
       const weight = best.weight * smoothstep(0, 0.5, away) * smoothstep(2.2, 1.3, away)
       if (weight === 0) continue
-      const [x, low, high] = [front.cut + weight * (slope - bend) * front.beam, mix(inner, bend - slope, weight), mix(outer, bend + slope, weight)]
+      const [low, high] = [mix(inner, bend - slope, weight), mix(outer, bend + slope, weight)]
+      const x = front.cut - low * front.beam
       flank.slot = { x, inner: low, outer: high, weight }
       const spotAt = (t, height) => [front.tail[0] + front.direction[0] * t + front.normal[0] * flank.side * height, front.tail[1] + front.direction[1] * t + front.normal[1] * flank.side * height]
       const way = [along(back, open), spotAt(x + front.beam * high, front.base + 2 * front.beam), spotAt(x, front.base + front.beam), spotAt(x + front.beam * low, front.base + back.pitch / 4)]
@@ -486,7 +490,7 @@ export const sceneAt = (m, s = style) => {
     const root = point(0, lower)
     let rooted = smoothstep(rim ? -LEAD : -1, rim ? -0.5 : -0.2, outside(...root))
     for (const [from, to] of edge.pieces ?? []) {
-      const inside = Math.min(from === 0 ? FAR : x + lower - from, to === length ? FAR : to - x - lower)
+      const inside = Math.min(from === 0 ? FAR : x + lower - from, to === length ? FAR : to - x - lower) + (edge.kind === 'front' ? edge.width : 0)
       rooted = Math.max(rooted, to - from > 2 ? smoothstep(-0.6 * edge.width, edge.pitch * 0.2, inside) * clamp((to - from) / 8, 0, 1) : 0)
     }
     const share = weight * rooted
@@ -556,10 +560,11 @@ export const sceneAt = (m, s = style) => {
     const steps = flank.ends.map(({ wins, meets, step }) => (wins || meets ? step : 0))
     const squeeze = Math.min(1, edge.length / (steps[0] + steps[1] || 1))
     const [first, last] = [steps[0] * squeeze, edge.length - steps[1] * squeeze]
-    const stops = edge.kind === 'back' ? [edge.pieces[0][1] - edge.pitch / 4, edge.pieces[1][0] + edge.pitch / 4] : flank.slot ? [flank.slot.x] : []
+    const apart = flank.slot ? edge.pitch * mix(0.5, Math.hypot(1, 0.8 * flank.slot.inner, 0.3), flank.slot.weight) : 0
+    const stops = edge.kind === 'back' ? [edge.pieces[0][1] - edge.pitch / 4, edge.pieces[1][0] + edge.pitch / 4] : flank.slot ? [flank.slot.x - apart, flank.slot.x + apart] : []
     if (stops.length > 1 && stops[1] <= stops[0]) stops.pop()
     const anchors = stops.map((x) => clamp(x, first, last))
-    for (const x of anchors) barb(edge, x, flank, 1 - (flank.slot?.weight ?? 0))
+    for (const x of anchors) barb(edge, x, flank, 1)
     const [near, far] = flank.ends
     if (near.wins || near.meets) barb(edge, first, flank, 1)
     if (far.wins || far.meets) barb(edge, last, flank, 1)
@@ -569,9 +574,8 @@ export const sceneAt = (m, s = style) => {
       fill(edge, flank, first, last, first > 0 ? 1 : last < edge.length ? -1 : 0)
       continue
     }
-    const spread = flank.slot ? edge.pitch * (Math.hypot(1, 0.8 * flank.slot.inner, 0.3) - 1) * flank.slot.weight : 0
-    fill(edge, flank, first, anchors[0] - spread, first > 0 ? 0 : -1)
-    fill(edge, flank, anchors.at(-1) + spread, last, last < edge.length ? 0 : 1)
+    fill(edge, flank, first, anchors[0], first > 0 ? 0 : -1)
+    fill(edge, flank, anchors.at(-1), last, last < edge.length ? 0 : 1)
   }
   return { outside, capsules, edges, lean, open: faces.map(({ open }) => open), thickness: faces.map(({ thickness, seen }) => (seen ? thickness : -thickness)) }
 }
