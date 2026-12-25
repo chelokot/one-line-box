@@ -4,8 +4,8 @@ import { resample, smooth } from './thread.js'
 import { rotation, compose } from './vector.js'
 
 export const EXTENT = 320
-export const loopsAt = (matrix, step = 1) => trace(fieldOf(sceneAt(matrix), EXTENT, step))
-export const inked = (loop) => smooth(resample(loop, 0.8), 1.1, 0.8)
+export const loopsAt = (matrix, step = 0.6) => trace(fieldOf(sceneAt(matrix), EXTENT, step))
+export const inked = (loop) => smooth(resample(loop, 0.8), 1.4, 0.8)
 export const orient = (yaw, pitch, roll = 0) => compose(rotation([0, 0, 1], roll), compose(rotation([1, 0, 0], pitch), rotation([0, 1, 0], yaw)))
 export const fromEye = (e) => {
   const u = Math.abs(e[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]

@@ -7,21 +7,23 @@ export const style = {
   corridor: 6.5,
   hairline: 1.8,
   beam: 11.8,
-  depth: 0.35,
+  depth: 0.32,
   stretch: 0.7,
   closed: 2.5,
   open: 6,
   thin: 38,
-  slit: 9.5,
+  slit: 11.5,
   hub: 12,
   gap: 5.5,
   skewSoftness: 0.2,
   wobble: 5,
   fan: 5,
+  wander: 0.14,
   splay: 1.3,
   blunt: 3.5,
   hook: 0.3,
-  lean: 0.75,
+  lean: 1,
+  spread: 0.7,
   upright: 0.4,
   spare: 25,
   steepness: 5,
@@ -290,6 +292,14 @@ export const sceneAt = (m, s = style) => {
       const [start, end] = [Math.max(from, head), Math.min(to, edge.length - foot)]
       const radius = edge.width * clamp((end - start) / 8, 0, 1)
       if (end > start) capsules.push([...along(edge, start), ...along(edge, end), radius, radius, `${edge.name} corridor`])
+      if (edge.kind !== 'front') continue
+      const corner = edge.pitch / 4
+      for (const [tip, way] of [[end, 1], [start, -1]]) {
+        const shoulder = Math.max(0, radius - corner) * smoothstep(0, 12, Math.min(tip, edge.length - tip))
+        const [x, y] = along(edge, tip + way * shoulder)
+        const [a, b] = edge.normal.map((v) => v * shoulder)
+        capsules.push([x - a, y - b, x + a, y + b, corner, corner, `${edge.name} shoulder`])
+      }
     }
     edge.lanes = edge.pieces.filter(([from, to]) => to > from).map(([from, to]) => ({ ends: [...along(edge, from), ...along(edge, to)], length: to - from, width: edge.width }))
     const filled = edge.width * smoothstep(s.closed, 0.4 * s.closed, Math.min(edge.fj.thickness, edge.fk.thickness))
@@ -442,7 +452,11 @@ export const sceneAt = (m, s = style) => {
   const bendAt = (edge, x, { side, ends, slot }) => {
     const near = slot ? 1 - smoothstep(0.8 * edge.pitch, 5 * edge.pitch, Math.abs(x - slot.x)) : 0
     const turned = ends.map(({ wins, meets, calm, step }, n) => (wins || meets ? calm * (1 - smoothstep(0, s.fan * edge.pitch, (n ? edge.length - x : x) - step)) : 0))
-    return [slot?.inner ?? 0, slot?.outer ?? 0].map((tucked, half) => ends.reduce((skew, { bend }, n) => mix(skew, bend[half] ?? skew, turned[n]), mix(edge.skews[side][half], tucked, near)))
+    return [slot?.inner ?? 0, slot?.outer ?? 0].map((tucked, half) => ends.reduce((skew, { bend }, n) => mix(skew, bend[half] ?? skew, turned[n]), mix(edge.skews[side][half] + s.wander * drift(edge, x, side * (1 + half)), tucked, near)))
+  }
+  const drift = (edge, x, voice) => {
+    const phase = edge.i * 2.1 + edge.tj * 1.3 + edge.tk * 0.7 + voice * 2.9
+    return (Math.sin(x / 13 + phase) + Math.sin(x / 31 + 1.7 * phase) + Math.sin(x / 7.3 - phase)) / 3
   }
   const plug = (edge, x, flank, { inward, slope, calm }, end) => {
     const [inner, outer] = bendAt(edge, x, flank)
@@ -460,7 +474,8 @@ export const sceneAt = (m, s = style) => {
   const barb = (edge, x, flank, weight) => {
     const { side, beds } = flank
     const rim = edge.kind === 'rim'
-    const { base, beam, length } = edge
+    const { base, length } = edge
+    const beam = edge.beam * (1 + 0.5 * s.wander * drift(edge, x, 3 * side))
     const [inner, outer] = bendAt(edge, x, flank)
     const lower = beam * inner
     const point = (across, shift) => [
@@ -514,9 +529,14 @@ export const sceneAt = (m, s = style) => {
     const slices = 60
     const at = (n) => mix(from, to, n / slices)
     const passed = [0]
+    const slice = (to - from) / slices
+    const bends = Array.from({ length: slices + 1 }, (_, n) => bendAt(edge, at(n), flank))
     for (let n = 0; n < slices; n++) {
-      const [low, high] = bendAt(edge, at(n + 0.5), flank)
-      passed.push(passed[n] + (to - from) / slices / (edge.pitch * Math.hypot(1, s.lean * low, s.lean * high)))
+      const density = [0, 1].map((half) => {
+        const [before, after] = [bends[n][half], bends[n + 1][half]]
+        return clamp(1 + (s.spread * edge.beam * (after - before)) / slice, 0.4, 2) / Math.hypot(1, (s.lean * (before + after)) / 2)
+      })
+      passed.push(passed[n] + (slice * (density[0] + density[1])) / (2 * edge.pitch))
     }
     const whole = passed[slices]
     const count = Math.floor(whole)

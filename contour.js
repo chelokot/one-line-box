@@ -3,7 +3,7 @@ import { clamp } from './vector.js'
 const REACH = 6
 const BLOCK = 4
 const BLEND = 2.4
-const NECK = 0.4
+const NECK = 0.8
 const LEVELS = 128
 const RETREAT = 15
 const POCKET = 250
@@ -68,7 +68,7 @@ const roomsOf = (field, level) => {
       visited[cell] = 1
       queue[last++] = cell
     }
-    if (last - first > POCKET) rooms.push(queue.subarray(first, last))
+    if ((last - first) * field.step ** 2 > POCKET) rooms.push(queue.subarray(first, last))
     else last = first
   }
   return rooms
