@@ -9,7 +9,7 @@ export const style = {
   frontGain: 0.8,
   backLoss: 1.6,
   closed: 24,
-  open: 50,
+  open: 60,
   slit: 9.5,
   hub: 12,
   hubClosed: 17.5,
@@ -26,6 +26,7 @@ const AXES = [0, 1, 2]
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1]
 const FAR = 1e3
 const NEAR = 24
+const LEAD = 3
 const convexHull = (points) => {
   const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1])
   const chain = (list) => list.reduce((out, p) => {
@@ -243,12 +244,13 @@ export const sceneAt = (m, s = style) => {
     const beam = beamOf(edge)
     const [inner, outer] = edge.skews[side]
     const w = clamp(Math.abs(across), start, start + 2 * beam) - start - beam
-    const shifted = dot(q, edge.direction) - (w < 0 ? -w * inner * Math.min(1, Math.abs(across) / beam) : w * outer)
-    return Math.max(-shifted, shifted - edge.length) / Math.hypot(1, w < 0 ? inner : outer)
+    const slant = w < 0 ? inner * Math.min(1, Math.abs(across) / beam) : outer
+    const shifted = dot(q, edge.direction) - Math.abs(w) * slant
+    return Math.max(-shifted, shifted - edge.length) / Math.hypot(1, mix(slant, 0, 1 - Math.min(1, Math.abs(w) / beam)))
   }
   const clearance = (edge, p, height, side) => {
     if (height < 0) return FAR
-    let c = 10 * (1 - outside(...p) - Math.min(0.9 * height, s.gap))
+    let c = 2.5 * (1 - outside(...p) - Math.min(0.9 * height, s.gap))
     for (const other of edges) {
       if (other === edge) continue
       const d = distanceTo(other, p)
@@ -314,12 +316,13 @@ export const sceneAt = (m, s = style) => {
     ]
     const knots = [[0, lower], [start, lower], [start + beam, 0], [start + 2 * beam, upper]]
     const root = point(0, lower)
-    if (rim) knots[0][0] = -3
-    let rooted = smoothstep(-3, -0.5, outside(...root))
+    const lead = rim ? LEAD : 0
+    knots[0][0] = -lead
+    let rooted = smoothstep(rim ? -LEAD : -1, rim ? -0.5 : -0.2, outside(...root))
     if (edge.pieces) for (const [from, to] of edge.pieces) rooted = Math.max(rooted, smoothstep(0, s.pitch * 0.4, Math.min(to - x - lower + (from === 0 ? 0 : FAR), x + lower - from + (from === 0 ? FAR : 0))))
     const share = weight * rooted
     if (share <= 0) return
-    let u = rim ? -3 : 0
+    let u = -lead
     let reach = FAR
     let last = null
     const total = knots.slice(1).reduce((sum, [a, b], n) => sum + Math.hypot(a - knots[n][0], b - knots[n][1]), 0)
@@ -337,7 +340,6 @@ export const sceneAt = (m, s = style) => {
       }
       u += l
     }
-    const lead = rim ? 3 : 0
     let left = (Math.min(total, reach) - s.pitch / 4) * share + lead
     if (left <= lead) return
     const thickness = (s.pitch / 4) * clamp((left - lead) / 6, 0, 1)

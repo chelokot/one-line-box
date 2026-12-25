@@ -5,7 +5,7 @@ import { sceneAt } from './box.js'
 const random = (seed) => { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 if (isMainThread) {
   const total = Number(process.argv[2] ?? 600)
-  const threads = 6
+  const threads = 12
   const bad = (await Promise.all(Array.from({ length: threads }, (_, n) => new Promise((resolve) => new Worker(new URL(import.meta.url), { workerData: { n, threads, total } }).on('message', resolve))))).flat()
   console.log(`${bad.length} of ${total} views with more than one loop`)
   for (const b of bad.sort((p, q) => q.size - p.size).slice(0, 14)) console.log(b.eye, 'loops', b.count, 'largest extra', b.size, 'at', b.at, 'open', b.open, 'lean', b.lean)
