@@ -1,22 +1,30 @@
-import { drawFrame } from './frame.js'
-import { rotation, compose } from './vector.js'
-export const viewOf = (yaw, pitch, roll = 0) => compose(rotation([0, 0, 1], (roll * Math.PI) / 180), compose(rotation([1, 0, 0], (pitch * Math.PI) / 180), rotation([0, 1, 0], (yaw * Math.PI) / 180)))
-export const defects = (loops) => loops.slice(1).map((loop) => {
-  let area = 0, x = 0, y = 0
-  loop.forEach((p, i) => { const q = loop[(i + 1) % loop.length]; area += p[0] * q[1] - q[0] * p[1]; x += p[0]; y += p[1] })
-  return { area: area / 2, x: x / loop.length, y: y / loop.length, size: loop.length }
-})
-if (process.argv[1].endsWith('scan.js')) {
-  const [, , pitch, from, to, step] = process.argv.map(Number)
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { loopsAt, fromEye } from './view.js'
+import { sceneAt } from './box.js'
+
+const random = (seed) => { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+if (isMainThread) {
+  const total = Number(process.argv[2] ?? 600)
+  const threads = 6
+  const bad = (await Promise.all(Array.from({ length: threads }, (_, n) => new Promise((resolve) => new Worker(new URL(import.meta.url), { workerData: { n, threads, total } }).on('message', resolve))))).flat()
+  console.log(`${bad.length} of ${total} views with more than one loop`)
+  for (const b of bad.sort((p, q) => q.size - p.size).slice(0, 14)) console.log(b.eye, 'loops', b.count, 'largest extra', b.size, 'at', b.at, 'open', b.open, 'lean', b.lean)
+} else {
+  const { n, threads, total } = workerData
   const bad = []
-  let total = 0
-  for (let yaw = from; yaw < to; yaw += step) {
-    total++
-    try {
-      const { loops } = drawFrame(viewOf(yaw, pitch))
-      const main = Math.sign(defects([null, loops[0]])[0].area)
-      if (loops.length > 1) bad.push(`${yaw.toFixed(1)}: ` + defects(loops).slice(0, 5).map((d) => `${Math.sign(d.area) === main ? 'ISLAND' : 'hole'}@${d.x.toFixed()},${d.y.toFixed()}(${Math.abs(d.area).toFixed()})`).join(' ') + (loops.length > 6 ? ` +${loops.length - 6}` : ''))
-    } catch (e) { bad.push(`${yaw}: ${e.message}`) }
+  const next = random(7)
+  for (let q = 0; q < total; q++) {
+    const z = next() * 2 - 1
+    const t = next() * Math.PI * 2
+    if (q % threads !== n) continue
+    const w = Math.sqrt(1 - z * z)
+    const eye = [w * Math.cos(t), w * Math.sin(t), z]
+    const m = fromEye(eye)
+    const loops = loopsAt(m)
+    if (loops.length === 1) continue
+    const { open, lean } = sceneAt(m)
+    const round = (v) => v.map((a) => a.toFixed(3)).join()
+    bad.push({ eye: round(eye), count: loops.length, size: loops[1].length, at: loops[1][0].map(Math.round).join(), open: round(open), lean: round(lean) })
   }
-  console.log('bad', bad.length, 'of', total); console.log(bad.join('\n'))
+  parentPort.postMessage(bad)
 }

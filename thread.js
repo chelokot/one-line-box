@@ -346,7 +346,7 @@ export const smooth = (loop, sigma, step) => {
     let x = 0
     let y = 0
     for (let k = -reach; k <= reach; k++) {
-      const p = loop[(i + k + n) % n]
+      const p = loop[(((i + k) % n) + n) % n]
       x += p[0] * weights[k + reach]
       y += p[1] * weights[k + reach]
     }
