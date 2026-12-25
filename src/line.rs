@@ -101,7 +101,11 @@ impl Line {
                 let after = spots[if n + 1 == count { 0 } else { n + 1 }];
                 let turn = self.darts[n] & 3;
                 let axis = (turn & 1) as usize;
-                let middle = (before[axis] + after[axis] + 2 * spots[n][axis]) / 4;
+                let (here, across) = (spots[n], 1 - axis);
+                let (from, to) = ((here[across] - before[across]).abs(), (after[across] - here[across]).abs());
+                let between = (here[across] - before[across]) * (after[across] - here[across]) >= 0;
+                let chord = if between && from + to > 0 { (before[axis] * to + after[axis] * from + (from + to) / 2) / (from + to) } else { (before[axis] + after[axis]) / 2 };
+                let middle = (here[axis] + chord) / 2;
                 let moved = if turn < 2 { middle - spots[n][axis] } else { spots[n][axis] - middle };
                 self.parts[n] = (self.parts[n] + moved).clamp(1, PARTS - 1);
                 before = spots[n];
