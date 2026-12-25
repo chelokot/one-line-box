@@ -637,10 +637,9 @@ export const sceneAt = (m, s = style) => {
     }
     const whole = passed[slices]
     const count = Math.floor(whole)
-    const born = smoothstep(0.15, 0.85, whole - count)
-    if (count + born === 0) return
+    const born = smoothstep(0.35, 0.95, whole - count)
     const placeOf = (strokes) => {
-      const reached = clamp((strokes * whole) / (count + born), 0, whole)
+      const reached = Math.min(strokes, whole)
       const sought = edge.heading > 0 ? reached : whole - reached
       const n = Math.min(slices, passed.findIndex((p) => p >= sought - 1e-9))
       return n > 0 ? at(n - 1 + (sought - passed[n - 1]) / (passed[n] - passed[n - 1])) : from
