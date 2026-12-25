@@ -18,6 +18,7 @@ export const fromEye = (e) => {
   return [...a, e[1] * a[2] - e[2] * a[1], e[2] * a[0] - e[0] * a[2], e[0] * a[1] - e[1] * a[0], ...e]
 }
 export const PATHS = {
+  turn: (t) => compose(rotation([1, 0, 0], 0.5 + 0.13 * Math.sin(4 * Math.PI * t)), compose(rotation([0, 0, 1], 0.06 * Math.sin(2 * Math.PI * t + 1)), rotation([0, 1, 0], 2 * Math.PI * t + 0.52))),
   tumble: (t) => compose(rotation([1, 0, 0], 0.5 + 0.32 * Math.sin(2 * Math.PI * t)), compose(rotation([0, 0, 1], 0.2 * Math.sin(2 * Math.PI * t + 1)), rotation([0, 1, 0], 2 * Math.PI * t + 0.6))),
   roll: (t) => compose(rotation([0.35, 1, 0.3], 2 * Math.PI * t), compose(rotation([1, 0, 0], 0.55), rotation([0, 1, 0], 0.6))),
 }

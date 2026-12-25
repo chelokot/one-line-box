@@ -29,7 +29,6 @@ export const style = {
   steepness: 5,
 }
 
-if (process.env.STYLE) Object.assign(style, JSON.parse(process.env.STYLE))
 const AXES = [0, 1, 2]
 const FAR = 1e3
 const NEAR = 24
@@ -367,8 +366,8 @@ export const sceneAt = (m, s = style) => {
     const reach = Math.max(...[[0, inner], [1, 0], [2, arm]].map(([beams, shift]) => Math.min(edge.base + beams * edge.beam, 0.5 * l * b) * slope - shift * edge.beam))
     const calm = smoothstep(15, 60, face.thickness)
     if (other?.kind === edge.kind) {
-      const half = clamp((1 + a) / Math.max(b, 0.1), 0, s.splay)
-      return { meets: true, leads: edges.indexOf(edge) < edges.indexOf(other), calm, bend: [-inward * half, inward * half], step: Math.max(0.5 * edge.pitch, (edge.base + edge.beam) * half) }
+      const half = clamp((1 + a) / Math.max(b, 0.1), 0, 2)
+      return { meets: true, calm, bend: [-inward * half, inward * half], step: Math.max(0.5 * edge.pitch, (edge.base + edge.beam) * half) }
     }
     return { wins: !other || beats(edge, other), calm, inward, slope, bend: [null, inward * arm], step: mix(0.5 * edge.pitch, clamp(margin + reach, 0.5 * edge.pitch, s.blunt * edge.pitch), calm) }
   }
@@ -562,8 +561,8 @@ export const sceneAt = (m, s = style) => {
     const anchors = stops.map((x) => clamp(x, first, last))
     for (const x of anchors) barb(edge, x, flank, 1 - (flank.slot?.weight ?? 0))
     const [near, far] = flank.ends
-    if (near.wins || near.leads) barb(edge, first, flank, 1)
-    if (far.wins || far.leads) barb(edge, last, flank, 1)
+    if (near.wins || near.meets) barb(edge, first, flank, 1)
+    if (far.wins || far.meets) barb(edge, last, flank, 1)
     if (near.wins) for (let x = first - edge.pitch; x > 0; x -= edge.pitch / 2) plug(edge, x, flank, near, 0)
     if (far.wins) for (let x = last + edge.pitch; x < edge.length; x += edge.pitch / 2) plug(edge, x, flank, far, edge.length)
     if (!anchors.length) {
