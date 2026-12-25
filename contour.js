@@ -7,8 +7,8 @@ const NECK = 0.7
 const LEVELS = 128
 const RETREAT = 15
 const ENDLESS = 1000
-const POCKET = 250
-const FACE = 800
+const POCKET = 600
+const FACE = 1500
 const BRIDGE = 1
 const BARRIER = 30
 
