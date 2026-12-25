@@ -11,8 +11,8 @@ export const style = {
   closed: 24,
   open: 60,
   slit: 9.5,
-  hub: 12,
-  hubClosed: 17.5,
+  hub: 10,
+  hubClosed: 16,
   gap: 5,
   skewSoftness: 0.45,
   wobble: 5,
@@ -246,11 +246,12 @@ export const sceneAt = (m, s = style) => {
     const w = clamp(Math.abs(across), start, start + 2 * beam) - start - beam
     const slant = w < 0 ? inner * Math.min(1, Math.abs(across) / beam) : outer
     const shifted = dot(q, edge.direction) - Math.abs(w) * slant
-    return Math.max(-shifted, shifted - edge.length) / Math.hypot(1, mix(slant, 0, 1 - Math.min(1, Math.abs(w) / beam)))
+    const trim = edge.kind === 'front' ? edge.solid * Math.max(0, s.hub + beam * inner - 2) : 0
+    return Math.max(-shifted, shifted - edge.length + trim) / Math.hypot(1, mix(slant, 0, 1 - Math.min(1, Math.abs(w) / beam)))
   }
   const clearance = (edge, p, height, side) => {
     if (height < 0) return FAR
-    let c = 2.5 * (1 - outside(...p) - Math.min(0.9 * height, s.gap))
+    let c = 2.5 * (2 - outside(...p) - Math.min(0.9 * height, s.gap + 1))
     for (const other of edges) {
       if (other === edge) continue
       const d = distanceTo(other, p)
@@ -356,7 +357,7 @@ export const sceneAt = (m, s = style) => {
   }
   const row = (edge, side, inAxis, outAxis, foreign, shift) => {
     const free = (room) => clamp(room / (s.pitch / 3), 0, 1)
-    for (let x = s.first * s.pitch; x < edge.length - shift; x += s.pitch) barb(edge, x, side, inAxis, outAxis, free(edge.length - shift - s.pitch / 2 - x))
+    for (let x = s.first * s.pitch; x < edge.length - shift; x += s.pitch) barb(edge, x, side, inAxis, outAxis, free(edge.length - shift - s.pitch * 0.4 - x))
     for (let x = s.first * s.pitch - foreign; x < shift; x += s.pitch) if (x > 0) barb(edge, edge.length - x, side, inAxis, outAxis, free(shift - s.pitch / 2 - x))
   }
   for (const edge of edges) {
