@@ -9,12 +9,16 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
   const behind = (edge, other, p, side) => Math.max(0, -side * dot(minus(along(other, shareOf(other, p)), edge.tail), edge.normal))
   const clearance = (edge, beds, p, height, side) => {
     if (height < edge.width) return FAR
-    let c = 2.5 * (2 - outside(...p) - Math.min(0.9 * height, s.gap - 1))
+    let c = 2.5 * (edge.kind === 'rim' ? 2 - outside(...p) - Math.min(0.9 * height, s.gap - 1) : -outside(...p) - edge.cap - s.rim)
     const own = Math.max(0, height - edge.width)
     for (const other of edges) {
-      if (other === edge || (edge.kind === 'front' && other.kind === 'back')) continue
+      if (other === edge) continue
+      if (edge.kind === 'front' && other.kind === 'back') {
+        for (const { from, to } of other.pieces) c = Math.min(c, 2.5 * (Math.hypot(...minus(p, along(other, clamp(dot(minus(p, other.tail), other.direction), from, to)))) - other.width - edge.cap - s.wall))
+        continue
+      }
       if (edge.kind === 'back' && other.kind === 'front') {
-        c = Math.min(c, distanceTo(other, p) - lidded(other) - s.gap)
+        c = Math.min(c, distanceTo(other, p) - lidded(other) - s.gap + behind(edge, other, p, side))
         continue
       }
       const { face, end, sharp } = edge.ties.get(other)
@@ -26,7 +30,7 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
       if (beds.includes(face)) {
         const share = mix(0.5, 0.5 + 0.3 * wheelOf(face, edge), smoothstep(4.4 * s.beam, 2.4 * s.beam, face.thickness))
         const won = dominance(edge, other, face)
-        const [ahead, level, back] = [6 * (free + 1.5 - 7 * sharp), 3 * (free + s.gap + 2 - 11 * sharp - own), short].map((room, n) => (n ? Math.max(6 * (free + 1.5 - 5 * sharp - 2 * other.beam), room) : room))
+        const [ahead, level, back] = [6 * (free + 1.5 - 7 * sharp), 3 * (free + s.gap + 2 - 11 * sharp - own), short].map((room, n) => (n ? Math.max(6 * (free - 2 - 2 * other.beam), room) : room))
         const within = end === undefined ? 2 * (free * share - (own + 2) * (1 - share)) : won > 0 ? mix(level, ahead, won) : mix(level, back, -won)
         value = mix(value, within, face.open)
       }

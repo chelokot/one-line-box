@@ -54,8 +54,8 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
       const piece = x === 0 ? edge.pieces[0] : edge.pieces.at(-1)
       if (!piece) continue
       const touching = x === 0 ? piece.from === 0 : piece.to === edge.length
-      if (touching) piece[x === 0 ? 'opening' : 'closing'] = join(piece, rims.has(corner) ? SEA : corner, rims.has(corner) ? 20 + 0.3 * edge.length : 0.3 * Math.min(room, 50))
-      else if (edge.kind === 'front' && !rims.has(corner)) join(piece, corner, -Math.min(4, -0.3 * room), { bridge: [along(edge, x === 0 ? piece.from : piece.to), along(edge, x)], edge })
+      if (touching) piece[x === 0 ? 'opening' : 'closing'] = join(piece, rims.has(corner) ? SEA : corner, rims.has(corner) ? 20 + 0.3 * edge.length : Math.min(1, room / 50) * (15 + 0.15 * (piece.to - piece.from)))
+      else if (edge.kind === 'front' && !rims.has(corner)) join(piece, corner, -Math.min(4 + 0.02 * edge.length, -0.3 * room), { bridge: [along(edge, x === 0 ? piece.from : piece.to), along(edge, x)], edge })
     }
     for (const knot of edge.knots) {
       if (edge.kind === 'back') continue

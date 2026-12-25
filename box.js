@@ -35,6 +35,7 @@ export const style = {
   wall: 4.5,
   ease: 6,
   brim: 6,
+  rim: 3,
 }
 
 const UNBORN = -3
