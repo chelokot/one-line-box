@@ -621,7 +621,7 @@ export const sceneAt = (m, s = style) => {
     const shown = weight * opened(flank) * smoothstep(0, 4, Math.min(x, edge.length - x))
     if (shown > 0) barb(edge, x, flank, shown)
   }
-  const fill = (edge, flank, from, to, held) => {
+  const fill = (edge, flank, from, to, held, onward) => {
     if (to <= from) return
     const slices = 60
     const at = (n) => mix(from, to, n / slices)
@@ -640,7 +640,7 @@ export const sceneAt = (m, s = style) => {
     const born = smoothstep(0.35, 0.95, whole - count)
     const placeOf = (strokes) => {
       const reached = Math.min(strokes, whole)
-      const sought = edge.heading > 0 ? reached : whole - reached
+      const sought = onward ? reached : whole - reached
       const n = Math.min(slices, passed.findIndex((p) => p >= sought - 1e-9))
       return n > 0 ? at(n - 1 + (sought - passed[n - 1]) / (passed[n] - passed[n - 1])) : from
     }
@@ -658,7 +658,11 @@ export const sceneAt = (m, s = style) => {
     for (const { x, held } of marks) stroke(edge, x, flank, held)
     for (const corner of near.corners) for (let x = first - edge.pitch; x > 0; x -= edge.pitch / 2) plug(edge, x, flank, corner, 0)
     for (const corner of far.corners) for (let x = last + edge.pitch; x < edge.length; x += edge.pitch / 2) plug(edge, x, flank, corner, edge.length)
-    for (const [from, to] of anchors.length ? [marks.slice(0, 2), marks.slice(-2)] : [marks]) fill(edge, flank, from.x, to.x, (edge.heading > 0 ? to : from).held)
+    const parts = anchors.length ? [marks.slice(0, 2), marks.slice(-2)] : [marks]
+    parts.forEach(([from, to], n) => {
+      const onward = slot ? n === 0 : edge.heading > 0
+      fill(edge, flank, from.x, to.x, (onward ? to : from).held, onward)
+    })
   }
   return { outside, capsules, passages, edges, lean, open: faces.map(({ open }) => open), thickness: faces.map(({ thickness, seen }) => (seen ? thickness : -thickness)) }
 }
