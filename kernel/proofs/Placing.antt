@@ -1,0 +1,145 @@
+-- Points on edges, and what the code writes into its lists of them.
+mod Placing where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.kernel.crate.proofs.Shape use AreJoined, meets, once
+from Rattle.kernel.crate.proofs.Walk use same_number
+from Rattle.kernel.specs use
+    AreOn, IsDrawing, IsEdge, IsOn, IsOutline, IsSimple, IsWithin, Turn, after, along, at, east, go, inked, next,
+    north, south, turn_of, west
+from native.Bool use eqb
+from native.List use get_elem?, get_or, get_or-set-ne, get_or-set_same, length, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub number : (items : List ℕ) (i x : ℕ) → get_elem? items i ≡ some x → at items i ≡ x
+number [] i x is_x = grind_qf
+number (y ∷ items) zero x is_x = grind_qf
+number (y ∷ items) (suc i) x is_x = number items i x is_x
+
+pub writes : (items : List ℕ) (i j x : ℕ)
+    → i < length items
+    → ((i ≡ j) × (at (set items i x) j ≡ x)) ⊎ ((i ≢ j) × (at (set items i x) j ≡ at items j))
+writes items i j x is_in =
+    let cases : (i ≡ j) ⊎ (i ≢ j) = grind in
+    elim cases [
+      | inl same ↦ inl (same, rw (← same) (get_or-set_same items i x 0 is_in))
+      | inr other ↦ inr (other, get_or-set-ne items i j x 0 other)
+    ]
+
+pub places : (edges xs ys : List ℕ) (i x y count : ℕ)
+    → i < length xs
+    → i < length ys
+    → ((j : ℕ) → j < count → i ≢ j → IsOn (at edges j / 4) (turn_of (at edges j)) (at xs j) (at ys j))
+    → IsOn (at edges i / 4) (turn_of (at edges i)) x y
+    → AreOn edges (set xs i x) (set ys i y) count
+places edges xs ys i x y count in-xs in-ys others here j below =
+    let cases : (i ≡ j) ⊎ (i ≢ j) = grind in
+    elim cases [
+      | inl same ↦
+          rw (← same, get_or-set_same xs i x 0 in-xs, get_or-set_same ys i y 0 in-ys) here
+      | inr other ↦
+          rw (get_or-set-ne xs i j x 0 other, get_or-set-ne ys i j y 0 other) (others j below other)
+    ]
+
+pub named : (edge turn : ℕ) → edge % 4 ≡ turn → turn_of edge ≡ turn_of turn
+named edge turn same = grind
+
+pub is_on_page : (cell : ℕ) (turn : Turn) (x y : ℕ) → IsWithin cell → IsOn cell turn x y → x < 65536 × y < 65536
+is_on_page cell east x y within on = omega
+is_on_page cell south x y within on = omega
+is_on_page cell west x y within on = omega
+is_on_page cell north x y within on = omega
+
+-- A point with an even turn moves along its row, and one with an odd turn along its column.
+
+pub is_off : (edge x y : ℕ)
+    → IsOn (edge / 4) (turn_of edge) x y
+    → ((edge % 2 ≡ 0) × (1 ≤ x % 64)) ⊎ ((edge % 2 ≡ 1) × (1 ≤ y % 64))
+is_off edge x y on =
+    let cases : (edge % 4 ≡ 0) ⊎ ((edge % 4 ≡ 1) ⊎ ((edge % 4 ≡ 2) ⊎ (edge % 4 ≡ 3))) = omega in
+    elim cases [
+      | inl a ↦ let on' : IsOn (edge / 4) east x y = rw (named edge 0 a) at on in inl omega
+      | inr (inl a) ↦ let on' : IsOn (edge / 4) south x y = rw (named edge 1 a) at on in inr omega
+      | inr (inr (inl a)) ↦ let on' : IsOn (edge / 4) west x y = rw (named edge 2 a) at on in inl omega
+      | inr (inr (inr a)) ↦ let on' : IsOn (edge / 4) north x y = rw (named edge 3 a) at on in inr omega
+    ]
+
+pub slides : (edge x y x' y' : ℕ)
+    → ((edge % 2 ≡ 0) × (x' / 64 ≡ x / 64) × (1 ≤ x' % 64) × (y' ≡ y))
+      ⊎ ((edge % 2 ≡ 1) × (y' / 64 ≡ y / 64) × (1 ≤ y' % 64) × (x' ≡ x))
+    → IsOn (edge / 4) (turn_of edge) x y
+    → IsOn (edge / 4) (turn_of edge) x' y'
+slides edge x y x' y' move on =
+    let cases : (edge % 4 ≡ 0) ⊎ ((edge % 4 ≡ 1) ⊎ ((edge % 4 ≡ 2) ⊎ (edge % 4 ≡ 3))) = omega in
+    elim cases [
+      | inl a ↦ let on' : IsOn (edge / 4) east x y = rw (named edge 0 a) at on in rw (named edge 0 a) omega
+      | inr (inl a) ↦ let on' : IsOn (edge / 4) south x y = rw (named edge 1 a) at on in rw (named edge 1 a) omega
+      | inr (inr (inl a)) ↦ let on' : IsOn (edge / 4) west x y = rw (named edge 2 a) at on in rw (named edge 2 a) omega
+      | inr (inr (inr a)) ↦ let on' : IsOn (edge / 4) north x y = rw (named edge 3 a) at on in rw (named edge 3 a) omega
+    ]
+
+-- ## The whole line
+
+ends_differ : (ink : ℕ → Bool) (c : ℕ) (t : Turn) (ax ay bx by : ℕ)
+    → ((x : ℕ) → ink x ≡ true → IsWithin x)
+    → IsEdge ink c t
+    → IsOn c t ax ay
+    → IsOn (next ink c t).0 (next ink c t).1 bx by
+    → (ax ≢ bx) ⊎ (ay ≢ by)
+ends_differ ink c east ax ay bx by inside edge a b = grind (inside c edge.0)
+ends_differ ink c south ax ay bx by inside edge a b = grind (inside c edge.0)
+ends_differ ink c west ax ay bx by inside edge a b = grind (inside c edge.0)
+ends_differ ink c north ax ay bx by inside edge a b = grind (inside c edge.0)
+
+pub simple : (ink : List Bool) (edges xs ys : List ℕ) (count : ℕ)
+    → IsDrawing ink
+    → IsOutline ink edges count
+    → AreOn edges xs ys count
+    → IsSimple xs ys count
+simple ink edges xs ys count drawn outline on i j s t whole in-i in-j positive s-small t-small same-x same-y =
+    let cases : (i ≡ j) ⊎ (i ≢ j) = grind in
+    elim cases [
+      | inl same ↦ inl (same, one_piece same)
+      | inr other ↦ inr (two_pieces other)
+    ]
+  where
+    comes : (k : ℕ) → k < count → after k count < count
+    comes k below = grind
+    end_on : (k : ℕ)
+        → k < count
+        → IsOn (next (inked ink) (at edges k / 4) (turn_of (at edges k))).0
+            (next (inked ink) (at edges k / 4) (turn_of (at edges k))).1 (at xs (after k count)) (at ys (after k count))
+    end_on k below =
+        let link = outline.2 k below in rw (link.0, link.1) (on (after k count) (comes k below))
+    one_piece : i ≡ j → s ≡ t
+    one_piece same =
+        let here-x : along xs count i s whole ≡ along xs count i t whole = rw (← same) at same-x in
+        let here-y : along ys count i s whole ≡ along ys count i t whole = rw (← same) at same-y in
+        elim (ends_differ (inked ink) _ _ _ _ _ _ drawn.1 (outline.1 i in-i) (on i in-i) (end_on i in-i)) [
+          | inl differ ↦ once (whole - s) s (whole - t) t _ _ omega differ here-x
+          | inr differ ↦ once (whole - s) s (whole - t) t _ _ omega differ here-y
+        ]
+    four : (a b : ℕ) → a / 4 ≡ b / 4 → turn_of a ≡ turn_of b → a ≡ b
+    four a b quotient turn = same_number a b quotient turn
+    two_pieces : i ≢ j
+        → ((after i count ≡ j) × (s ≡ whole) × (t ≡ 0)) ⊎ ((after j count ≡ i) × (t ≡ whole) × (s ≡ 0))
+    two_pieces other =
+        let joined = meets (inked ink) (at edges i / 4) (at edges j / 4) (turn_of (at edges i)) (turn_of (at edges j))
+          (whole - s) s (whole - t) t _ _ _ _ _ _ _ _ omega omega same-x same-y drawn.1 (outline.1 i in-i)
+          (outline.1 j in-j) (λ same. other (outline.3 i j in-i in-j (four _ _ same.0 same.1))) (on i in-i)
+          (end_on i in-i) (on j in-j) (end_on j in-j) in
+        elim joined [
+          | inl forth ↦
+              let link = outline.2 i in-i in
+              inl
+                (outline.3 (after i count) j (comes i in-i) in-j
+                    (four _ _ (sym link.0 ∙ forth.2) (sym link.1 ∙ forth.3)), omega, omega)
+          | inr back ↦
+              let link = outline.2 j in-j in
+              inr
+                (outline.3 (after j count) i (comes j in-j) in-i
+                    (four _ _ (sym link.0 ∙ back.2) (sym link.1 ∙ back.3)), omega, omega)
+        ]

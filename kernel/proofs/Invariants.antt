@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use cond
+from Rattle.kernel.crate.given use draw-given, fill-given, follow-given, grow_all-given, place-given, smooth-given
+from Rattle.kernel.crate.proofs.Walk use IsWalk, walked
+from Rattle.kernel.specs use AreOn, Deforms, IsDrawing, IsOn, at, first, inked, turn_of
+from native.List use length
+from std.Bool use true
+from std.Path use ◌≡◌
+
+abbrev pub draw {𝓁} : draw-given {𝓁, _}
+draw = record {
+  passes = λ now.
+      AreOn now.edges.old now.xs.old now.ys.old now.count
+      × (length now.xs.old ≡ 1638400)
+      × (length now.ys.old ≡ 1638400);
+  passes-measure = λ now. 3 - now.pass;
+}
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  growth = λ now. IsDrawing now.ink.old × Deforms now.ink.old first × (inked now.ink.old now.seed ≡ true);
+  growth-measure = λ now. 16 - now.passes;
+}
+
+abbrev pub grow_all {𝓁} : grow_all-given {𝓁, _}
+grow_all = record {
+  cells = λ now.
+      IsDrawing now.ink.old
+      × Deforms now.ink.old now.args.ink.old
+      × ((x : ℕ) → inked now.args.ink.old x ≡ true → inked now.ink.old x ≡ true);
+  cells-measure = λ now. length now.order - now.i;
+}
+
+abbrev pub follow {𝓁} : follow-given {𝓁, _}
+follow = record {
+  seek = λ now. inked now.ink.now now.start ≡ true;
+  seek-measure = λ now. now.start;
+  walk = λ now.
+      (length now.edges.old ≡ 1638400)
+      × (now.turn < 4)
+      × IsWalk (inked now.ink.now) (walked now.edges.old now.count (4 * now.cell + now.turn)) now.count (4 * now.start + 2);
+  walk-measure = λ now. 1638400 - now.count;
+}
+
+abbrev pub place {𝓁} : place-given {𝓁, _}
+place = record {
+  points = λ now.
+      AreOn now.edges.now now.xs.old now.ys.old now.i
+      × (length now.xs.old ≡ 1638400)
+      × (length now.ys.old ≡ 1638400)
+      × (now.i ≤ now.count);
+  points-measure = λ now. now.count - now.i;
+}
+
+abbrev pub smooth {𝓁} : smooth-given {𝓁, _}
+smooth = record {
+  moves = λ now.
+      AreOn now.edges.now now.xs.old now.ys.old now.count
+      × (length now.xs.old ≡ 1638400)
+      × (length now.ys.old ≡ 1638400)
+      × (now.from_x < 65536)
+      × (now.from_y < 65536);
+  moves-measure = λ now. now.count - now.i;
+}

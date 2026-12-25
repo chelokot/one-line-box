@@ -48,9 +48,12 @@ next ink cell turn =
         (go (right turn) cell, turn))
       (cell, right turn)
 
--- The ink keeps off the border of the grid.
+-- The cell is off the border of the grid.
+abbrev pub IsWithin : ℕ → Type 0
+IsWithin cell = 641 ≤ cell × cell < 408960 × 1 ≤ cell % 640 × cell % 640 ≤ 638
+
 abbrev pub IsInside : (ℕ → Bool) → Type 0
-IsInside ink = (cell : ℕ) → ink cell ≡ true → 641 ≤ cell × cell < 408960 × 1 ≤ cell % 640 × cell % 640 ≤ 638
+IsInside ink = (cell : ℕ) → ink cell ≡ true → IsWithin cell
 
 -- Whatever holds of an edge exactly when it holds of the next one, holds of all edges or of none.
 abbrev pub IsOneLoop : (ℕ → Bool) → Type 0
@@ -138,5 +141,5 @@ pub data Deforms (goal : List Bool) : List Bool → Type 0 where
       → Deforms goal ink
 
 -- A single inked cell in the middle of the grid.
-pub first : List Bool
+unfoldable pub first : List Bool
 first = set (replicate 409600 false) 205120 true
