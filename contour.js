@@ -23,9 +23,9 @@ export const fieldOf = ({ outside, capsules, passages }, extent, step) => {
     for (let y = j; y < bottom; y++) for (let x = i; x < right; x++) values[y * columns + x] = far ? middle : -outside(x * step - extent, y * step - extent)
   }
   const field = { values, columns, step, extent }
-  stamp(field, capsules, (value, d) => {
+  stamp(field, capsules, (value, d, length) => {
     const blend = BLEND - Math.abs(d - value)
-    return Math.min(value, d) - (blend > 0 ? (blend * blend) / (4 * BLEND) : 0)
+    return Math.min(value, d) - (blend > 0 ? (Math.min(1, length / BLEND) * blend * blend) / (4 * BLEND) : 0)
   })
   stamp(field, passages, (value, d) => Math.max(value, -d))
   return [bridge, drain].reduce((previous, open) => open(invert(open(invert(previous)))), field)
@@ -37,6 +37,7 @@ const stamp = ({ values, columns, step, extent }, capsules, merge) => {
     const dx = bx - ax
     const dy = by - ay
     const squared = dx * dx + dy * dy || 1e-12
+    const length = Math.sqrt(squared)
     const low = (a, b) => Math.max(0, Math.ceil((Math.min(a, b) - reach + extent) / step))
     const high = (a, b) => Math.min(columns - 1, Math.floor((Math.max(a, b) + reach + extent) / step))
     for (let j = low(ay, by); j <= high(ay, by); j++) for (let i = low(ax, bx); i <= high(ax, bx); i++) {
@@ -46,7 +47,7 @@ const stamp = ({ values, columns, step, extent }, capsules, merge) => {
       t = t < 0 ? 0 : t > 1 ? 1 : t
       const d = Math.sqrt((px - dx * t) ** 2 + (py - dy * t) ** 2) - ra - (rb - ra) * t
       const n = j * columns + i
-      values[n] = merge(values[n], d)
+      values[n] = merge(values[n], d, length)
     }
   }
 }
