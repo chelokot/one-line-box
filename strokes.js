@@ -35,8 +35,9 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
     return c
   }
 
+  const looseness = (edge, x) => (edge.kind === 'front' ? Math.min(1, ...edge.knots.map(({ from, to }) => smoothstep(edge.pitch, 3 * edge.pitch, Math.max(from - x, x - to)))) : 1)
   const chevron = (edge, x, flank) => {
-    const beam = edge.beam * (1 + 0.5 * s.wander * drift(edge, x, 3 * flank.side))
+    const beam = edge.beam * (1 + 0.5 * s.wander * looseness(edge, x) * drift(edge, x, 3 * flank.side))
     const [inner, outer] = bendAt(edge, x, flank)
     const lead = edge.kind === 'rim' ? LEAD : 0
     const lid = 2 * s.lid
@@ -73,6 +74,11 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
       u += l
     })
   }
+  const lowered = (edge, x, flank) => {
+    if (edge.kind !== 'front') return 0
+    const top = x + edge.beam * bendAt(edge, x, flank)[1]
+    return Math.max(0, ...edge.knots.map(({ lids }) => lids.get(flank.side)).filter(({ weight }) => weight > 0).map(({ weight, span }) => s.wall * weight * smoothstep(3.5 * edge.cap, 1.5 * edge.cap, Math.max(span[0] - top, top - span[1]))))
+  }
   const stroke = (edge, x, flank, weight) => {
     const shown = weight * opened(flank) * smoothstep(0, 4, Math.min(x, edge.length - x))
     if (shown <= 0) return
@@ -80,7 +86,7 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
     const rim = edge.kind === 'rim'
     const start = rim ? LEAD : 0
     const rooted = rim ? smoothstep(-LEAD, -0.5, outside(...shape.root)) : 1
-    const left = (reachOf(edge, flank, shape) - start - edge.pitch / 4) * shown * rooted
+    const left = (Math.min(reachOf(edge, flank, shape), shape.tip - lowered(edge, x, flank)) - start - edge.pitch / 4) * shown * rooted
     draw(edge, shape, 0, start + left, shown * clamp(left / 6, 0, 1))
   }
   const facing = (edge, x, flank, weight, link) => {
@@ -96,7 +102,7 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
     const { base, tip, spans } = shape
     const shown = weight * opened(flank) * smoothstep(tip - 6, tip - 1, reachOf(edge, flank, shape))
     const top = tip + spans[3] / 2
-    draw(edge, shape, mix(top, base + edge.cap + s.wall, shown), top, clamp(3 * shown, 0, 1))
+    draw(edge, shape, mix(top, base + edge.cap + 2 * s.wall, shown), top, clamp(3 * shown, 0, 1))
   }
   const rulerOf = (edge, flank) => {
     const [from, to] = flank.span
@@ -153,13 +159,16 @@ export const layStrokes = ({ edges, outside }, { wheelOf, dominance, drift, bend
       })
       spread(ruler, [{ x: a, held: ends[0].held }, { x: b, held: ends[1].held }], (x, weight) => stroke(edge, x, flank, grown * weight))
     }
-    if (edge.kind === 'front') for (const { from, to, lids, grown } of edge.knots) {
+    if (edge.kind === 'front') for (const { before, after, marks, lids, grown } of edge.knots) {
       const { weight } = lids.get(flank.side)
       if (weight === 0) continue
-      const middle = (from + to) / 2
-      const [a, b] = [Math.min(middle, from + 3 * edge.cap), Math.max(middle, to - 3 * edge.cap)].map((x) => clamp(x, first, last))
-      for (const x of [a, b]) hanging(edge, x, flank, weight * grown)
-      spread(ruler, [{ x: a, held: 1 }, { x: b, held: 1 }], (x) => hanging(edge, x, flank, weight * grown))
+      const [a, b] = marks.map((x) => ruler.countAt(clamp(x, first, last)))
+      const room = Math.abs(b - a)
+      const inner = Math.max(1, Math.floor(room - 0.9))
+      const steps = inner + 1 + smoothstep(inner + 1.5, inner + 1.9, room)
+      for (const [near, far, flanked] of [[a, b, before], [b, a, after]]) {
+        for (let n = flanked ? 1 : 0; n <= inner / 2 + 1; n++) hanging(edge, ruler.placeOf(mix(near, far, n / steps)), flank, weight * grown)
+      }
     }
   }
 }

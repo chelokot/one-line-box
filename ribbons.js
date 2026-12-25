@@ -121,7 +121,7 @@ export const layRibbons = ({ edges, fronts, backs, outside }, { bendAt }, { add,
       if (lid.weight === 0) continue
       const [inner, outer] = bendAt(front, (from + to) / 2, flank)
       const shift = front.beam * (outer - inner)
-      lid.span = [Math.min(marks[0] + shift, ...lid.stops), Math.max(marks[1] + shift, ...lid.stops)]
+      lid.span = [Math.min(from + front.cap / 2 + shift, ...lid.stops), Math.max(to - front.cap / 2 + shift, ...lid.stops)]
     }
   }
   for (const { lids, ...link } of links) if (lids) {
