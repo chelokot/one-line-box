@@ -1,5 +1,5 @@
 const REACH = 6
-const BLOCK = 8
+const BLOCK = 4
 const BLEND = 2.4
 
 export const fieldOf = ({ outside, capsules }, extent, step) => {

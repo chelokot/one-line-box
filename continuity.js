@@ -2,6 +2,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { EXTENT } from './view.js'
 import { fieldOf, trace, sample } from './contour.js'
 import { sceneAt } from './box.js'
+import { segmentDistance } from './vector.js'
 
 const farthest = (loop, field) => {
   let worst = [0, null]
@@ -28,6 +29,15 @@ const frameAt = (eye, axis) => {
   const a = [n[1] * eye[2] - n[2] * eye[1], n[2] * eye[0] - n[0] * eye[2], n[0] * eye[1] - n[1] * eye[0]]
   return [...a, ...n, ...eye]
 }
+const suspects = (a, b, [x, y]) => {
+  const near = (scene) => scene.capsules.filter(([ax, ay, bx, by, radius]) => segmentDistance(x, y, ax, ay, bx, by) < radius + 14)
+  const unmatched = (list, other) => list.filter((c) => !other.some((d) => Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) + Math.abs(c[3] - d[3]) < 1 && Math.abs(c[4] - d[4]) < 0.3))
+  const [p, q] = [near(a), near(b)]
+  const names = (list) => Object.entries(Object.groupBy(list, (c) => c[6])).map(([name, group]) => `${name} x${group.length}`).join(', ')
+  const lost = names(unmatched(p, q))
+  const gained = names(unmatched(q, p))
+  return lost || gained ? `${lost || '-'} => ${gained || '-'}` : 'outline'
+}
 const drawingAt = (eye, axis) => {
   const matrix = frameAt(eye, axis)
   const field = fieldOf(sceneAt(matrix), EXTENT, 1)
@@ -41,8 +51,8 @@ if (isMainThread) {
   const jumps = results.map(({ jump }) => jump)
   const sorted = [...jumps].sort((a, b) => b - a)
   const torn = results.filter(({ jump, travel }) => jump > 1 && travel > Number(process.argv[4] ?? 6))
-  console.log(`${results.length} steps of ${(360 / steps).toFixed(2)}°: tears ${torn.length}, broken ${results.filter(({ loops }) => loops > 1).length}, movement at 99% ${results.map(({ travel }) => travel).sort((a, b) => b - a)[Math.floor(results.length / 100)].toFixed(1)}`)
-  for (const r of torn.slice(0, Number(process.argv[3] ?? 12))) console.log(r.jump.toFixed(2), r.eye, 'at', r.at, 'open', r.open, 'lean', r.lean)
+  console.log(`${results.length} steps of ${(180 / steps).toFixed(2)}°: tears ${torn.length}, broken ${results.filter(({ loops }) => loops > 1).length}, movement at 99% ${results.map(({ travel }) => travel).sort((a, b) => b - a)[Math.floor(results.length / 100)].toFixed(1)}`)
+  for (const r of torn.slice(0, Number(process.argv[3] ?? 12))) console.log(r.jump.toFixed(2), r.eye, 'at', r.at, 'open', r.open, 'lean', r.lean, r.cause)
 } else {
   const { axis, steps, threshold } = workerData
   const eyeAt = circle(axis)
@@ -51,7 +61,7 @@ if (isMainThread) {
   const round = (v) => v.map((a) => a.toFixed(3)).join()
   let previous = draw(0)
   for (let n = 1; n <= steps; n++) {
-    const current = draw((n / steps) * 2 * Math.PI)
+    const current = draw((n / steps) * Math.PI)
     let [a, b] = [previous, current]
     let [jump, at] = difference(a, b)
     const travel = jump
@@ -61,7 +71,7 @@ if (isMainThread) {
       ;[a, b, jump, at] = first[0] > second[0] ? [a, middle, ...first] : [middle, b, ...second]
     }
     const { open, lean } = sceneAt(b.matrix)
-    out.push({ travel, jump, at: at?.map(Math.round).join(), eye: eyeAt(b.t).map((v) => v.toFixed(4)).join(), open: round(open), lean: round(lean), loops: current.loops.length })
+    out.push({ travel, jump, at: at?.map(Math.round).join(), eye: eyeAt(b.t).map((v) => v.toFixed(4)).join(), cause: jump > 1 && travel > threshold ? suspects(sceneAt(a.matrix), sceneAt(b.matrix), at) : '', open: round(open), lean: round(lean), loops: current.loops.length })
     previous = current
   }
   parentPort.postMessage(out)
