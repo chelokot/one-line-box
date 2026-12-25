@@ -4,7 +4,7 @@ import { resample, smooth } from './thread.js'
 import { rotation, compose } from './vector.js'
 
 export const EXTENT = 320
-const CRUMB = 15
+const CRUMB = 400
 const areaOf = (loop) => Math.abs(loop.reduce((sum, [x, y], n) => { const [p, q] = loop[(n + 1) % loop.length]; return sum + (x * q - p * y) / 2 }, 0))
 export const whole = (loops) => loops.filter((loop, n) => n === 0 || areaOf(loop) > CRUMB)
 export const loopsAt = (matrix, step = 0.6) => whole(trace(fieldOf(sceneAt(matrix), EXTENT, step)))
