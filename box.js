@@ -660,7 +660,7 @@ export const sceneAt = (m, s = style) => {
     for (const corner of far.corners) for (let x = last + edge.pitch; x < edge.length; x += edge.pitch / 2) plug(edge, x, flank, corner, edge.length)
     const parts = anchors.length ? [marks.slice(0, 2), marks.slice(-2)] : [marks]
     parts.forEach(([from, to], n) => {
-      const onward = slot ? n === 0 : edge.heading > 0
+      const onward = edge.kind === 'rim' ? edge.heading > 0 : n === 0
       fill(edge, flank, from.x, to.x, (onward ? to : from).held, onward)
     })
   }
