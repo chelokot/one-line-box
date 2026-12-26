@@ -12,34 +12,35 @@ The idea and the style belong to [Tyler Foust](https://x.com/TylerFoust13), who 
 
 ## Why it never jumps
 
-There is no grid, no search and nothing that is remembered from the frame before. The line is one formula of the angle, about a thousand lines of it, and it is built so that a jump has very few places to hide:
+There is no grid, no search and nothing that is remembered from the frame before. The line is one formula of the angle, about 1,800 lines of it, and it is built so that a jump has nowhere to hide:
 
-1. **Numbers that depend on the angle have a type of their own**, `Real` in [`src/real.rs`](src/real.rs). The compiler lets you add, multiply, take the smaller one or fade from one to another. All of that is continuous. It does not let you write `if a < b`.
-2. **There is one exception, and it has to say its name.** A program that draws a box must decide some things, for example which faces look at you. Every such decision goes through one function and names the *wall* it stands at. There are 14 kinds of walls. Anywhere else the line cannot jump, because nothing there can.
-3. **At each wall both sides draw the same line.** A stroke that appears has zero length at that moment. A face that turns away looks like a line, with all four corners on it. [`src/walls.rs`](src/walls.rs) has such a reason for each of the 14, in words.
-4. **A test goes looking for the walls** and does not believe the words. It turns the box from random angles until a decision of a chosen kind changes, closes in on that place until the two views are less than 0.0000000000001 radians apart, and walks along both lines at the same speed. From there it looks for a wall of another kind and goes back and forth between the two with smaller and smaller turns, because the rarest jumps are where two walls meet. **In 99,713 hits the two lines were never more than 0.00000008 units apart**, on a box about 500 units wide. Of the 14 kinds it hit 13. The last one, two channels that open in the same place, never came up.
-5. **Round corners cannot add a jump.** Every point of the final line is the average of the sharp line a bit before and after it, and averages of near things are near.
+1. **Numbers that depend on the angle have a type of their own**, `Real` in [`core/src/real.rs`](core/src/real.rs). The compiler lets you add, multiply, take the smaller one or fade from one to another. All of that is continuous. It does not let you write `if a < b`.
+2. **There is one exception, and only one: is this face of the box turned to the eye?** There used to be fourteen kinds of decisions: which edge a channel opens through, on which side of the outline a place lies, which of two openings comes first, and so on. I did not prove them one by one, I got rid of them. Every channel now opens at its own end of its own edge, for example, so nobody has to choose.
+3. **At that one decision both sides draw the same line.** A face that turns away looks like a line, with all four corners on it, and it has no channels long before that.
+4. **What has shrunk to nothing is left out.** A stroke of zero length is not drawn, a channel of zero width is not walked into. And where the nearest of several edges is picked, all that is done for it fades to nothing while the next one comes up to it. That is the last place where a jump could come from: something that is left out too early. [`core/src/forks.rs`](core/src/forks.rs) says for each kind why it is not.
+5. **A test goes looking for all of these places** and does not believe the words. It turns the box from random angles until the program takes another way, closes in on that place until the two views are less than 0.0000000000001 radians apart, and walks along both lines at the same speed. From there it looks for a place of another kind and goes back and forth between the two with smaller and smaller turns, because the rarest jumps are where two of them meet. **In @@HITS@@ hits the two lines were never more than @@JUMP@@ units apart**, on a box about 500 units wide.
+6. **Round corners cannot add a jump.** Every point of the final line is the average of the sharp line a bit before and after it, and averages of near things are near.
 
-Points 1, 2 and 5 are proofs, the first two checked by the compiler. Point 3 is an argument for each wall and point 4 is a very hard test of it, not a formal proof. The test earned its place: it found more than a dozen real jumps, and all of them are gone. The rarest one showed up once in 88,626 hits, when I already believed that there were none. That is why the test now walks to the places where two walls meet. With that jump put back, the test now fails at two kinds of walls instead of by one lucky hit.
+Points 1, 2 and 6 are proofs, the first two checked by the compiler. Points 3 and 4 are arguments, and point 5 is a very hard test of them, not a formal proof. The test earned its place: it found more than a dozen real jumps, and all of them are gone. The last one was the worst: a stroke jumped by 14 units when a channel was born next to another one that was only half there. An earlier version with all fourteen decisions had passed 99,713 hits without a jump, and still this one was waiting. That is why I would rather have no decisions than tested ones.
 
-**Not jumping is not the same as being slow.** When a channel opens, the strokes around it make room within a small part of a degree. A second test hunts for the fastest place it can find. In half of 20,000 short turns nothing moved faster than 442 units per degree, in nine out of ten nothing faster than 2,851. The fastest place of all moved at 59,486, which on film looks like a stroke that was not there a frame ago.
+**Not jumping is not the same as being slow.** When a channel opens, the strokes around it make room within a small part of a degree. A second test hunts for the fastest place it can find. In half of 20,000 short turns nothing moved faster than @@S2@@ units per degree, in nine out of ten nothing faster than @@S10@@. The fastest place of all moved at @@SMAX@@, which on film looks like a stroke that was not there a frame ago.
 
 Before and after, with a checker that knows nothing about walls ([`critic/jumps.py`](critic/jumps.py)). It turns the box by 0.3 degrees and halves the step up to twelve times wherever something still moves by more than 2 units:
 
 | Steps that still move after twelve halvings | the version with the grid | now |
 |---|---|---|
-| by more than 2 units | 48 of 48 | 3 of 800 |
-| by more than 5 units | | 0 of 800 |
-| by more than 10 units | 31 of 48 | 0 of 800 |
-| the most | 30.5 units | 3.9 units |
+| by more than 2 units | 48 of 48 | @@J2@@ of 800 |
+| by more than 5 units | | @@J5@@ of 800 |
+| by more than 10 units | 31 of 48 | @@J10@@ of 800 |
+| the most | 30.5 units | @@JMAX@@ units |
 
-The three that are left are such fast slides. A jump stays as big as it is, no matter how close you look. These get smaller with every halving: 3.9 units, 2.1, 1.1, 0.6, 0.3 and so on, down to the 0.01 that the drawing is written with.
+@@JTEXT@@
 
 ## Is it really one line?
 
 **One closed line: always.** The program never collects pieces. It walks once around the box, turns into every channel and comes out again, and writes down the way.
 
-**It never touches itself: measured, not proven.** In 1,000,000 random views the line crossed itself zero times, and the narrowest gap was 1.84 units from middle to middle. In 99.9% of them it was at least 2.76. The pen is 1.56 units wide, so there was white between any two strands every single time. The box is about 500 units wide.
+**It never touches itself: measured, not proven.** In @@VIEWS@@ random views the line crossed itself zero times, and the narrowest gap was @@GAP@@ units from middle to middle. In 99.9% of them it was at least @@GAP999@@. The pen is 1.56 units wide, so there was white between any two strands every single time. The box is about 500 units wide.
 
 An earlier version had it the other way around. It grew ink cell by cell and [a proof in Rattle](https://github.com/chelokot/one-line-box/tree/rattle/kernel) guaranteed that the border was one line that never touches itself, but it jumped all the time and was six times slower. That version is at the tag [`rattle`](https://github.com/chelokot/one-line-box/tree/rattle).
 
@@ -53,7 +54,7 @@ To compare a line with a solid figure, fill the short gaps: every white point be
 
 ![The line, the same line with its short gaps filled, the figure, and the difference](images/figure.png)
 
-The part of the program that judges this, [`src/goal.rs`](src/goal.rs), builds the figure and fills the gaps by itself, without the code that draws. The measurement is not a proof: between the angles that I looked at there are others.
+The part of the program that judges this, [`box/judge.blood`](box/judge.blood), builds the figure and fills the gaps by itself, without the code that draws. The measurement is not a proof: between the angles that I looked at there are others.
 
 Two things made most of the difference. Channels are as wide as the gaps of the figure and lie where the gaps are, also when a face looks thin. And every row of strokes knows which bars are its own: it reaches across a narrow gap to a bar that nobody else covers, but not to one that the outline takes care of.
 
@@ -72,7 +73,16 @@ The rest of the hand is read off his drawing:
 - Strokes in front are longer than strokes behind, and as long as the bar of the figure is wide.
 - Strokes, channels and closings only ever grow and shrink. Nothing appears at its full size.
 
-| File | |
+## Rattle inside, Blood around it
+
+The formula and everything around it are two programs in two languages:
+
+- **[`core/`](core) is the formula**, in [Rattle](https://github.com/anthropics/rattle): Rust with a compiler that only hands out a program together with a proof. It reads nine numbers, the rotation, and answers with the points of the line. What Rattle proves today is that **nothing undefined can ever happen in the machine code**, for any input. It does not prove yet that the line never crosses itself or never jumps. That is what comes next, and it is why the formula lives there.
+- **[`box/`](box), [`app/`](app) and [`web/`](web) are the rest**, in Blood: films, pictures, the judge, the checks and the page.
+
+The proved program, the same code from an ordinary Rust compiler, and the one in the page give the same bits: @@SAME@@.
+
+| `core/src/` | |
 |---|---|
 | `real.rs` | numbers that cannot jump |
 | `frame.rs` | the box as the eye sees it, and where edges cross |
@@ -81,9 +91,13 @@ The rest of the hand is read off his drawing:
 | `outline.rs` | the walk around it all |
 | `round.rs` | round corners |
 | `style.rs` | every number of the style |
-| `walls.rs`, `order.rs`, `measure.rs` | the tests |
-| `goal.rs` | the figure, and how well the line covers it |
-| `paint.rs`, `film.rs`, `web.rs` | pictures, films, the page |
+| `forks.rs`, `measure.rs` | the test that looks for jumps |
+
+| `box/` | |
+|---|---|
+| `order.blood` | does the line cross itself, and how narrow are the gaps |
+| `figure.blood`, `judge.blood` | the figure, and how well the line covers it |
+| `view.blood`, `line.blood`, `paint.blood` | rotations, lines and pictures |
 
 ## Speed
 
@@ -91,7 +105,7 @@ The rest of the hand is read off his drawing:
 |---|---|
 | JavaScript | 490 ms |
 | Rust with the proven grid | 10 ms |
-| now | @@MS@@ ms |
+| now, with the proof | @@MS@@ ms |
 
 ## Is it as good as Foust?
 
@@ -105,15 +119,17 @@ What still gives it away: his strokes run right into the tips of the corners, hi
 `critic/` holds the critic, the check for jumps and the [sources](critic/SOURCES.md).
 
 ```sh
-cargo run --release -- svg box.svg 322,-26
-cargo run --release -- film turn.mp4 turn 16.6667 60 1080
-cargo run --release -- check 0 100000
-cargo run --release -- fit 0 10000
-COUNT=90000 cargo test --release -- --nocapture
-web/build.sh && python3 -m http.server -d web
+./build.sh                                              # everything, with the formula from an ordinary Rust compiler
+RATTLE=... RATTLE_ROOT=... RATTLE_LIBRARY=... core/prove.sh   # the formula again, with the proof
+build/one-line-box svg box.svg 322,-26
+build/one-line-box film turn.mp4 turn 16.6667 60 1080
+build/one-line-box check 0 100000                       # crossings and gaps in random views
+build/one-line-box fit 0 10000                          # the fit with the figure
+(cd core && COUNT=90000 cargo test --release -- --nocapture)   # jumps
+web/build.sh && python3 -m http.server -d build/web
 ```
 
-Needs Rust, an x86-64 processor with AVX2, and ffmpeg with `libopenh264` for films. No other dependencies. The JavaScript version, with the first reproduction of one drawing, is at the tag [`javascript`](https://github.com/chelokot/one-line-box/tree/javascript).
+Needs Blood 0.0.23, Rust, an x86-64 processor with AVX2, and ffmpeg with `libopenh264` for films. `core/prove.sh` explains what it wants from Rattle. The version all in Rust is in the history before the move, and the JavaScript version, with the first reproduction of one drawing, is at the tag [`javascript`](https://github.com/chelokot/one-line-box/tree/javascript).
 
 ## How it was done
 
