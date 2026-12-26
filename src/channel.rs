@@ -158,8 +158,12 @@ impl Tree {
     pub fn stems(&self, frame: &Frame) -> [Stem; 3] {
         // The trunk goes on outside, because its two walls may leave the box through different sides.
         let root = self.joint.go(self.out, self.reach + PAST);
-        // Where a branch goes straight on, the trunk goes into it, so that nothing can tell where one ends and the other begins.
-        let into = |branch: &Branch| branch.long.max(0.0).min(PAST) * branch.straight(self.out);
+        // Where a branch goes straight on and is as wide, the trunk goes into it, so that nothing can tell where one ends and the other begins.
+        let into = |branch: &Branch| {
+            let [own, next] = [self.trunk, branch.way].map(|way| self.wide(way));
+            let step = (own[0] - next[0]).abs().max((own[1] - next[1]).abs());
+            branch.long.max(0.0).min(PAST) * branch.straight(self.out) * (-step * 0.5 + 1.0).max(0.0)
+        };
         let long = (self.reach - self.short).max(0.0) + into(&self.branches[0]).max(into(&self.branches[1])) + PAST;
         let trunk = Stem { from: root, run: -self.out, long, ..self.stem(frame, root, -self.out, self.trunk) };
         let branch = |n: usize| {

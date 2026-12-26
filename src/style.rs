@@ -53,7 +53,7 @@ pub const GROW: f64 = 64.0;
 /// How thick a face has to look for channels on it, for a channel to its third side, and for channels behind it.
 pub const THIN: f64 = 14.0;
 pub const SLID: f64 = 10.0;
-pub const SUNK: f64 = 24.0;
+pub const SUNK: f64 = 18.0;
 pub const OPEN: f64 = 46.0;
 /// How long before a channel opens the strokes begin to make room for it.
 pub const ROOM: f64 = 32.0;
