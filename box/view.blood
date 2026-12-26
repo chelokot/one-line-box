@@ -5,13 +5,19 @@ const X: [f64; 3] = [1.0, 0.0, 0.0]
 const Y: [f64; 3] = [0.0, 1.0, 0.0]
 const Z: [f64; 3] = [0.0, 0.0, 1.0]
 
-/// From which side the box is seen, a rotation row by row, how large it is, and how wide its sides are.
+/// How large the box is, how wide its sides are, and how long it is along each of its axes.
 /// The pencil always stays the same.
-@derive(Copy, Eq) pub struct View { pub rows: [f64; 9], pub zoom: f64, pub bold: f64 }
+@derive(Copy, Eq) pub struct Size { pub zoom: f64, pub bold: f64, pub sides: [f64; 3] }
 
-/// Between which values the page lets one choose the zoom and the width of the sides.
-const ZOOM: [f64; 2] = [0.5, 2.5]
-const BOLD: [f64; 2] = [0.5, 1.5]
+/// The box of a drawing of Foust.
+pub const USUAL: Size = Size { zoom: 1.1, bold: 0.94, sides: [255.0, 147.0, 443.0] }
+/// The smallest and the largest box that the page allows.
+const LEAST: Size = Size { zoom: 0.5, bold: 0.5, sides: [100.0, 100.0, 100.0] }
+const MOST: Size = Size { zoom: 2.5, bold: 1.5, sides: [500.0, 500.0, 500.0] }
+const OTHER: u64 = 1000000000000
+
+/// From which side the box is seen, a rotation row by row, and its size.
+@derive(Copy, Eq) pub struct View { pub rows: [f64; 9], pub size: Size }
 
 /// The ways that the box can turn in a film.
 @derive(Copy, Eq) pub enum Path { Turn, Tumble, Roll }
@@ -21,17 +27,18 @@ pub fn compose(m: View, n: View) -> View {
     for at in 0..9 {
         for k in 0..3 { rows[at] = rows[at] + m.rows[at / 3 * 3 + k] * n.rows[k * 3 + at % 3] }
     }
-    View { rows, zoom: m.zoom * n.zoom, bold: m.bold * n.bold }
+    View { rows, size: n.size }
 }
 
-pub fn View.sized(view: View, zoom: f64, bold: f64) -> View { View { rows: view.rows, zoom, bold } }
+pub fn View.sized(view: View, size: Size) -> View { View { rows: view.rows, size } }
 
 /// What the core has to know about it.
-pub fn View.numbers(view: View) -> [f64; 11] {
-    let numbers = [0.0f64; 11]
+pub fn View.numbers(view: View) -> [f64; 14] {
+    let numbers = [0.0f64; 14]
     for n in 0..9 { numbers[n] = view.rows[n] }
-    numbers[9] = view.zoom
-    numbers[10] = view.bold
+    numbers[9] = view.size.zoom
+    numbers[10] = view.size.bold
+    for axis in 0..3 { numbers[11 + axis] = view.size.sides[axis] }
     numbers
 }
 
@@ -44,7 +51,7 @@ pub fn rotation(axis: [f64; 3], angle: f64) -> View {
         c + x * x * k, x * y * k - z * s, x * z * k + y * s,
         y * x * k + z * s, c + y * y * k, y * z * k - x * s,
         z * x * k - y * s, z * y * k + x * s, c + z * z * k,
-    ], zoom: 1.0, bold: 1.0 }
+    ], size: USUAL }
 }
 
 /// Turned, then tilted, then rolled, in radians.
@@ -85,8 +92,13 @@ pub fn random_view(seed: u64) -> View {
     orient(numbers[0] * 2.0 * PI, (2.0 * numbers[1] - 1.0).asin(), 0.0)
 }
 
-/// The same view with any zoom and any width that the page allows.
+/// The same view of any box that the page allows.
 pub fn random_size(seed: u64) -> View {
-    let numbers = random(seed)
-    random_view(seed).sized(ZOOM[0] + (ZOOM[1] - ZOOM[0]) * numbers[2], BOLD[0] + (BOLD[1] - BOLD[0]) * numbers[3])
+    let (shares, more) = (random(seed), random(seed + OTHER))
+    let sides = [LEAST.sides[axis] + (MOST.sides[axis] - LEAST.sides[axis]) * more[axis] for axis in 0..3]
+    random_view(seed).sized(Size {
+        zoom: LEAST.zoom + (MOST.zoom - LEAST.zoom) * shares[2],
+        bold: LEAST.bold + (MOST.bold - LEAST.bold) * shares[3],
+        sides: [sides[0], sides[1], sides[2]],
+    })
 }

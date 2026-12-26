@@ -1,11 +1,12 @@
 const SIDE = 640
 const WIDTH = 1.56
+const [SCROLL, LINE, PINCH] = [800, 33, 8]
 const [INK, PAPER] = ['#16161a', '#fdfcf9']
-const HEARD = { frame: 0, resized: 1, slid: 2, spin: 3, trace: 4, held: 5, dragged: 6, save: 7 }
+const HEARD = { frame: 0, resized: 1, slid: 2, spin: 3, trace: 4, held: 5, dragged: 6, save: 7, scrolled: 8, reset: 9 }
 
 const [canvas, facts] = ['page', 'facts'].map((id) => document.getElementById(id))
-const sliders = ['yaw', 'pitch', 'roll', 'zoom', 'width', 'pen'].map((id) => document.getElementById(id))
-const buttons = ['spin', 'trace', 'save'].map((id) => document.getElementById(id))
+const sliders = ['yaw', 'pitch', 'roll', 'a', 'b', 'c', 'zoom', 'width', 'pen'].map((id) => document.getElementById(id))
+const buttons = ['spin', 'trace', 'reset', 'save'].map((id) => document.getElementById(id))
 const context = canvas.getContext('2d')
 const text = (at, count) => new TextDecoder().decode(new Uint8Array(blood.memory.buffer, at >>> 0, count))
 const numbers = (at, count) => new Float64Array(blood.memory.buffer, at >>> 0, count)
@@ -84,6 +85,11 @@ canvas.addEventListener('pointermove', (event) => {
   const reach = 180 / Math.min(canvas.clientWidth, canvas.clientHeight)
   hears('dragged', event.movementX * reach, event.movementY * reach)
 })
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault()
+  const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1) * (event.ctrlKey ? PINCH : 1)
+  hears('scrolled', Math.exp(-pixels / SCROLL))
+}, { passive: false })
 new ResizeObserver(() => hears('resized')).observe(canvas)
 const step = (now) => {
   hears('frame', now)

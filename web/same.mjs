@@ -16,7 +16,7 @@ const turned = () => {
     1 - s * (y * y + z * z), s * (x * y - z * w), s * (x * z + y * w),
     s * (x * y + z * w), 1 - s * (x * x + z * z), s * (y * z - x * w),
     s * (x * z - y * w), s * (y * z + x * w), 1 - s * (x * x + y * y),
-    0.5 + 2 * Math.random(), 0.5 + Math.random(),
+    0.5 + 2 * Math.random(), 0.5 + Math.random(), 100 + 400 * Math.random(), 100 + 400 * Math.random(), 100 + 400 * Math.random(),
   ]
 }
 

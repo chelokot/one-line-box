@@ -77,7 +77,7 @@ The rest of the hand is read off his drawing:
 
 The formula and everything around it are two programs in two languages:
 
-- **[`core/`](core) is the formula**, in [Rattle](https://github.com/anthropics/rattle): Rust with a compiler that only hands out a program together with a proof. It reads eleven numbers, the rotation, the zoom and the width of the sides, and answers with the points of the line. What Rattle proves today is that **nothing undefined can ever happen in the machine code**, for any input. It does not prove yet that the line never crosses itself or never jumps. That is what comes next, and it is why the formula lives there.
+- **[`core/`](core) is the formula**, in [Rattle](https://github.com/anthropics/rattle): Rust with a compiler that only hands out a program together with a proof. It reads fourteen numbers, the rotation, the zoom, the width of the sides and the three lengths of the box, and answers with the points of the line. What Rattle proves today is that **nothing undefined can ever happen in the machine code**, for any input. It does not prove yet that the line never crosses itself or never jumps. That is what comes next, and it is why the formula lives there.
 - **[`box/`](box), [`app/`](app) and [`web/`](web) are the rest**, in Blood: films, pictures, the judge, the checks and the page.
 
 The proved program, the same code from an ordinary Rust compiler, and the one in the page give the same bits: @@SAME@@.

@@ -5,9 +5,11 @@ use crate::vector::*;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::thread::{available_parallelism, scope};
 
-/// Between which values the page lets one choose the zoom and the width of the sides.
+/// Between which values the page lets one choose the zoom, the width of the sides and how long the box is along each axis.
 const ZOOM: [f64; 2] = [0.5, 2.5];
 const BOLD: [f64; 2] = [0.5, 1.5];
+const SIDES: [f64; 2] = [100.0, 500.0];
+const OTHER: usize = 1_000_000_000_000;
 
 pub fn compose(m: Matrix, n: Matrix) -> Matrix {
     std::array::from_fn(|at| (0..3).map(|k| m[at / 3 * 3 + k] * n[k * 3 + at % 3]).sum())
@@ -96,18 +98,20 @@ pub fn random(seed: usize) -> [f64; 4] {
     })
 }
 
-/// A view from a random side, every direction equally likely, with a zoom and a width that the page allows.
+/// A view from a random side, every direction equally likely, of a box that the page allows.
 pub fn random_view(seed: usize) -> View {
     let [yaw, height, zoom, bold] = random(seed);
     let turn = compose(rotation([1.0, 0.0, 0.0], (2.0 * height - 1.0).asin()), rotation([0.0, 1.0, 0.0], yaw * std::f64::consts::TAU));
-    View { turn, zoom: mix(ZOOM[0], ZOOM[1], zoom), bold: mix(BOLD[0], BOLD[1], bold) }
+    let [long, high, deep, _] = random(seed + OTHER);
+    View { turn, zoom: mix(ZOOM[0], ZOOM[1], zoom), bold: mix(BOLD[0], BOLD[1], bold), sides: [long, high, deep].map(|share| mix(SIDES[0], SIDES[1], share)) }
 }
 
-/// The view after turning the box by so many radians, while its size and the width of its sides change as well.
-pub fn moved(View { turn, zoom, bold }: View, direction: f64, far: f64) -> View {
+/// The view after turning the box by so many radians, while everything else about it changes as well.
+pub fn moved(View { turn, zoom, bold, sides: [long, high, deep] }: View, direction: f64, far: f64) -> View {
     let (s, c) = (direction * std::f64::consts::TAU).sin_cos();
     let change = |share: f64| 1.0 + far * share * 0.5;
-    View { turn: compose(rotation([c, s, 0.0], far), turn), zoom: zoom * change(s), bold: bold * change(c) }
+    let sides = [long * change(c), high * change(s), deep * change(-c)];
+    View { turn: compose(rotation([c, s, 0.0], far), turn), zoom: zoom * change(s), bold: bold * change(c), sides }
 }
 
 /// Does `count` jobs on all processors and returns what they found, in order.

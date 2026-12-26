@@ -1,8 +1,7 @@
 namespace box
 
-/// The box: half of its length, height and depth, and how far away the eye is.
-const HALF: [f64; 3] = [199.5, 126.0, 157.5]
-const CAMERA: f64 = 2000.0
+/// How far away the eye is.
+const CAMERA: f64 = 705.0
 /// How thick the bars of the figure are and how far from the edge they begin next to an open gap, fitted to a drawing of Foust.
 const BAR: f64 = 14.7
 const GAP: f64 = 19.2
@@ -28,6 +27,11 @@ struct Sight { view: View, seen: [f64; 6] }
 
 fn sign(end: u64) -> f64 { if end == 1 { 1.0 } else { -1.0 } }
 
+fn View.half(view: View) -> [f64; 3] {
+    let sides = view.size.sides
+    [sides[0] / 2.0, sides[1] / 2.0, sides[2] / 2.0]
+}
+
 fn put(view: View, p: [f64; 3]) -> Point {
     let m = view.rows
     let zoom = CAMERA / (CAMERA - (m[6] * p[0] + m[7] * p[1] + m[8] * p[2]))
@@ -35,15 +39,16 @@ fn put(view: View, p: [f64; 3]) -> Point {
 }
 
 fn Sight.new(view: View) -> Sight {
+    let half = view.half()
     let seen = [0.0f64; 6]
     for n in 0..6 {
         let face = FACES[n]
         let ring = [Point { x: 0.0, y: 0.0 }; 4]
         for corner in 0..4 {
             let p = [0.0f64; 3]
-            p[face.axis] = sign(face.end) * HALF[face.axis]
-            p[(face.axis + 1) % 3] = sign(RING[corner].0) * HALF[(face.axis + 1) % 3]
-            p[(face.axis + 2) % 3] = sign(RING[corner].1) * HALF[(face.axis + 2) % 3]
+            p[face.axis] = sign(face.end) * half[face.axis]
+            p[(face.axis + 1) % 3] = sign(RING[corner].0) * half[(face.axis + 1) % 3]
+            p[(face.axis + 2) % 3] = sign(RING[corner].1) * half[(face.axis + 2) % 3]
             ring[corner] = put(view, p)
         }
         let around = 0.0
@@ -63,15 +68,16 @@ fn Sight.gap(sight: Sight, one: Face, two: Face) -> f64 {
 fn Sight.bar(sight: Sight, face: Face, to: Face) -> [Point; 8] {
     let along = 3 - face.axis - to.axis
     let begin = sight.gap(face, to)
-    let View { zoom, bold, .. } = sight.view
+    let Size { zoom, bold, .. } = sight.view.size
+    let half = sight.view.half()
     let wide = BAR * bold
     let places = [Point { x: 0.0, y: 0.0 }; 8]
     for n in 0..8 {
         let end = Face { axis: along, end: n & 1 }
         let p = [0.0f64; 3]
-        p[along] = sign(end.end) * (HALF[along] - std.f64.max(sight.gap(face, end), sight.gap(to, end)))
-        p[to.axis] = sign(to.end) * (HALF[to.axis] - begin - wide * (n >> 1 & 1).to_f64())
-        p[face.axis] = sign(face.end) * (HALF[face.axis] + wide * ((n >> 2).to_f64() - 0.5))
+        p[along] = sign(end.end) * (half[along] - std.f64.max(sight.gap(face, end), sight.gap(to, end)))
+        p[to.axis] = sign(to.end) * (half[to.axis] - begin - wide * (n >> 1 & 1).to_f64())
+        p[face.axis] = sign(face.end) * (half[face.axis] + wide * ((n >> 2).to_f64() - 0.5))
         let place = put(sight.view, p)
         places[n] = Point { x: place.x * zoom, y: place.y * zoom }
     }

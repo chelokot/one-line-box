@@ -1,5 +1,5 @@
-pub const HALF: [f64; 3] = [199.5, 126.0, 157.5];
-pub const CAMERA: f64 = 2000.0;
+/// How far away the eye is, fitted to a drawing of Foust.
+pub const CAMERA: f64 = 705.0;
 
 /// From one stroke of a row to the next.
 pub const PITCH: f64 = 8.85;
@@ -78,8 +78,8 @@ pub const APART: f64 = 14.0;
 pub const PAST: f64 = 60.0;
 pub const AWAY: f64 = 80.0;
 pub const FAR: f64 = 400.0;
-/// The number of the last stroke that fits on the page.
-pub const MOST: f64 = 49.0;
+/// How far beyond the corners of the box a stroke may be that leans back to it.
+pub const BEYOND: f64 = 60.0;
 
 /// How thick the bars of the figure are and how far from the edge they begin next to an open gap, fitted to a drawing of Foust.
 pub const BAR: f64 = 14.7;

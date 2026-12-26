@@ -1,4 +1,5 @@
-//! Draws a box as one closed line. Reads views, eleven numbers of eight bytes each: the rotation row by row, the zoom and the width of the sides.
+//! Draws a box as one closed line. Reads views, fourteen numbers of eight bytes each: the rotation row by row, the zoom, the width of the sides,
+//! and how long the box is along each of its three axes.
 //! Answers each of them with the number of points of the line and then with these points.
 mod apart;
 mod channel;

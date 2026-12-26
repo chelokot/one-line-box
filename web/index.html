@@ -11,12 +11,12 @@
   body { margin: 0; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); color: var(--ink); font: 1rem/1.4 system-ui, sans-serif; }
   canvas { width: 100%; height: 100%; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
-  form { width: min(100%, 44rem); margin: 0 auto; padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.5rem 2rem; }
+  form { width: min(100%, 64rem); margin: 0 auto; padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.25rem 2rem; }
   label { display: grid; grid-template-columns: 3rem 1fr 3.25rem; align-items: center; gap: 0.75rem; }
   output { text-align: right; font-variant-numeric: tabular-nums; }
-  input { width: 100%; height: 1.75rem; margin: 0; accent-color: var(--ink); }
+  input { width: 100%; height: 1.5rem; margin: 0; accent-color: var(--ink); }
   footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
-  button { font: inherit; color: inherit; background: none; border: 1px solid var(--ink); border-radius: 999px; padding: 0.4rem 1rem; cursor: pointer; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--ink); border-radius: 999px; padding: 0.4rem 0.75rem; cursor: pointer; }
   button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   p { margin: 0 0 0 auto; color: var(--faint); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
@@ -26,15 +26,19 @@
 <body>
 <canvas id="page" aria-label="A box drawn as one closed line. Drag to turn it."></canvas>
 <form>
-  <label>Turn <input id="yaw" type="range" min="0" max="360" step="any" value="322"><output></output></label>
-  <label>Tilt <input id="pitch" type="range" min="-90" max="90" step="any" value="-26"><output></output></label>
-  <label>Roll <input id="roll" type="range" min="-180" max="180" step="any" value="0"><output></output></label>
-  <label>Zoom <input id="zoom" type="range" min="50" max="250" step="any" value="100"><output></output></label>
-  <label>Width <input id="width" type="range" min="50" max="150" step="any" value="100"><output></output></label>
+  <label>Turn <input id="yaw" type="range" min="0" max="360" step="any" value="327.6"><output></output></label>
+  <label>Tilt <input id="pitch" type="range" min="-90" max="90" step="any" value="-33.9"><output></output></label>
+  <label>Roll <input id="roll" type="range" min="-180" max="180" step="any" value="-3.5"><output></output></label>
+  <label>A <input id="a" type="range" min="100" max="500" step="any" value="255"><output></output></label>
+  <label>B <input id="b" type="range" min="100" max="500" step="any" value="147"><output></output></label>
+  <label>C <input id="c" type="range" min="100" max="500" step="any" value="443"><output></output></label>
+  <label>Zoom <input id="zoom" type="range" min="50" max="250" step="any" value="110"><output></output></label>
+  <label>Width <input id="width" type="range" min="50" max="150" step="any" value="94"><output></output></label>
   <label>Pen <input id="pen" type="range" min="0" max="100" step="any" value="100"><output></output></label>
   <footer>
     <button id="spin" type="button" aria-pressed="true">Spin</button>
     <button id="trace" type="button" aria-pressed="false">Draw it</button>
+    <button id="reset" type="button">Reset</button>
     <button id="save" type="button">Save SVG</button>
     <p><span id="facts"></span> After <a href="https://x.com/TylerFoust13">Tyler Foust</a>. <a href="https://github.com/chelokot/one-line-box">How it works</a></p>
   </footer>

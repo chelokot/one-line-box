@@ -755,3 +755,12 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** both are there. The pencil stays the same, the strokes get longer and there are more of them.
 
 ![Zoom at 60% and 160%, width at 60% and 150%](images/18-sliders.png)
+
+> also three for sides of it. like a b c sides yk
+> also zooming by using wheelscroll
+> also reset button to go to initial state. by default we are spinning. but if we are not spinning reset button does NOT start spinninh again
+> also find set of initial params that will make first frame as close as possible to Faust's one
+
+**Claude:** all four are there. His box is longer and flatter than ours was and is seen from much closer, so the page now starts with his three lengths, his angle and his distance.
+
+![The first frame](images/19-start.png)

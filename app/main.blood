@@ -7,7 +7,7 @@ const REEL: u64 = 256
 const SHARES: [f64; 6] = [0.0, 0.0001, 0.001, 0.01, 0.1, 0.5]
 const HOW: str = "film out.mp4 PATH SECONDS RATE SIZE | sheet out.ppm COLUMNS SIZE VIEW... | compare out.ppm COLUMNS VIEW...
 svg out.svg VIEW | time PATH | check FIRST COUNT | fit FIRST COUNT
-PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll[,zoom[,width]]] with angles in degrees, or PATH@0.25. FIRST is the number of the first random view"
+PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll[,zoom[,width[,a[,b[,c]]]]]] with angles in degrees, or PATH@0.25. FIRST is the number of the first random view"
 
 const LEAST_FIT: f64 = 0.75
 
@@ -28,12 +28,13 @@ fn path(name: str) -> box.Path fails { Unclear } {
 fn seen_from(text: str) -> box.View fails { Unclear, std.Malformed } {
     let words = text.split("@")
     if words.len() == 2 { return path(words[0])?.at(std.num.parse_f64(words[1])?) }
-    let numbers = [0.0f64, 0.0, 0.0, 1.0, 1.0]
+    let numbers = [0.0f64, 0.0, 0.0, box.USUAL.zoom, box.USUAL.bold, box.USUAL.sides[0], box.USUAL.sides[1], box.USUAL.sides[2]]
     let given = text.split(",")
-    if given.len() > 5 { fail Unclear { word: text.clone() } }
+    if given.len() > numbers.len() { fail Unclear { word: text.clone() } }
     for n in 0..given.len() { numbers[n] = std.num.parse_f64(given[n])? }
     let radians = std.f64.PI / 180.0
-    box.orient(numbers[0] * radians, numbers[1] * radians, numbers[2] * radians).sized(numbers[3], numbers[4])
+    let size = box.Size { zoom: numbers[3], bold: numbers[4], sides: [numbers[5], numbers[6], numbers[7]] }
+    box.orient(numbers[0] * radians, numbers[1] * radians, numbers[2] * radians).sized(size)
 }
 
 /// Pictures next to each other, each of them in red, green and blue.
