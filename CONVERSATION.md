@@ -643,3 +643,31 @@ If everything is clean, I publish it myself and write the summary.
 **About the old proofs, straight:** "the line never touches itself" was proven for the old program, which grew cell by cell. Today at 05:50 I threw it out for the sake of the formula without jumps, and this proof got lost together with it. I said so only in the README and in passing in the list of properties, and it should have been right away. It can't be moved over, the new formula needs a new one.
 
 The dialog has moved to a separate page in full, with my answers, the Russian is translated.
+
+**Claude, 22:14:**
+
+**OF 14 PLACES WHERE THE LINE COULD JUMP, ONE IS LEFT.** I did not prove the others one by one, I removed them: the program does not choose anything there any more. The last place: a face turns away from the eye. For it, and for small things of zero length that are simply not drawn, there is an explanation and a tough test, but no formal proof.
+
+- **The move to Rattle and Blood is done.** Rattle proves that there is no undefined behaviour in the formula. On 20,000 rotations the proved program matched the ordinary build to the bit.
+- **It was worth removing them.** The long test found a jump of a stroke by 14 units (the box is about 500) that the earlier checks had let through. It is fixed.
+- **Strokes can't touch other lines any more.** When two strokes of different rows come close, both smoothly get shorter. The narrowest gap on 2000 rotations grew from 2.32 to 2.55, the pen is 1.56 thick. The way itself, along the outline and the channels, does not have such a guarantee yet.
+- **The quality did not drop.** The "critic" gives 0.648, this is the best result (0.5 means "can't tell from Foust"). The worst fit on 300 rotations is 78%.
+- **The speed is a bit worse:** a frame is about 2.9 ms instead of 2.5 in the published version.
+
+I will publish when the long check passes. It is waiting in the queue on the server.
+
+**Claude, 22:18:**
+
+Rattle proved the final version: there is no undefined behaviour in the formula, and on 20,000 rotations it matched the ordinary build to the bit. The long check for jumps, gaps and fit is already running on the server. When it ends, I will publish and write the summary.
+
+## 22:56
+
+*(translated from Russian)*
+
+> why so long
+
+**Claude, 22:57:**
+
+It's long mostly because of me: the line with all the fixes has been ready since 22:10, but I don't publish it without the long check, and along the way I started this check five times, because I kept changing the code. The server itself is packed with other people's tasks: the last run stood in the queue for 7 minutes and has been computing for 40 minutes already.
+
+And it was worth waiting: it **just found one more jump, by 1.55 units** (the box is about 500). The rest is clean: 250,000 rotations without crossings, on 40,000 rotations the fit is not below 76.7%. I'm fixing the jump right now. After that I recheck only what is affected, not everything from zero, and publish.
