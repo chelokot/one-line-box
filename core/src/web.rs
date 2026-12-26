@@ -1,4 +1,5 @@
 //! The same formula for a browser, where only an ordinary compiler can bring it.
+mod apart;
 mod channel;
 mod frame;
 mod outline;

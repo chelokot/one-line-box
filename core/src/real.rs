@@ -18,6 +18,8 @@ pub enum Fork {
     First,
     /// A channel is open, or there is none yet.
     Opens,
+    /// Two things are close enough to mind each other, or not yet.
+    Meets,
     /// Something is there, or it has shrunk to nothing and is left out.
     Grows,
     Counts,
@@ -99,6 +101,10 @@ impl Real {
     /// Something that shrinks to nothing together with this number, or nothing once it is zero.
     pub fn grows<T>(self, thing: impl FnOnce() -> Option<T>) -> Option<T> {
         if self.is_left(Fork::Grows) { thing() } else { None }
+    }
+    /// Whether two things mind each other that are by so much too close. What they do about it shrinks to nothing with it.
+    pub fn is_too_close(self) -> bool {
+        self.is_left(Fork::Meets)
     }
     /// Whether a channel that is so wide is open. A channel that opens has no width, and goes nowhere yet.
     pub fn is_open(self) -> bool {
@@ -253,9 +259,6 @@ impl Path {
         if long.is_left(Fork::Detour) {
             self.0.extend(places());
         }
-    }
-    pub fn append(&mut self, mut other: Path) {
-        self.0.append(&mut other.0);
     }
     /// The finished line, as plain numbers. Nothing goes back from here.
     pub fn points(&self) -> Vec<vector::Point> {

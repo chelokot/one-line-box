@@ -1,7 +1,8 @@
 //! The line itself: once around the silhouette, and in and out of every channel on the way.
+use crate::apart::{Step, Stroke, apart};
 use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts};
 use crate::frame::{Bar, Edge, Frame, Rim, begins, face, late};
-use crate::real::{Path, Real, Spot, Weighted};
+use crate::real::{Real, Spot, Weighted};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
 use crate::style::*;
@@ -14,6 +15,11 @@ pub fn outline(m: &Matrix) -> Vec<Point> {
 
 /// The same line before its corners are made round.
 pub fn sharp(m: &Matrix) -> Vec<Point> {
+    apart(way(m))
+}
+
+/// The way around the silhouette and through all channels, with a stroke wherever there is room for one.
+pub fn way(m: &Matrix) -> Vec<Step> {
     let frame = Frame::new(m);
     let rims = frame.silhouette();
     let mut trees: Vec<Tree> = (0..24).filter_map(|n| front_tree(&frame, &rims, n / 3, n % 3)).collect();
@@ -25,13 +31,13 @@ pub fn sharp(m: &Matrix) -> Vec<Point> {
     let mut bent = [Real::ZERO; 8];
     (0..rims.len()).for_each(|n| bent[rims[n].ends[0]] = bend(&rims[(n + rims.len() - 1) % rims.len()], &rims[n]));
     let bars = frame.bars();
-    let mut pencil = Pencil { frame, bars, hangs: Vec::new(), rims, joints, bent, stems, hems: Vec::new(), line: Path::new() };
+    let mut pencil = Pencil { frame, bars, hangs: Vec::new(), rims, joints, bent, stems, hems: Vec::new(), line: Vec::new() };
     let mut mouths = Vec::new();
     for (n, tree) in trees.iter().enumerate() {
         mouths.extend(pencil.around(tree, 3 * n));
     }
     pencil.walk(mouths);
-    pencil.line.points()
+    pencil.line
 }
 
 /// A straight piece of the way, with the box on its left.
@@ -122,7 +128,7 @@ struct Pencil {
     bent: [Real; 8],
     stems: Vec<Stem>,
     hems: Vec<Hem>,
-    line: Path,
+    line: Vec<Step>,
 }
 
 impl Pencil {
@@ -310,7 +316,7 @@ impl Pencil {
 
     fn side(&mut self, side: &Side) {
         let run = side.to - side.from;
-        self.line.go(side.from);
+        self.line.push(Step::Go(side.from));
         match side.grows {
             Grows::Nothing => {}
             Grows::Hems(ref hems) => hems.iter().for_each(|&n| self.hang(n)),
@@ -320,7 +326,7 @@ impl Pencil {
             }
             Grows::Channel(kind, way) => self.strokes(side, run.unit(), kind, way, usize::MAX),
         }
-        self.line.go(side.to);
+        self.line.push(Step::Go(side.to));
     }
 
     /// The strokes that hang from the end of a channel into the row in front of it.
@@ -330,11 +336,7 @@ impl Pencil {
         for k in (-MOST..=MOST).rev() {
             let x = row.at(k);
             let (long, high) = (hem.long(*edge, x), Real::new(row.high()));
-            self.line.detour(long, || {
-                let mut places = row.stroke(x, high, high - long);
-                places.reverse();
-                places
-            });
+            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x, foot: high, hangs: true, long }))));
         }
     }
 
@@ -355,7 +357,7 @@ impl Pencil {
         let hangs: Weighted<&Stem> = self.hangs.iter().filter(|_| kind != Kind::Back).map(|stem| (stem, counts(stem))).collect();
         let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 36) } else { (Real::new(row.tall), 8) };
         let limits = (kind == Kind::Rim).then(|| self.limits(&row, rim));
-        let mut strokes = Path::new();
+        let mut strokes = Vec::new();
         for k in -MOST..=MOST {
             let x = row.at(k);
             let within = (x - side.from.dot(run)).min(side.to.dot(run) - x) - row.pitch * 0.25 - WHITE;
@@ -409,9 +411,9 @@ impl Pencil {
                     most.least(1, |_| clear(most, stem), |_| free(tall, parts, most, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall)))
                 })
             });
-            strokes.detour(long, || row.stroke(x, Real::ZERO, long));
+            strokes.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, long }))));
         }
-        self.line.append(strokes);
+        self.line.extend(strokes);
     }
 
     /// What limits the strokes of a row on the side `own` of the silhouette there.

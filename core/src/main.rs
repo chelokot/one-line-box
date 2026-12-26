@@ -1,5 +1,6 @@
 //! Draws a box as one closed line. Reads rotations, nine numbers of eight bytes each, row by row.
 //! Answers each of them with the number of points of the line and then with these points.
+mod apart;
 mod channel;
 mod frame;
 mod outline;

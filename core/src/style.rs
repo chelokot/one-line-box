@@ -77,3 +77,11 @@ pub const NARROW: f64 = 3.05;
 /// How long the strokes on the silhouette may get, and over what they go on.
 pub const LONG: f64 = 116.92;
 pub const SPAN: f64 = 10.99;
+
+/// Two strands closer than this do not both stay, and at this distance they do not mind each other.
+pub const CLOSE: f64 = 1.8;
+pub const CLEAR: f64 = 2.3;
+/// So much of a stroke is free to be close to what is next to it on the way.
+pub const FREE: f64 = 3.0;
+/// With less of the way than this between them, two strands are next to each other.
+pub const NEXT: f64 = 5.0;

@@ -1,0 +1,196 @@
+//! Keeps the strands of the line apart.
+//!
+//! The line is a way around the silhouette and through all channels, with strokes that stand on it.
+//! Two strokes of one row are parallel. Any other two that come too close to each other both get shorter,
+//! and so does a stroke that comes too close to the way. A shorter stroke is a part of the longer one, so nothing else gets closer by that.
+use crate::real::{Path, Real, Spot};
+use crate::row::Row;
+use crate::style::*;
+use crate::vector::Point;
+
+/// A stroke on a row at `x`, which stands at some height or hangs there.
+pub struct Stroke {
+    pub row: Row,
+    pub x: Real,
+    pub foot: Real,
+    pub hangs: bool,
+    pub long: Real,
+}
+
+/// The way as it is walked, with all strokes on it.
+pub enum Step {
+    Go(Spot),
+    Stroke(Stroke),
+}
+
+/// All places up to the ends of `sides` before and after the middle.
+#[derive(Clone, Copy)]
+struct Piece {
+    middle: Spot,
+    sides: [Spot; 2],
+}
+
+impl Piece {
+    fn new(from: Spot, to: Spot, side: Spot) -> Self {
+        Piece { middle: from.mix(to, 0.5), sides: [Spot::ZERO.go(to - from, 0.5), side] }
+    }
+
+    /// How far two pieces are from each other, but no more than `CLEAR`, and nothing if they touch.
+    ///
+    /// Seen along any direction they are at most so far apart as they are, and along the shortest way between them exactly so far.
+    /// This way is across one of their sides or leads from corner to corner.
+    fn apart(&self, other: &Piece) -> Real {
+        let between = other.middle - self.middle;
+        let sides = [self.sides[0], self.sides[1], other.sides[0], other.sides[1]];
+        let missing = |along: Spot| sides.iter().map(|side| side.dot(along).abs()).sum::<Real>() - between.dot(along).abs() + CLEAR;
+        let across = sides.iter().map(|side| missing(side.unit().left())).fold(Real::new(CLEAR), Real::min);
+        let corner = |n: usize| (0..4).fold(between, |way, side| way.go(sides[side], if n >> side & 1 == 0 { 1.0 } else { -1.0 }));
+        -across.up_to(|_| (0..16).map(|n| missing(corner(n).unit())).fold(across, Real::min)) + CLEAR
+    }
+}
+
+/// An upright box around something, to see at a glance that it is far away.
+#[derive(Clone, Copy)]
+struct Zone {
+    low: Spot,
+    high: Spot,
+}
+
+impl Zone {
+    fn new(place: Spot) -> Self {
+        Zone { low: place, high: place }
+    }
+
+    fn with(self, other: Zone) -> Self {
+        let low = Spot { x: self.low.x.min(other.low.x), y: self.low.y.min(other.low.y) };
+        Zone { low, high: Spot { x: self.high.x.max(other.high.x), y: self.high.y.max(other.high.y) } }
+    }
+
+    /// Whether something in these two may be so close to each other that it matters.
+    fn meets(&self, other: &Zone) -> bool {
+        let [one, two] = [self.low - other.high, other.low - self.high];
+        (-one.x.max(two.x).max(one.y.max(two.y)) + CLEAR).is_too_close()
+    }
+}
+
+/// A side of the way between two corners of it.
+struct Side {
+    piece: Piece,
+    /// How far along the whole way it begins and ends.
+    ways: [Real; 2],
+    zone: Zone,
+    /// The same with its strokes.
+    around: Zone,
+    strokes: Vec<Stood>,
+}
+
+/// A stroke, and what is known about it before the others are looked at.
+struct Stood {
+    at: usize,
+    long: Real,
+    /// Where on the whole way it stands.
+    way: Real,
+    /// The whole stroke, and what is left of it above its foot.
+    pieces: [[Piece; 2]; 2],
+    zone: Zone,
+}
+
+impl Stroke {
+    fn around(&self) -> [Spot; 6] {
+        if self.hangs {
+            let mut places = self.row.stroke(self.x, self.foot, self.foot - self.long);
+            places.reverse();
+            places
+        } else {
+            self.row.stroke(self.x, self.foot, self.foot + self.long)
+        }
+    }
+
+    fn stood(&self, at: usize, from: Spot, way: Real) -> Stood {
+        let side = Spot::ZERO.go(self.row.run, self.row.pitch * 0.25);
+        let place = |high: Real| self.row.place(self.x + self.row.sway(high), high);
+        let up = |far: Real| self.foot + if self.hangs { -far } else { far };
+        let pieces = [Real::ZERO, self.long.min(FREE)].map(|from| {
+            let [low, high] = [up(from), up(self.long)];
+            let knee = self.row.knee_between(low, high);
+            [Piece::new(place(low), place(knee), side), Piece::new(place(knee), place(high), side)]
+        });
+        let zone = self.around().into_iter().map(Zone::new).reduce(Zone::with).unwrap();
+        Stood { at, long: self.long, way: way + (place(self.foot) - from).norm(), pieces, zone }
+    }
+}
+
+fn least(one: &[Piece], two: &[Piece]) -> Real {
+    one.iter().flat_map(|one| two.iter().map(|two| one.apart(two))).fold(Real::new(FAR), Real::min)
+}
+
+/// One for two pieces that are far enough apart, and zero if they are too close.
+fn share(apart: Real) -> Real {
+    ((apart - CLOSE) * (1.0 / (CLEAR - CLOSE))).ramp()
+}
+
+impl Stood {
+    /// How long it may be next to something with some of the way between them. Its foot may be close to what is next to it on the way.
+    ///
+    /// A stroke that is born changes nothing for the others: it is a part of its side, and there is as much of the way to it as to that side.
+    fn left(&self, other: &[Piece], between: Real) -> Real {
+        let [whole, above] = [0, 1].map(|n| least(&self.pieces[n], other));
+        let far = ((between - NEXT) * (1.0 / FREE)).ramp();
+        self.long.min(FREE).mix(self.long, share(above)).min(self.long.mix(self.long * share(whole), far))
+    }
+}
+
+fn walk(steps: &[Step]) -> Vec<Side> {
+    let mut sides = Vec::new();
+    let mut way = Real::ZERO;
+    let mut from = None;
+    let mut strokes: Vec<Stood> = Vec::new();
+    for (at, step) in steps.iter().enumerate() {
+        match (step, from) {
+            (Step::Go(to), None) => from = Some(*to),
+            (Step::Go(to), Some(begin)) => {
+                let long = (*to - begin).norm();
+                let strokes = std::mem::take(&mut strokes);
+                sides.extend(long.grows(|| {
+                    let zone = Zone::new(begin).with(Zone::new(*to));
+                    let around = strokes.iter().map(|stroke| stroke.zone).fold(zone, Zone::with);
+                    Some(Side { piece: Piece::new(begin, *to, Spot::ZERO), ways: [way, way + long], zone, around, strokes })
+                }));
+                (way, from) = (way + long, Some(*to));
+            }
+            (Step::Stroke(stroke), Some(begin)) => strokes.push(stroke.stood(at, begin, way)),
+            (Step::Stroke(_), None) => {}
+        }
+    }
+    sides
+}
+
+/// The finished line.
+pub fn apart(steps: Vec<Step>) -> Vec<Point> {
+    let sides = walk(&steps);
+    let all = sides[sides.len() - 1].ways[1];
+    let around = |way: Real| way.abs().min(all - way.abs());
+    let between = |stroke: &Stood, side: &Side| around(stroke.way - side.ways[0]).min(around(stroke.way - side.ways[1]));
+    let mut long: Vec<Real> = steps.iter().map(|step| if let Step::Stroke(stroke) = step { stroke.long } else { Real::ZERO }).collect();
+    for (n, own) in sides.iter().enumerate() {
+        for other in (0..sides.len()).filter(|&m| m != n).map(|m| &sides[m]).filter(|other| own.around.meets(&other.around)) {
+            for stroke in own.strokes.iter().filter(|stroke| stroke.zone.meets(&other.around)) {
+                let between = between(stroke, other);
+                if stroke.zone.meets(&other.zone) {
+                    long[stroke.at] = long[stroke.at].min(stroke.left(&[other.piece], between));
+                }
+                for next in other.strokes.iter().filter(|next| stroke.zone.meets(&next.zone)) {
+                    long[stroke.at] = long[stroke.at].min(stroke.left(&next.pieces[0], between));
+                }
+            }
+        }
+    }
+    let mut line = Path::new();
+    for (step, long) in steps.into_iter().zip(long) {
+        match step {
+            Step::Go(to) => line.go(to),
+            Step::Stroke(stroke) => line.detour(long, || Stroke { long, ..stroke }.around()),
+        }
+    }
+    line.points()
+}

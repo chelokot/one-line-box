@@ -70,10 +70,15 @@ impl Row {
         (p - self.foot).dot(self.normal)
     }
 
+    /// Where a stroke between two heights bends.
+    pub fn knee_between(&self, one: Real, two: Real) -> Real {
+        (self.knee - self.base).max(one.min(two)).min(one.max(two))
+    }
+
     /// The way around a stroke at `x` from the height `from` to `to`, which may lie below it.
     pub fn stroke(&self, x: Real, from: Real, to: Real) -> [Spot; 6] {
         let side = self.pitch * 0.25;
-        let knee = (self.knee - self.base).max(from.min(to)).min(from.max(to));
+        let knee = self.knee_between(from, to);
         [(-side, from), (-side, knee), (-side, to), (side, to), (side, knee), (side, from)].map(|(aside, high)| self.place(x + self.sway(high) + aside, high))
     }
 }
