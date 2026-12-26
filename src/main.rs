@@ -1,5 +1,5 @@
 use one_line_box::studio::{STAGES, Studio};
-use one_line_box::{film, vector, view};
+use one_line_box::{film, measure, vector, view};
 use std::time::Duration;
 
 const REPEATS: usize = 7;
@@ -41,6 +41,18 @@ fn time(name: &str) {
     println!("a frame: {:?}", spent.iter().sum::<Duration>() / TIMED as u32);
 }
 
+fn check(first: usize, count: usize) {
+    let orders = measure::orders(first, count);
+    let crossed: Vec<usize> = (0..count).filter(|&n| orders[n].crossings > 0).collect();
+    println!("{} of {count} views cross themselves {:?}", crossed.len(), &crossed[..crossed.len().min(8)]);
+    let mut narrow: Vec<(f64, usize)> = orders.iter().enumerate().map(|(n, order)| (order.gap, n)).collect();
+    narrow.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for share in [0.0, 0.0001, 0.001, 0.01, 0.1, 0.5] {
+        let (gap, n) = narrow[(share * count as f64) as usize];
+        println!("narrowest gap, all but {:.2}% have more: {gap:.2} in view {}", share * 100.0, first + n);
+    }
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
@@ -53,9 +65,10 @@ fn main() {
             std::fs::write(output, studio.svg()).unwrap();
         }
         ["time", path] => time(path),
+        ["check", first, count] => check(first.parse().unwrap(), count.parse().unwrap()),
         _ => {
-            eprintln!("film out.mp4 PATH SECONDS RATE SIZE | sheet out.ppm COLUMNS SIZE VIEW... | svg out.svg VIEW | time PATH");
-            eprintln!("PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll] in degrees, or PATH@0.25");
+            eprintln!("film out.mp4 PATH SECONDS RATE SIZE | sheet out.ppm COLUMNS SIZE VIEW... | svg out.svg VIEW | time PATH | check FIRST COUNT");
+            eprintln!("PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll] in degrees, or PATH@0.25. FIRST is the number of the first random view");
             std::process::exit(2);
         }
     }

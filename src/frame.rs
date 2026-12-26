@@ -1,363 +1,219 @@
+use crate::real::{Real, Spot, Wall};
+use crate::row::{Kind, Row};
 use crate::style::*;
-use crate::vector::*;
+use crate::vector::Matrix;
 
-pub const FAR: f64 = 1e3;
-const NEAR: f64 = 24.0;
-pub const SIDES: [f64; 2] = [1.0, -1.0];
-
-pub type Spot = [f64; 3];
-pub type Plane = [f64; 3];
-
-pub fn others(i: usize) -> [usize; 2] {
-    [(i + 1) % 3, (i + 2) % 3]
+/// The box as the eye sees it. A corner is three bits, one for each axis, and an edge is a corner and an axis.
+pub struct Frame {
+    pub at: [Spot; 8],
+    /// How thick each face looks, negative for a face that is turned away.
+    pub seen: [Real; 6],
+    pub shows: [bool; 6],
+    axes: [[Real; 3]; 3],
 }
 
-pub fn spot(i: usize, t: f64, j: usize, tj: f64, k: usize, tk: f64) -> Spot {
-    let mut c = [0.0; 3];
-    c[i] = t;
-    c[j] = tj;
-    c[k] = tk;
-    c
+/// Where an edge in front is crossed by an edge behind it, as a way from one of its ends.
+struct Crossing {
+    at: Real,
+    /// How far the corner opposite to that end is from the line of the edge.
+    off: Real,
+    along: Spot,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Front,
-    Rim,
-    Back,
+pub fn face(v: usize, axis: usize) -> usize {
+    2 * axis + (v >> axis & 1)
 }
 
-pub struct Camera {
-    matrix: Matrix,
-    pub eye: [f64; 3],
+pub fn others(axis: usize) -> [usize; 2] {
+    [(axis + 1) % 3, (axis + 2) % 3]
 }
 
-impl Camera {
-    pub fn at(&self, c: Spot) -> Point {
-        let v: [f64; 3] = std::array::from_fn(|i| c[i] * HALF[i]);
-        let toward = |row: usize| (0..3).map(|i| self.matrix[row * 3 + i] * v[i]).sum::<f64>();
-        let zoom = CAMERA / (CAMERA - toward(2));
-        [toward(0) * zoom, toward(1) * zoom]
-    }
-}
-
-pub struct Face {
-    pub i: usize,
-    pub j: usize,
-    pub k: usize,
-    pub side: f64,
-    ring: [Point; 4],
-    pub thickness: f64,
-    pub seen: bool,
-    pub open: f64,
-}
-
+/// An edge of the box in one of its two directions, from the corner `v` along an axis.
+#[derive(Clone, Copy)]
 pub struct Edge {
-    pub i: usize,
-    pub j: usize,
-    pub k: usize,
-    pub tj: f64,
-    pub tk: f64,
-    pub fj: usize,
-    pub fk: usize,
-    pub kind: Kind,
-    pub heading: f64,
-    pub hub: Point,
-    pub tail: Point,
-    pub length: f64,
-    pub direction: Point,
-    pub normal: Point,
-    pub shut: f64,
-    pub firm: f64,
-    pub cut: f64,
-    pub beam: f64,
-    pub pitch: f64,
-    pub width: f64,
-    pub cap: f64,
+    pub v: usize,
+    pub axis: usize,
 }
 
 impl Edge {
-    pub fn along(&self, x: f64) -> Point {
-        [self.tail[0] + self.direction[0] * x, self.tail[1] + self.direction[1] * x]
+    pub fn back(self) -> Edge {
+        Edge { v: self.v ^ 1 << self.axis, ..self }
     }
-    pub fn beside(&self, side: f64, x: f64, height: f64) -> Point {
-        std::array::from_fn(|n| self.tail[n] + self.direction[n] * x + self.normal[n] * side * height)
+    pub fn is_same(self, other: Edge) -> bool {
+        self.axis == other.axis && (self.v ^ other.v) & !(1 << self.axis) == 0
     }
-    pub fn distance(&self, p: Point) -> f64 {
-        norm(minus(p, self.along(self.share(p))))
-    }
-    pub fn share(&self, p: Point) -> f64 {
-        clamp(dot(minus(p, self.tail), self.direction), 0.0, self.length)
-    }
-    pub fn corner(&self, end: f64) -> usize {
-        let c = spot(self.i, end, self.j, self.tj, self.k, self.tk);
-        (0..3).map(|n| usize::from(c[n] > 0.0) << n).sum()
-    }
-    pub fn beyond(&self, face: usize) -> usize {
-        if self.fj == face { self.fk } else { self.fj }
+    /// The face on the left of the way along this edge, for an eye outside of the box that sees it.
+    fn left(self) -> usize {
+        let [j, k] = others(self.axis);
+        let (one, two) = (face(self.v, j), face(self.v, k));
+        let rises = self.v >> self.axis & 1 == 0;
+        if rises == ((self.v >> k & 1 == 1) == (one % 2 == 1)) { one } else { two }
     }
 }
 
-pub struct Window {
-    planes: Vec<Plane>,
-    direction: Point,
-    near: Point,
-    inner: [(Point, f64); 2],
-    slope: f64,
-    low: f64,
-    high: f64,
-}
-
-pub struct Outside {
-    hull: Vec<Plane>,
-    windows: Vec<Window>,
-}
-
-fn beyond(planes: &[Plane], p: Point) -> f64 {
-    planes.iter().fold(-FAR, |value, plane| value.max(p[0] * plane[0] + p[1] * plane[1] - plane[2]))
-}
-
-impl Outside {
-    pub fn at(&self, p: Point) -> f64 {
-        self.beyond(p, 0.0)
+impl Frame {
+    pub fn new(m: &Matrix) -> Self {
+        let m = m.map(Real::new);
+        let toward = |v: usize, row: usize| -> Real { (0..3).map(|i| m[row * 3 + i] * if v >> i & 1 == 1 { HALF[i] } else { -HALF[i] }).sum() };
+        let at = std::array::from_fn(|v| {
+            let zoom = Real::new(CAMERA).over(-toward(v, 2) + CAMERA, 1.0);
+            Spot { x: toward(v, 0) * zoom, y: toward(v, 1) * zoom }
+        });
+        let seen = std::array::from_fn(|f| {
+            let (axis, side) = (f / 2, f % 2);
+            let [j, k] = others(axis);
+            let v = side << axis;
+            let ring: [Spot; 4] = [at[v], at[v | 1 << j], at[v | 1 << j | 1 << k], at[v | 1 << k]];
+            let around: Real = (0..4).map(|n| (ring[(n + 1) % 4] - ring[n]).norm()).sum();
+            let area = (ring[2] - ring[0]).cross(ring[3] - ring[1]);
+            area.over(around, 1.0) * if side == 1 { 1.0 } else { -1.0 }
+        });
+        Frame { at, seen, shows: seen.map(|seen| seen.passes(Wall::Face)), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]) }
     }
-    pub fn beyond(&self, p: Point, swell: f64) -> f64 {
-        let mut value = beyond(&self.hull, p) - swell;
-        if value > NEAR {
-            return value;
+
+    pub fn edge(&self, v: usize, axis: usize) -> Spot {
+        self.at[v ^ 1 << axis] - self.at[v]
+    }
+
+    /// Whether all three faces at a corner are turned to the eye.
+    pub fn is_near(&self, v: usize) -> bool {
+        (0..3).all(|axis| self.shows[face(v, axis)])
+    }
+
+    /// How the two halves of the strokes lean that grow along `normal` from an edge on the line through `foot` along `run`.
+    ///
+    /// The first half runs along the edges that leave the face behind the strokes, and the second one along the face.
+    /// When one of the two faces at the edge is seen from its own edge, four edges of the box lie on one line,
+    /// so there this depends only on the line.
+    pub fn leans(&self, foot: Spot, run: Spot, normal: Spot, kind: Kind, edge: Edge, along: Real) -> [Real; 2] {
+        let each = self.axes.map(|[x, y, z]| {
+            let axis = Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) };
+            let (along, up) = (axis.dot(run), axis.dot(normal));
+            (along * up).over(up * up + (along * along + up * up) * SOFT + 0.015, 0.015)
+        });
+        let behind = if kind == Kind::Back { edge.back().left() } else { edge.left() } / 2;
+        let both = each.into_iter().sum::<Real>() * 0.5;
+        let firm = self.firm(edge) * along;
+        let halves = [behind, 3 - behind - edge.axis];
+        std::array::from_fn(|half| both.mix(each[halves[half]], firm) * LEAN[kind as usize][half])
+    }
+
+    /// Zero when one of the two faces at an edge is seen from its own edge.
+    pub fn firm(&self, Edge { v, axis }: Edge) -> Real {
+        others(axis).map(|i| self.seen[face(v, i)].abs()).into_iter().fold(Real::new(THIN), Real::min) * (1.0 / THIN)
+    }
+
+    fn crossing(&self, v: usize, axis: usize) -> Crossing {
+        let run = self.edge(v, axis).unit();
+        let far = v ^ 7;
+        let from = self.at[far] - self.at[v];
+        let off = run.cross(from);
+        let [j, k] = others(axis);
+        let end = run.cross(self.at[far ^ 1 << j] - self.at[v]);
+        let arm = self.edge(far, if (off * end).passes(Wall::Arm) { k } else { j });
+        let fall = run.cross(arm);
+        let share = (-(off * fall)).over(fall * fall, 1e-6).ramp();
+        Crossing { at: run.dot(from.go(arm, share)), off, along: arm.unit() }
+    }
+
+    /// How far the channel along an edge in front has grown.
+    pub fn grown(&self, v: usize, axis: usize) -> Real {
+        let [j, k] = others(axis);
+        let third = self.seen[2 * axis].max(self.seen[2 * axis + 1]);
+        (self.seen[face(v, j)].min(self.seen[face(v, k)]) - THIN - (third * (1.0 / THIN)).ramp() * SLID) * GROW
+    }
+
+    /// The edge at the corner nearest to the eye that nothing behind the box crosses.
+    pub fn trunk(&self, v: usize) -> usize {
+        let at = [0, 1, 2].map(|axis| self.crossing(v, axis).at);
+        (1..3).fold(0, |best, axis| if (at[best] - at[axis]).passes(Wall::Trunk) { axis } else { best })
+    }
+
+    /// Where the channel along an edge in front is closed, as a way from `v`, told by what is behind it there.
+    fn closed_near(&self, v: usize, axis: usize, crossing: &Crossing) -> Real {
+        if self.is_near(v) && axis == self.trunk(v) {
+            return self.edge(v, axis).norm() + PLUG;
         }
-        for window in &self.windows {
-            let depth = -beyond(&window.planes, p);
-            if depth <= value {
-                continue;
-            }
-            let u = dot(p, window.direction);
-            let from = minus(p, window.near);
-            let height = window.inner.iter().map(|(normal, spare)| dot(from, *normal) + spare).fold(f64::MAX, f64::min);
-            value = value.max(depth.min(0.32 * ((window.low - u).max(u - window.high) + window.slope * height)));
-        }
-        value
+        let least = (0..3).map(|i| self.seen[face(v, i)]).fold(Real::new(FAR), Real::min);
+        let shut = ((least - 8.0) * 0.1).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft());
+        (crossing.at * (Real::new(1.0) - shut)).max(HUB - PLUG / 2.0)
     }
-}
 
-fn convex_hull(points: &[Point]) -> Vec<Point> {
-    let mut sorted = points.to_vec();
-    sorted.sort_by(|p, q| p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])));
-    let chain = |list: &mut dyn Iterator<Item = Point>| {
-        let mut out: Vec<Point> = Vec::new();
-        for p in list {
-            while out.len() > 1 && cross(minus(out[out.len() - 1], out[out.len() - 2]), minus(p, out[out.len() - 1])) <= 1e-9 {
-                out.pop();
-            }
-            out.push(p);
-        }
-        out.pop();
-        out
-    };
-    let mut hull = chain(&mut sorted.iter().copied());
-    hull.extend(chain(&mut sorted.iter().rev().copied()));
-    hull
-}
+    /// Where the channel along an edge in front is closed, as a way from `v`,
+    /// and how much further this is on the left and on the right wall.
+    pub fn closed(&self, v: usize, axis: usize) -> (Real, [Real; 2]) {
+        let low = v & !(1 << axis);
+        let long = self.edge(v, axis).norm();
+        // How much is told by the low end.
+        let share = Real::new(1.0) - (self.seen[2 * axis + 1] * (1.0 / 20.0) + 1.0).ramp();
+        let [(one, one_slant), (two, two_slant)] = [low, low | 1 << axis].map(|v| {
+            let crossing = self.crossing(v, axis);
+            let closed = self.closed_near(v, axis, &crossing);
+            (closed, self.slant_near(v, axis, &crossing, closed))
+        });
+        let from_low = (long - two).mix(one, share);
+        let slant = [(-two_slant[1]).mix(one_slant[0], share), (-two_slant[0]).mix(one_slant[1], share)];
+        if v == low { (from_low, slant) } else { (long - from_low, [-slant[1], -slant[0]]) }
+    }
 
-fn planes_of(ring: &[Point]) -> Vec<Plane> {
-    let count = ring.len() as f64;
-    let middle: Point = std::array::from_fn(|n| ring.iter().map(|p| p[n]).sum::<f64>() / count);
-    (0..ring.len())
-        .filter_map(|n| {
-            let p = ring[n];
-            let d = minus(ring[(n + 1) % ring.len()], p);
-            let l = norm(d);
-            if l < 1e-3 {
-                return None;
-            }
-            let normal = [-d[1] / l, d[0] / l];
-            let level = dot(normal, p);
-            Some(if dot(normal, middle) > level { [-normal[0], -normal[1], -level] } else { [normal[0], normal[1], level] })
+    /// The closing leans with the edge behind, so that on both walls it lies below the end of the channel there.
+    fn slant_near(&self, v: usize, axis: usize, crossing: &Crossing, closed: Real) -> [Real; 2] {
+        let run = self.edge(v, axis).unit();
+        let steep = ((run.cross(crossing.along).abs() - 0.35) * 5.0).ramp();
+        let apart = ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft() * ((crossing.at.min(closed) - HUB) * (1.0 / 20.0)).soft();
+        let edge = Edge { v, axis };
+        [(1.0, run, edge), (-1.0, -run, edge.back())].map(|(side, run, edge)| {
+            let row = Row::new(self, self.at[v].go(run.left(), WIDE), run, Kind::Front, edge, Real::new(1.0));
+            let fall = crossing.along.dot(row.normal);
+            let ahead = (crossing.along.dot(run) * fall).over(fall * fall, 0.09) * (WIDE + row.high()) - row.sway(Real::new(row.high()));
+            (ahead * side).clamp(-SLANT, SLANT) * steep * apart
         })
-        .collect()
-}
-
-pub struct Frame {
-    pub camera: Camera,
-    pub faces: Vec<Face>,
-    pub edges: Vec<Edge>,
-    pub outside: Outside,
-}
-
-pub fn face_at(i: usize, side: f64) -> usize {
-    i * 2 + usize::from(side <= 0.0)
-}
-
-struct Crossings<'a> {
-    camera: &'a Camera,
-    sign: [f64; 3],
-    lean: [f64; 3],
-}
-
-impl Crossings<'_> {
-    fn turning(&self, i: usize) -> bool {
-        self.lean[i].abs() < 1.0
     }
-    fn crossing(&self, i: usize, side: f64) -> (f64, Point) {
-        let [j, k] = others(i);
-        let end = |t: f64| self.camera.at(spot(i, t, j, self.sign[j], k, self.sign[k]));
-        let (a, b) = (end(-1.0), end(1.0));
-        let r = minus(b, a);
-        let mut best = (FAR, if side > 0.0 { b } else { a });
-        for (n, o) in [(j, k), (k, j)] {
-            let p = self.camera.at(spot(i, side, o, -self.sign[o], n, -1.0));
-            let d = minus(self.camera.at(spot(i, side, o, -self.sign[o], n, 1.0)), p);
-            let det = cross(r, d);
-            if det.abs() < 1e-9 {
-                continue;
-            }
-            let w = cross(minus(p, a), r) / det;
-            let u = cross(minus(p, a), d) / det;
-            let t = clamp(w, 0.0, 1.0);
-            let miss = (w - t).abs() + (u - clamp(u, 0.0, 1.0)).abs();
-            if miss < best.0 {
-                best = (miss, [p[0] + d[0] * t, p[1] + d[1] * t]);
-            }
-        }
-        best
-    }
-    fn knot(&self, front: &Edge) -> Point {
-        let i = front.i;
-        if self.turning(i) {
-            let [low, high] = [-1.0, 1.0].map(|side| front.share(self.crossing(i, side).1));
-            return front.along(mix(low, high, (1.0 - self.lean[i]) / 2.0));
-        }
-        let (miss, point) = self.crossing(i, -self.sign[i]);
-        if miss < 1e-6 { point } else { front.hub }
-    }
-    fn kept(&self, face: &Face, edges: &[Edge]) -> Point {
-        let Face { i, j, k, side, seen, .. } = *face;
-        if seen {
-            let arms: Vec<&Edge> = edges.iter().filter(|edge| edge.kind == Kind::Front && (edge.i == j || edge.i == k)).collect();
-            let arm = arms
-                .iter()
-                .find(|edge| self.turning(edge.i))
-                .or_else(|| arms.iter().find(|edge| self.crossing(edge.i, -self.sign[edge.i]).0 < 1e-6))
-                .or(arms.first());
-            return match arm {
-                Some(edge) => self.knot(edge),
-                None => self.camera.at(spot(i, side, j, self.lean[j], k, self.lean[k])),
-            };
-        }
-        if self.turning(j) {
-            return self.camera.at(spot(i, side, j, self.lean[j], k, -self.sign[k]));
-        }
-        if self.turning(k) {
-            return self.camera.at(spot(i, side, k, self.lean[k], j, -self.sign[j]));
-        }
-        self.crossing(i, side).1
-    }
-}
 
-fn window_of(face: &Face, crossings: &Crossings, edges: &[Edge]) -> Window {
-    let ring = face.ring;
-    let spread = [minus(ring[1], ring[0]), minus(ring[2], ring[1])];
-    let d = if norm(spread[0]) > norm(spread[1]) { spread[0] } else { spread[1] };
-    let direction = d.map(|v| v / norm(d));
-    let levels = ring.map(|p| dot(p, direction));
-    let (least, most) = (levels.iter().copied().fold(f64::MAX, f64::min), levels.iter().copied().fold(f64::MIN, f64::max));
-    let kept = clamp(dot(crossings.kept(face, edges), direction), least, most);
-    let way = if face.seen { 1.0 } else { -1.0 };
-    let (sj, sk) = (way * crossings.sign[face.j], way * crossings.sign[face.k]);
-    let corner = |tj: f64, tk: f64| crossings.camera.at(spot(face.i, face.side, face.j, tj, face.k, tk));
-    let near = corner(sj, sk);
-    let ends = [corner(-sj, sk), corner(sj, -sk)];
-    let inner = std::array::from_fn(|n| {
-        let e = minus(ends[n], near);
-        let l = norm(e);
-        let flip = if cross(e, minus(ends[1 - n], near)) > 0.0 { 1.0 } else { -1.0 };
-        ([-e[1] / l * flip, e[0] / l * flip], 60.0 * smoothstep(20.0, 8.0, l))
-    });
-    Window {
-        planes: planes_of(&ring),
-        direction,
-        near,
-        inner,
-        slope: 3.0 * (1.0 - face.open.powi(2)),
-        low: kept - face.open * (kept - least + SPARE),
-        high: kept + face.open * (most - kept + SPARE),
-    }
-}
-
-pub fn frame_at(matrix: Matrix) -> Frame {
-    let camera = Camera { matrix, eye: [matrix[6], matrix[7], matrix[8]] };
-    let eye = camera.eye;
-    let faces: Vec<Face> = (0..3)
-        .flat_map(|i| SIDES.map(|side| (i, side)))
-        .map(|(i, side)| {
-            let [j, k] = others(i);
-            let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(tj, tk)| camera.at(spot(i, side, j, tj, k, tk)));
-            let around: f64 = (0..4).map(|n| norm(minus(ring[(n + 1) % 4], ring[n]))).sum();
-            let area = cross(minus(ring[2], ring[0]), minus(ring[3], ring[1])).abs() / 2.0;
-            let thickness = 2.0 * area / around;
-            Face { i, j, k, side, ring, thickness, seen: side * eye[i] * CAMERA > HALF[i], open: smoothstep(CLOSED, OPEN, thickness) }
-        })
-        .collect();
-
-    let crossings = Crossings {
-        camera: &camera,
-        sign: eye.map(|e| if e >= 0.0 { 1.0 } else { -1.0 }),
-        lean: std::array::from_fn(|i| clamp(eye[i] * CAMERA / HALF[i], -1.0, 1.0)),
-    };
-    let mut edges = Vec::with_capacity(12);
-    for i in 0..3 {
-        let [j, k] = others(i);
-        for tj in SIDES {
-            for tk in SIDES {
-                let (fj, fk) = (face_at(j, tj), face_at(k, tk));
-                let kind = match (faces[fj].seen, faces[fk].seen) {
-                    (true, true) => Kind::Front,
-                    (false, false) => Kind::Back,
-                    _ => Kind::Rim,
-                };
-                let heading = if kind == Kind::Back { -crossings.sign[i] } else { crossings.sign[i] };
-                let hub = camera.at(spot(i, heading, j, tj, k, tk));
-                let tail = camera.at(spot(i, -heading, j, tj, k, tk));
-                let length = norm(minus(hub, tail));
-                if length < 1.0 {
-                    continue;
+    /// The sides of the silhouette, a bit outside of the box. The box stays on the left of the way around it.
+    pub fn silhouette(&self) -> Vec<Rim> {
+        let mut found = Vec::new();
+        for axis in 0..3 {
+            let [j, k] = others(axis);
+            for v in (0..8).filter(|v| v >> axis & 1 == 0) {
+                let (one, two) = (face(v, j), face(v, k));
+                if self.shows[one] != self.shows[two] {
+                    let (inside, is_even) = if self.shows[one] { (one, v >> k & 1 == 1) } else { (two, v >> j & 1 == 0) };
+                    let is_forward = is_even == (inside % 2 == 1);
+                    found.push(if is_forward { (v, v | 1 << axis, axis) } else { (v | 1 << axis, v, axis) });
                 }
-                let direction = minus(hub, tail).map(|v| v / length);
-                let slimmest = faces[fj].thickness.min(faces[fk].thickness);
-                let shut = |face: &Face| if face.seen { 0.0 } else { (1.0 - face.open) * face.thickness.min(OPEN) };
-                let middle = spot(i, 0.0, j, tj, k, tk);
-                let toward: f64 = (0..3).map(|n| eye[n] * middle[n] * HALF[n]).sum();
-                let size = 1.0 + DEPTH * toward / HALF[j].hypot(HALF[k]);
-                let bold = if kind == Kind::Back { BACK_BEAM } else { 1.0 };
-                let pitch = PITCH * mix(1.0, size, STRETCH);
-                edges.push(Edge {
-                    i,
-                    j,
-                    k,
-                    tj,
-                    tk,
-                    fj,
-                    fk,
-                    kind,
-                    heading,
-                    hub,
-                    tail,
-                    length,
-                    direction,
-                    normal: [-direction[1], direction[0]],
-                    shut: if kind == Kind::Rim { shut(&faces[fj]).max(shut(&faces[fk])) } else { 0.0 },
-                    firm: smoothstep(CLOSED, 15.0, slimmest),
-                    cut: smoothstep(CLOSED, OPEN, slimmest),
-                    beam: BEAM * bold * size,
-                    pitch,
-                    width: if kind == Kind::Rim { 0.0 } else { size * mix(HAIRLINE * smoothstep(0.0, CLOSED, slimmest), CORRIDOR, smoothstep(CLOSED, THIN, slimmest)) },
-                    cap: pitch / 4.0,
-                });
             }
         }
+        let mut chain = vec![found[0]];
+        while chain.len() < found.len() {
+            let last = chain[chain.len() - 1].1;
+            chain.extend(found.iter().find(|side| side.0 == last));
+        }
+        let count = chain.len();
+        let runs: Vec<Spot> = chain.iter().map(|side| (self.at[side.1] - self.at[side.0]).unit()).collect();
+        let corner = |n: usize| mitre(self.at[chain[n].0], runs[(n + count - 1) % count].left(), runs[n].left(), Real::new(-HAIR));
+        let rim = |n: usize| {
+            let (v, end, axis) = chain[n];
+            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), from: corner(n), to: corner((n + 1) % count), run: runs[n], normal: runs[n].left() }
+        };
+        (0..count).map(rim).collect()
     }
-    let windows = faces.iter().filter(|face| face.open < 1.0).map(|face| window_of(face, &crossings, &edges)).collect();
-    let corners = [faces[0].ring, faces[1].ring].concat();
-    let outside = Outside { hull: planes_of(&convex_hull(&corners)), windows };
-    Frame { camera, faces, edges, outside }
+}
+
+/// A side of the silhouette.
+pub struct Rim {
+    pub ends: [usize; 2],
+    pub axis: usize,
+    /// Zero when one of the two faces that meet here is seen from its edge.
+    pub firm: Real,
+    pub from: Spot,
+    pub to: Spot,
+    pub run: Spot,
+    pub normal: Spot,
+}
+
+/// Where the two lines meet that lie `wide` away from a place along two unit normals.
+pub fn mitre(p: Spot, one: Spot, two: Spot, wide: Real) -> Spot {
+    let share = wide.over(one.dot(two) + 1.0, 0.12);
+    p.go(one, share).go(two, share)
 }

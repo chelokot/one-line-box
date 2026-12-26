@@ -1,11 +1,12 @@
-use crate::field::SIDE;
-use crate::lanes::{LANES, rounded};
+use crate::style::{PEN, SIDE};
+use crate::vector::Point;
 use std::arch::x86_64::*;
+
+const LANES: usize = 8;
 
 const INK: [f32; 3] = [22.0, 22.0, 26.0];
 const PAPER: [f32; 3] = [253.0, 252.0, 249.0];
-const HALF_WIDTH: f32 = 0.78;
-const PARTS: f32 = 64.0;
+const HALF_WIDTH: f32 = PEN as f32 / 2.0;
 const FULL: f32 = 255.0;
 
 pub struct Picture {
@@ -36,6 +37,15 @@ struct Near {
     reach: f32,
 }
 
+fn rounded(values: __m256) -> [u8; LANES] {
+    // SAFETY: .cargo/config.toml builds for a processor with AVX2.
+    unsafe {
+        let words = _mm256_cvtps_epi32(values);
+        let halves = _mm_packus_epi32(_mm256_castsi256_si128(words), _mm256_extracti128_si256(words, 1));
+        _mm_cvtsi128_si64(_mm_packus_epi16(halves, halves)).to_le_bytes()
+    }
+}
+
 impl Near {
     fn darken(&self, cells: &mut [u8; LANES], x: f32, y: f32) {
         let Near { a, d, share, reach } = *self;
@@ -62,11 +72,11 @@ impl Picture {
         Picture { size, zoom: size as f32 / (SIDE as f32 * margin), cover: vec![0; size * size] }
     }
 
-    pub fn draw(&mut self, points: impl ExactSizeIterator<Item = [u32; 2]>) {
+    /// Draws the closed line through these places. The middle of the page is at zero.
+    pub fn draw(&mut self, line: &[Point]) {
         self.cover.fill(0);
-        let shift = self.size as f32 / 2.0 - self.zoom * (SIDE as f32 / 2.0 - 0.5) - 0.5;
-        let scale = self.zoom / PARTS;
-        let mut points = points.map(|p| p.map(|v| v as f32 * scale + shift));
+        let (zoom, shift) = (self.zoom, self.size as f32 / 2.0 - 0.5);
+        let mut points = line.iter().map(|p| p.map(|v| v as f32 * zoom + shift));
         let Some(first) = points.next() else { return };
         let mut from = first;
         for to in points.chain([first]) {

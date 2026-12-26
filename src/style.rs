@@ -1,41 +1,58 @@
-pub const PITCH: f64 = 11.3;
+pub const SIDE: usize = 640;
 pub const HALF: [f64; 3] = [199.5, 126.0, 157.5];
 pub const CAMERA: f64 = 2000.0;
-pub const CORRIDOR: f64 = 9.2;
-pub const HAIRLINE: f64 = 1.8;
-pub const BEAM: f64 = 10.3;
-pub const DEPTH: f64 = 0.45;
-pub const STRETCH: f64 = 0.25;
-pub const CLOSED: f64 = 2.5;
-pub const OPEN: f64 = 6.0;
-pub const THIN: f64 = 38.0;
-pub const GAP: f64 = 5.0;
-pub const SKEW_SOFTNESS: f64 = 0.58;
-pub const WOBBLE: f64 = 5.8;
-pub const WANDER: f64 = 0.12;
-pub const BLUNT: f64 = 2.4;
-pub const LEAN: f64 = 0.85;
-pub const SPREAD: f64 = 0.23;
-pub const SPARE: f64 = 25.0;
-pub const STEEPNESS: f64 = 5.0;
-pub const TURN: f64 = 20.0;
-pub const KNOT: f64 = 2.1;
-pub const LID: f64 = 1.65;
-pub const WALL: f64 = 3.5;
-pub const BRIM: f64 = 1.2;
-pub const RIM: f64 = 2.6;
-pub const NICK: f64 = 2.5;
-pub const NICK_ROOM: f64 = 12.0;
-pub const NICK_DRIFT: f64 = 0.45;
-pub const SWELL: f64 = 1.35;
-pub const TREMOR: f64 = 1.6;
-pub const SHAKEN_PIECE: f64 = 3.0;
-pub const SNUG: f64 = 2.7;
-pub const PEEK: f64 = 1.8;
-pub const FIT: f64 = 2.0;
-pub const TIED: f64 = 0.44;
-pub const SHY: f64 = 1.48;
-pub const FRONT_LEAN: [f64; 2] = [0.84, 0.98];
-pub const RIM_LEAN: [f64; 2] = [0.53, 2.27];
-pub const BACK_LEAN: [f64; 2] = [1.43, 1.06];
-pub const BACK_BEAM: f64 = 1.34;
+/// How wide the pen is.
+#[cfg(target_arch = "x86_64")]
+pub const PEN: f64 = 1.56;
+
+/// From one stroke of a row to the next.
+pub const PITCH: f64 = 11.3;
+/// How long the strokes are in front, on the silhouette and behind.
+pub const TALL: [f64; 3] = [24.0, 21.0, 17.0];
+/// Where a stroke bends, as a part of its length.
+pub const KNEE: f64 = 0.5;
+/// How much each half of a stroke leans with the edges that it follows, in front, on the silhouette and behind.
+pub const LEAN: [[f64; 2]; 3] = [[1.0, 1.0], [1.0, 1.0], [1.0, 1.0]];
+pub const SOFT: f64 = 0.29;
+/// Which of two rows wins the corner where they meet, by the axis of its edge. The silhouette counts as one.
+pub const RANK: [f64; 3] = [4.0, 5.5, 2.5];
+/// How much of the line is one round corner.
+pub const ROUND: f64 = 2.6;
+
+/// Half of the width of a channel.
+pub const WIDE: f64 = 9.6;
+/// How far outside of the box the silhouette runs.
+pub const HAIR: f64 = 2.6;
+/// From the end of one channel to the end of the next.
+pub const PLUG: f64 = 6.4;
+/// How far from the corner nearest to the eye the channels end while all of them are closed.
+pub const HUB: f64 = 12.5;
+/// From a stroke to what it must not touch.
+pub const SLIP: f64 = 2.2;
+/// How much wider than the channel its opening is, on each side.
+pub const LIP: f64 = 4.5;
+/// From the strokes in front to the end of a channel behind them.
+pub const OVER: f64 = 4.6;
+/// From a stroke that hangs to the other side of its row.
+pub const TIP: f64 = 4.5;
+/// How far a closing may lean.
+pub const SLANT: f64 = 9.0;
+
+/// How much longer a stroke gets when it has one more unit of room.
+pub const STEEP: f64 = 6.0;
+/// How much longer a channel gets when its face looks one unit thicker.
+pub const GROW: f64 = 32.0;
+/// How thick a face has to look for channels on it, for a channel to its third side, and for channels behind it.
+pub const THIN: f64 = 18.0;
+pub const SLID: f64 = 14.0;
+pub const SUNK: f64 = 30.0;
+pub const OPEN: f64 = 46.0;
+/// How long before a channel opens the strokes begin to make room for it.
+pub const ROOM: f64 = 32.0;
+pub const EASE: f64 = 8.0;
+
+pub const PAST: f64 = 60.0;
+pub const AWAY: f64 = 80.0;
+pub const FAR: f64 = 400.0;
+/// The number of the last stroke that fits on the page.
+pub const MOST: i32 = 40;

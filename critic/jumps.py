@@ -16,6 +16,8 @@ PROGRAM, PATH, STEPS = sys.argv[1], sys.argv[2], int(sys.argv[3])
 STEP = 0.3 / 360
 HALVINGS = 12
 ALLOWED = 2
+# From one place on the line to the next where it is compared.
+APART = 0.25
 
 
 def line(t):
@@ -23,7 +25,11 @@ def line(t):
         subprocess.run([PROGRAM, "svg", file.name, f"{PATH}@{t!r}"], check=True)
         drawn = Path(file.name).read_text()
     points = drawn[drawn.index(' d="M') + 5 : drawn.index('Z"')].replace("L", " ").split()
-    points = np.array(points, np.float32).reshape(-1, 2)[::2]
+    points = np.array(points, np.float64).reshape(-1, 2)
+    points = np.vstack([points, points[:1]])
+    ways = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
+    places = np.arange(0, ways[-1], APART)
+    points = np.stack([np.interp(places, ways, points[:, axis]) for axis in (0, 1)], 1)
     return points, cKDTree(points, balanced_tree=False)
 
 

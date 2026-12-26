@@ -1,6 +1,6 @@
 # One line box
 
-A program that draws a rectangular box as **one closed line that never crosses itself**, from any angle, and then turns it.
+A program that draws a rectangular box as **one closed line that never crosses itself**, from any angle, and then turns it. **The line never jumps**: it is a continuous function of the angle.
 
 ![The box turning, every frame is a single line](images/turn.gif)
 
@@ -10,103 +10,91 @@ The idea and the style belong to [Tyler Foust](https://x.com/TylerFoust13), who 
 
 **[Turn it yourself](https://chelokot.github.io/one-line-box/)** in the browser, on a phone too. Full quality films are in the [releases](https://github.com/chelokot/one-line-box/releases).
 
-## It is always one line, and that is proven
+## Why it never jumps
 
-**No input whatsoever can make the program draw two lines, or a line that touches itself.** Nothing checks this while it runs. The part that turns ink into a line is written in [Rattle](https://github.com/anthropics/rattle), a language that proves things about the machine code it produces, and the picture is drawn by that very machine code (`src/draw.bin`, 3,667 bytes).
+There is no grid, no search and nothing that is remembered from the frame before. The line is one formula of the angle, about a thousand lines of it, and it is built so that a jump has very few places to hide:
 
-The idea fits in one sentence: the ink grows from a single cell, and a new cell may join only if exactly one way leads into it, so the ink never closes a ring and never falls apart, and its border is one loop.
+1. **Numbers that depend on the angle have a type of their own**, `Real` in [`src/real.rs`](src/real.rs). The compiler lets you add, multiply, take the smaller one or fade from one to another. All of that is continuous. It does not let you write `if a < b`.
+2. **There is one exception, and it has to say its name.** A program that draws a box must decide some things, for example which faces look at you. Every such decision goes through one function and names the *wall* it stands at. There are 14 kinds of walls. Anywhere else the line cannot jump, because nothing there can.
+3. **At each wall both sides draw the same line.** A stroke that appears has zero length at that moment. A face that turns away looks like a line, with all four corners on it. [`src/walls.rs`](src/walls.rs) has such a reason for each of the 14, in words.
+4. **A test goes looking for the walls** and does not believe the words. It turns the box from random angles until a decision of a chosen kind changes, closes in on that place until the two views are less than 0.0000000000001 radians apart, and walks along both lines at the same speed. **In 88,274 hits the two lines were never more than 0.00000014 units apart**, on a box about 500 units wide. Of the 14 kinds it hit 13. The last one, two channels that open in the same place, never came up.
+5. **Round corners cannot add a jump.** Every point of the final line is the average of the sharp line a bit before and after it, and averages of near things are near.
 
-What the proof says about `draw` in [`kernel/src/main.rt`](kernel/src/main.rt), in terms defined in [`kernel/specs/Lib.antt`](kernel/specs/Lib.antt):
+Points 1, 2 and 5 are proofs, the first two checked by the compiler. Point 3 is an argument for each wall and point 4 is a very hard test of it, not a formal proof. The test earned its place: it found a dozen real jumps, some as rare as one in 2,600 walls of their kind, and all of them are gone.
 
-1. **It always finishes**, without overflow or a read out of bounds, for any list of cells and any levels.
-2. **The line is the whole border of the ink**, every edge once, back to where it began.
-3. **It never touches itself.** If two places on the line are the same point of the page, they are the same place of the line. This is about the final smoothed points, for every point on every piece between them.
-4. **Any two drawings are connected by a film without a cut.** Between any two pictures this program can draw, so between any two angles, there is a way to change one into the other cell by cell where every single stop is again one line.
+**Not jumping is not the same as being slow.** When a channel opens, the strokes around it make room within a small part of a degree. A second test hunts for the fastest place it can find. In half of 20,000 short turns nothing moved faster than 354 units per degree, in nine out of ten nothing faster than 2,321. The fastest place of all moved at 788,018, which on film looks like a stroke that was not there a frame ago. That it is still no jump shows when you zoom in: a hundred times closer, the speed is the same.
 
-The proof is about a line without thickness. A pen has one, so two strands that do not touch on paper-thin terms can still smear into one. That is a separate rule, in `gaps.rs`: ink and paper are both at least four cells thick everywhere, and a joint that would be thinner is widened to that. The line is 1.56 units thick. **On 4,800 random angles the closest two strands ever came was 2.03 units from centre to centre, and on nine angles out of ten it was 2.8 or more**, so there is always white between them. This is measured and tested, not proven.
+Before and after, with a checker that knows nothing about walls ([`critic/jumps.py`](critic/jumps.py)). It turns the box by 0.3 degrees and halves the step up to twelve times wherever something still moves by more than 2 units:
 
-![Two strands smearing into one, and the same place with true gaps](images/13-true-gaps.png)
-
-What is not proven:
-
-- That strands keep their distance, see above.
-- That the picture looks like a box. The layout in Rust only suggests which cells to ink. If it were wrong, the result would be an ugly line, but still one line.
-- That neighbouring angles give nearly the same picture. This is measured, see below.
-- The few lines of Rust that hand memory to the proven code. These are tested, with random garbage and with 200 views.
-- The machine code in the web page. A browser cannot run `src/draw.bin`, so the page compiles the proven source with the ordinary Rust compiler. A test compares the two on the same inputs, and they draw the same points.
-
-Eight mistakes were planted in the kernel on purpose, and the proof refused all eight. It was checked by running Rattle's own steps by hand and not through Bazel, so [`kernel/BUILD.bazel`](kernel/BUILD.bazel) is there for convenience and has not been run. After a build, `python kernel/extract.py PROGRAM src/draw.bin` cuts the machine code out of the executable.
-
-## It is about 50 times faster
-
-| | JavaScript | Rust |
+| Steps that still move after twelve halvings | the version before | now |
 |---|---|---|
-| One 1080p frame, one core | 490 ms | 10 ms |
+| by more than 2 units | 48 of 48 | 1 of 800 |
+| by more than 10 units | 31 of 48 | 0 of 800 |
+| the most | 30.5 units | 2.6 units |
 
-It was 70 times before the rule about true gaps. A film of 1000 frames takes about 15 seconds with encoding on a busy laptop.
+The one that is left is such a fast slide: 2.6 units within 0.00007 degrees.
 
-## Can the drawing be a continuous function of the rotation?
+## Is it really one line?
 
-**Yes, if the line may cross a beam anywhere. Almost, if it may only do so where Foust does.** The first version, tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous), is continuous and has plain corners. The current one draws after Foust and has single instants where the line changes its route.
+**One closed line: always.** The program never collects pieces. It walks once around the box, turns into every channel and comes out again, and writes down the way.
 
-![The first, plain version](images/continuous.gif)
+**It never touches itself: measured, not proven.** In 1,000,000 random views the line crossed itself zero times, and the narrowest gap was 2.02 units from middle to middle. In 99.9% of them it was at least 2.63. The pen is 1.56 units wide, so there was white between any two strands every single time. The box is about 500 units wide.
 
-The plain version was checked on 2160 half-degree steps along six full circles around the box. Wherever the line moved by more than 6 units, the step was halved again and again to see whether a jump remains. The largest was 1.06 units on a box about 500 units wide, with the line sampled on a grid of 1 unit. This is a measurement and not a formal proof. One of the 2160 frames also had a stray second loop.
+An earlier version had it the other way around. It grew ink cell by cell and [a proof in Rattle](https://github.com/chelokot/one-line-box/tree/rattle/kernel) guaranteed that the border was one line that never touches itself, but it jumped all the time and was six times slower. That version is at the tag [`rattle`](https://github.com/chelokot/one-line-box/tree/rattle).
 
-What makes it hard, and how it is solved:
-
-1. **One line means the ink is a tree.** The line is the border of a region of ink, and every white face must open to the outside through exactly one passage. Close it and a second line appears. Add another and the box falls in two.
-2. **When the box turns, the passage has to move to another beam.** Closing one and opening another is a jump, so the passage slides along the beams instead.
-3. **Faces and strokes appear and disappear.** A face seen edge-on folds flat first. A new stroke is born with zero length and grows.
-
-The price is speed. The line does not jump, but it sometimes has to hurry: in the fastest 1% of half-degree steps some point of the plain version travels 180 units or more.
-
-### Why Foust's trick makes it harder
-
-Foust never cuts a passage through a beam. He joins faces only where a hidden beam runs behind a near one: the crossing is busy anyway, so nobody notices that the line slips through. The earlier versions here cheated and let the passage slide along the open beam, where his drawing has nothing.
-
-With honest joints a face can only be attached at a crossing. When the box turns far enough, it has to change from one crossing to another, and there is nothing to slide along in between. This is an argument and not a formal proof. The program picks that moment so that both gaps are just touching, which makes the picture almost the same before and after, although the line runs through it in a different order. The strokes on an edge also swap at one instant when a side turns edge-on.
-
-| 48 steps of 0.3° around the turn | JavaScript | first Rust version | before true gaps | now |
-|---|---|---|---|---|
-| One line | checked on 1500 angles | proven | proven | proven |
-| Strands never smear together | no | no | no | measured on 4,800 angles |
-| Steps with a jump above 2 units | 26 | 45 | 34 | 48 |
-| Steps with a jump above 5 units | 11 | 41 | 11 | 48 |
-| Steps with a jump above 10 units | 2 | 9 | 4 | 28 |
-| Largest jump | 20.9 units | 22.3 units | 21.2 units | 30.4 units |
-| Trained critic, lower is better | 0.67 | 0.67 | 0.68 | not measured yet |
-
-True gaps have a price: a stroke can no longer begin as a hairline and widen, so it appears with its full width and only grows in length, and at a crossing it sometimes has to be there or not. This is the weakest point of the current version.
-
-A jump is what is left when the step is halved twelve times and the line still moves. The box is about 500 units wide. An earlier version of this page claimed 4 jumps in 420 steps. That check was too loose, and [`critic/jumps.py`](critic/jumps.py) replaces it.
-
-In 24 steps of the version before that, looked at one by one, what was left above 3 units was the line changing its route at a crossing, or strokes swapping when a side turns edge-on. The smaller ones were the grid: the end of a thin gap moves by a whole cell.
-
-## Is it as good as Foust?
-
-**No, but it got much closer.** Two critics were built to answer this without mercy.
-
-- **A trained critic** learned his hand from 25 of his other works and then had to tell small patches of his box from patches of mine. 1.0 means it always can, 0.5 means it is guessing. It went from **0.94 to 0.68**, the last number on angles never used for tuning.
-- **A blind judge**, a fresh model each time, saw his box and mine shuffled, unlabelled, redrawn with the same pen. In nine rounds it was never fooled: his gets about 90% "drawn by a human", mine 4 to 7% in the last one. In that round my best view got 7/10 for beauty and 9/10 for reading as a 3D box, his got 8 and 8. The judge has not seen the current version yet.
-
-What still gives it away, in the judge's words: visible passages that only join loops, hidden beams ending in the same rounded cap, and corners that all follow one rule where Foust invents each one.
+## Where the line goes
 
 ![Twelve angles](images/twelve-angles.png)
 
-## How it works
+Imagine the box cut out of paper. A channel runs along every edge inside of it, so that the faces come apart, and every channel is open to the outside in exactly one place. The border of that paper is one line.
 
-1. **Lay out.** `frame.rs` projects the box. `bends.rs` leans the strokes: each is two short halves that run along the box's other two directions, away from the corner nearest to the eye. At a corner the nearer beam wins, its last stroke is the outline there, and the other one gives way. `ribbons.rs` and `links.rs` lay the beams and decide which gaps are open at the crossings. `strokes.rs` draws the strokes, and shakes bare edges a little, as a hand does.
-2. **Suggest.** `field.rs` turns this into areas of ink and paper, `pockets.rs` lets cut-off patches grow and shrink instead of popping, `gaps.rs` leaves nothing too thin for the pen, and `order.rs` lists the ink cells as they spread from the deepest one.
-3. **Draw.** The proven kernel, `src/draw.bin`, takes that list and returns the line. Its source and proof are in `kernel/`.
-4. **Paint.** `paint.rs`, `film.rs`.
+The question is how to get from one side of an edge to the other without a visible seam, and Foust's answer is the best trick in his drawings: **the line slips through where an edge behind passes under an edge in front.** That place is busy anyway. Here the rows of strokes in front run on through the crossing without losing a beat, and two short parallel lines along the edge behind carry the line across.
 
-`critic/` holds the critic, the check for jumps (`jumps.py`) and the [sources](critic/SOURCES.md).
+The rest of the hand is read off his drawing:
+
+- Every stroke bends once. Its first half runs along the edges that go away from the face behind it, its second half along the face.
+- At a corner one row wins and runs to the very tip. The other one starts right behind it.
+- Strokes in front are longer than strokes behind.
+- Strokes, channels and closings only ever grow and shrink. Nothing appears at its full size.
+
+| File | |
+|---|---|
+| `real.rs` | numbers that cannot jump |
+| `frame.rs` | the box as the eye sees it, and where edges cross |
+| `channel.rs` | the channels, where each opens and where it ends |
+| `row.rs` | how the strokes of a row stand and lean |
+| `outline.rs` | the walk around it all |
+| `round.rs` | round corners |
+| `style.rs` | every number of the style |
+| `walls.rs`, `measure.rs` | the tests |
+| `paint.rs`, `film.rs`, `web.rs` | pictures, films, the page |
+
+## Speed
+
+| 1080p frame, one core | |
+|---|---|
+| JavaScript | 490 ms |
+| Rust with the proven grid | 10 ms |
+| now | 1.7 ms |
+
+## Is it as good as Foust?
+
+**No.** From his camera, by the way the lines run and how dense they are, the current version is 0.88 away from his drawing. The version before it was at 0.45, after an evolution strategy had tuned some fifty numbers on exactly that view. This one is not tuned like that yet. For scale, an empty page is at 3.0.
+
+Two critics judged the earlier versions, and neither has seen the current one:
+
+- **A trained critic** learned his hand from 25 of his other works and had to tell small patches of his box from patches of mine. 1.0 means it always can, 0.5 means it is guessing. It went from **0.94 to 0.68**.
+- **A blind judge**, a fresh model each time, saw his box and mine shuffled, unlabelled, redrawn with the same pen. In nine rounds it was never fooled. In the last one my best view got 7/10 for beauty and 9/10 for reading as a 3D box, his got 8 and 8.
+
+What still gives it away: my corners all follow one rule where he invents each one, and his hand is less regular.
+
+`critic/` holds the critic, the check for jumps and the [sources](critic/SOURCES.md).
 
 ```sh
 cargo run --release -- svg box.svg 322,-26
 cargo run --release -- film turn.mp4 turn 16.6667 60 1080
-cargo test --release
+cargo run --release -- check 0 100000
+COUNT=90000 cargo test --release -- --nocapture
 web/build.sh && python3 -m http.server -d web
 ```
 
@@ -114,7 +102,7 @@ Needs Rust, an x86-64 processor with AVX2, and ffmpeg with `libopenh264` for fil
 
 ## How it was done
 
-One afternoon, evening and night of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and twenty-two messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon, evening, night and morning of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and twenty-six messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -322,4 +310,33 @@ One afternoon, evening and night of [Claude Code](https://claude.com/claude-code
 
 > I really dislike places where it's like "ehhh technically not crossing because there is like 0.0000001mm gap if you look closer" but the look touching OR WORSE where the line actually DOES touch because it has THICKNESS and proof is probably only for line without thickness??? like the first one. clearly the line overlays itself here??? and makes it look VERY weird, very non-single-line-ish, no? can we make that a bit stricter? to have true gaps?  
 
-*Correct, the proof was about a line without thickness. Claude makes both colours at least four cells thick, see the top of this page.*
+*Correct, the proof was about a line without thickness. Claude makes both colours at least four cells thick:*
+
+![Two strands smearing into one, and the same place with true gaps](images/13-true-gaps.png)
+
+### 04:35
+
+> very good progress with achievieng true gaps! looks way cleaner now
+> also good progress at crossing, but still not perfect, attaching one of examples
+> and yeah I propose you to keep improving corners, jumps and hill climbing even closer to Foust
+> and always make sure you are iterating as fast as possible, making full use of our super fast code (make sure to keep it being fast if needed!)
+
+![The two screenshots](images/feedback-crossing-2.png)
+
+### 05:15
+
+*(only a picture: his drawing next to mine, with marks. Green: his edges behind carry straight on through the rows in front. Red: my crossings have smooth lines where his have strokes. Yellow: my corners are hollow. It shows his drawing, so it is not here.)*
+
+### 05:50
+
+> Dude i dont care just be way more smart and come up with improvement and PROOF that it has no jumps EVER
+
+*Claude throws away the grid, the search and the proven kernel, and writes the line as one formula of the angle. Then it hides every angle behind a type that cannot be compared, so that a jump has nowhere to go but fourteen named places.*
+
+### 06:05
+
+> Intermediate results that I see are very weird. I will go to sleep soon. You can be working for hours. Studying all my past feedbacks and understanding the, deeper and applying them to judge your best result more more. Making it better and better and better, proving more properties of it. It needs to get VERY good
+
+*Claude works for about three hours. A test that hunts for the fourteen places finds a dozen real jumps, one after the other. The last ones are a stroke that was half a unit longer on one side of a wall. When they are all gone, the narrowest gap has grown too, and the strokes in front are longer than those behind, as in his drawing.*
+
+![Twelve angles](images/twelve-angles.png)
