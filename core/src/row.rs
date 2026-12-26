@@ -57,6 +57,22 @@ impl Row {
         self.pitch * k as f64 + self.aside(self.base)
     }
 
+    /// How far a stroke moves towards the end of its side, so that the last one stands right at the end. That may be half of a step away.
+    /// `before` is how far the end is from the stroke, and half of a step more.
+    ///
+    /// The others follow, each a bit less. When there is room for one more behind the last one, they all make place for it, and it grows there.
+    pub fn stretched(&self, before: Real) -> Real {
+        let at = before.over(self.pitch, PITCH);
+        let late = Real::new(BACK).over(self.pitch, PITCH);
+        let share = |n: usize| 1.0 - n as f64 / FOLLOW as f64;
+        let steps = (1..=FOLLOW).map(|n| {
+            let back = -late * share(n) + share(n - 1) - 0.5 / FOLLOW as f64;
+            let again = (-late + 1.0) * share(n);
+            again * (at - late - n as f64).over(-late + 1.0, 0.1).ramp() - back * (at - n as f64).over(late, 0.01).ramp()
+        });
+        (at.ramp() - 0.5 + steps.sum::<Real>()) * self.pitch
+    }
+
     fn aside(&self, high: Real) -> Real {
         self.leans[0] * high.min(self.knee) + self.leans[1] * (high - self.knee).max(0.0)
     }

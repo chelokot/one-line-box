@@ -162,6 +162,15 @@ impl Tree {
         Tree { trunk, slant, half: (long * 0.5).clamp(0.0, WIDE), sure: (long * (1.0 / ROOM) + 1.0).ramp(), short, branches, ..self }
     }
 
+    /// One if every way through the joint bends there, and zero if one of them goes straight on and is there already.
+    /// Where a channel in front is closed, its rows go straight on.
+    pub fn bends(&self) -> Real {
+        let [one, two] = &self.branches;
+        let [is_one, is_two] = [one, two].map(|branch| (branch.long * (1.0 / PITCH)).ramp());
+        let bends = -(one.straight(self.out) * is_one).max(two.straight(self.out) * is_two).max(one.straight(two.along) * is_one.min(is_two)) + 1.0;
+        bends * if self.kind == Kind::Front { is_one.max(is_two) } else { Real::new(1.0) }
+    }
+
     /// Where the trunk ends.
     pub fn tip(&self) -> Spot {
         self.joint.go(self.out, self.short.min(self.reach))
