@@ -1,32 +1,25 @@
 //! Numbers that depend on the angle of the box, and the only things the program may do with them.
 //!
 //! The value inside is private, and there is no `if a < b` for a `Real`. Every operation here is continuous,
-//! except one: [`Real::passes`], which has to name the [`Wall`] it stands at. So the line can only jump at a wall,
-//! and `walls.rs` says for each of them why both sides draw the same line there, and tests it.
+//! except [`Real::is_turned_to_the_eye`], the only decision in the whole program. A few others leave out what has shrunk to nothing.
+//! `forks.rs` says why the line does not jump there either, and tests it.
 use crate::vector;
 use std::ops::{Add, Mul, Neg, Sub};
 
 #[derive(Clone, Copy)]
 pub struct Real(f64);
 
-/// The places where the program decides something by the angle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Wall {
-    /// A face turns away from the eye.
-    Face,
-    /// A ray leaves through a corner of the silhouette.
-    ExitSide,
-    /// Which mouth comes first on the way around.
-    Mouth,
-}
-
-/// The places where the program takes another way because of the angle: at walls, and at short cuts, which are the same as the long way.
-#[cfg(test)]
+/// The places where the program takes another way because of the angle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Fork {
-    At(Wall),
-    Grows,
+    /// A face is turned to the eye, or not.
+    Face,
+    /// Which one of several comes first.
     First,
+    /// A channel is open, or there is none yet.
+    Opens,
+    /// Something is there, or it has shrunk to nothing and is left out.
+    Grows,
     Counts,
     Detour,
 }
@@ -41,6 +34,9 @@ thread_local! {
 fn takes(fork: Fork, way: usize) {
     TAKEN.with_borrow_mut(|taken| taken.push((fork, way)));
 }
+
+#[cfg(not(test))]
+fn takes(_: Fork, _: usize) {}
 
 impl Real {
     pub const ZERO: Real = Real(0.0);
@@ -95,34 +91,34 @@ impl Real {
     pub fn up_to(self, less: impl FnOnce(Real) -> Real) -> Self {
         if self.0 > 0.0 { less(self).max(0.0).min(self) } else { Real::ZERO }
     }
+    /// Whether something is left of what shrinks to nothing together with this number.
+    fn is_left(self, fork: Fork) -> bool {
+        takes(fork, (self.0 > 0.0).into());
+        self.0 > 0.0
+    }
     /// Something that shrinks to nothing together with this number, or nothing once it is zero.
     pub fn grows<T>(self, thing: impl FnOnce() -> Option<T>) -> Option<T> {
-        #[cfg(test)]
-        takes(Fork::Grows, (self.0 > 0.0).into());
-        if self.0 > 0.0 { thing() } else { None }
+        if self.is_left(Fork::Grows) { thing() } else { None }
+    }
+    /// Whether a channel that is so wide is open. A channel that opens has no width, and goes nowhere yet.
+    pub fn is_open(self) -> bool {
+        self.is_left(Fork::Opens)
     }
     /// The least of some numbers, whose it is, and by how much it is the least.
     /// Two of them may be equal, and then this last number is zero. So whatever is done for the first one has to shrink to nothing with it.
     pub fn first<T>(numbers: impl IntoIterator<Item = (Real, T)>) -> (Real, T, Real) {
-        #[cfg(test)]
-        let numbers = {
-            let numbers: Vec<_> = numbers.into_iter().collect();
-            takes(Fork::First, (1..numbers.len()).fold(0, |best, n| if numbers[n].0.0 < numbers[best].0.0 { n } else { best }));
-            numbers
-        };
-        let mut numbers = numbers.into_iter();
-        let (least, whose) = numbers.next().unwrap();
-        numbers.fold((least, whose, Real(f64::MAX)), |(least, whose, ahead), (number, other)| {
-            if number.0 < least.0 { (number, other, least - number) } else { (least, whose, ahead.min(number - least)) }
-        })
+        let mut numbers = numbers.into_iter().zip(0..);
+        let (first, at) = numbers.next().unwrap();
+        let ((least, whose), at, ahead) = numbers.fold((first, at, Real(f64::MAX)), |(first, at, ahead), (other, next)| {
+            let behind = other.0 - first.0;
+            if behind.0 < 0.0 { (other, next, -behind) } else { (first, at, ahead.min(behind)) }
+        });
+        takes(Fork::First, at);
+        (least, whose, ahead)
     }
-    /// The only decision. It is not continuous, so it names the place where it happens.
-    pub fn passes(self, wall: Wall) -> bool {
-        let passes = self.0 > 0.0;
-        #[cfg(test)]
-        takes(Fork::At(wall), passes.into());
-        let _ = wall;
-        passes
+    /// Whether a face looks at the eye, when this is how thick it looks. This is the only decision, and it is not continuous.
+    pub fn is_turned_to_the_eye(self) -> bool {
+        self.is_left(Fork::Face)
     }
 }
 
@@ -221,9 +217,7 @@ pub struct Weighted<T>(Vec<(T, Real)>);
 
 impl<T> FromIterator<(T, Real)> for Weighted<T> {
     fn from_iter<I: IntoIterator<Item = (T, Real)>>(all: I) -> Self {
-        #[cfg(test)]
-        let all = all.into_iter().inspect(|(_, weight)| takes(Fork::Counts, (weight.0 > 0.0).into()));
-        Weighted(all.into_iter().filter(|(_, weight)| weight.0 > 0.0).collect())
+        Weighted(all.into_iter().filter(|(_, weight)| weight.is_left(Fork::Counts)).collect())
     }
 }
 
@@ -256,9 +250,7 @@ impl Path {
     /// A detour that leads `long` away from the way and back. With a length of zero all of its places would lie on the way,
     /// so then it is left out.
     pub fn detour<const N: usize>(&mut self, long: Real, places: impl FnOnce() -> [Spot; N]) {
-        #[cfg(test)]
-        takes(Fork::Detour, (long.0 > 0.0).into());
-        if long.0 > 0.0 {
+        if long.is_left(Fork::Detour) {
             self.0.extend(places());
         }
     }

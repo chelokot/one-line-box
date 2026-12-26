@@ -1,4 +1,4 @@
-use crate::real::{Real, Spot, Wall};
+use crate::real::{Real, Spot};
 use crate::row::{Kind, Row};
 use crate::style::*;
 use crate::vector::Matrix;
@@ -92,7 +92,7 @@ impl Frame {
             let area = (ring[2] - ring[0]).cross(ring[3] - ring[1]);
             area.over(around, 1.0) * if side == 1 { 1.0 } else { -1.0 }
         });
-        Frame { at, seen, shows: seen.map(|seen| seen.passes(Wall::Face)), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]) }
+        Frame { at, seen, shows: seen.map(|seen| seen.is_turned_to_the_eye()), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]) }
     }
 
     fn put(&self, p: [Real; 3]) -> Spot {

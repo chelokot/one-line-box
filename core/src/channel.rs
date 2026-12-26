@@ -1,6 +1,6 @@
 //! The channels that are cut into the box from outside, along its edges.
 use crate::frame::{Edge, Frame, Rim, begins, face, late, others};
-use crate::real::{Real, Spot, Wall};
+use crate::real::{Real, Spot};
 use crate::row::{Kind, Row};
 use crate::style::*;
 
@@ -223,13 +223,6 @@ pub fn exit(rims: &[Rim], p: Spot, along: Spot, inside: f64) -> Real {
         (rim.normal.dot(p - rim.from) - inside).over(fall, PARALLEL) + (-fall * (1.0 / PARALLEL) + 1.0).max(0.0) * NEVER
     };
     rims.iter().map(far).fold(Real::new(NEVER), Real::min)
-}
-
-/// The side of the silhouette on which a place lies.
-pub fn side_at(rims: &[Rim], place: Spot) -> usize {
-    // Several sides may lie on one line, and then the place is only within one of them.
-    let within = |rim: &Rim| (place - rim.from).dot(rim.run).min((rim.to - place).dot(rim.run)) - rim.normal.dot(place - rim.from).abs() * 2.0;
-    (1..rims.len()).fold(0, |best, n| if (within(&rims[n]) - within(&rims[best])).passes(Wall::ExitSide) { n } else { best })
 }
 
 /// How far one can go from zero while there is room, but no farther than `most`, and less where the room gets scarce before.

@@ -1,7 +1,7 @@
 //! The line itself: once around the silhouette, and in and out of every channel on the way.
-use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts, side_at};
+use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts};
 use crate::frame::{Bar, Edge, Frame, Rim, begins, face, late};
-use crate::real::{Path, Real, Spot, Wall, Weighted};
+use crate::real::{Path, Real, Spot, Weighted};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
 use crate::style::*;
@@ -97,15 +97,18 @@ impl Hem {
 }
 
 /// The way in and out of a tree of channels, from one place of the silhouette to another.
+///
+/// Every tree opens at a corner of the silhouette of its own. So nobody has to ask which one comes first on the way around.
 struct Mouth {
-    /// The side of the silhouette where it begins, and how far along.
-    rim: usize,
-    along: Real,
-    begin: Spot,
+    corner: usize,
+    /// How much of the sides of the silhouette around that corner comes before the mouth, and how much before its end.
+    begin: [Real; AROUND],
+    end: [Real; AROUND],
     sides: Vec<Side>,
-    end: Spot,
-    end_rim: usize,
 }
+
+/// A mouth lies on the two sides that meet at its corner or on the next ones.
+const AROUND: usize = 4;
 
 struct Pencil {
     frame: Frame,
@@ -123,41 +126,59 @@ struct Pencil {
 }
 
 impl Pencil {
+    /// From mouth to mouth along the silhouette, and through every one of them.
     fn walk(&mut self, mut mouths: Vec<Mouth>) {
-        for n in 1..mouths.len() {
-            let is_before = |a: &Mouth, b: &Mouth| a.rim < b.rim || a.rim == b.rim && (b.along - a.along).passes(Wall::Mouth);
-            let place = (0..n).find(|&k| is_before(&mouths[n], &mouths[k])).unwrap_or(n);
-            mouths[place..=n].rotate_right(1);
+        mouths.sort_by_key(|mouth| mouth.corner);
+        let count = self.rims.len();
+        if mouths.is_empty() {
+            (0..count).fold(self.rims[0].from, |at, n| self.rim(at, n, Real::ZERO, Real::new(1.0)));
         }
-        let mut at = mouths.iter().find(|mouth| mouth.end_rim < mouth.rim).map_or(self.rims[0].from, |mouth| mouth.end);
-        let mut n = 0;
-        for mouth in mouths {
-            at = self.corners(at, n, mouth.rim);
-            self.side(&Side { from: at, to: mouth.begin, grows: Grows::Rim(mouth.rim) });
+        for (n, mouth) in mouths.iter().enumerate() {
             mouth.sides.iter().for_each(|side| self.side(side));
-            at = mouth.end;
-            if mouth.end_rim < mouth.rim {
-                return;
+            let mut at = mouth.sides[mouth.sides.len() - 1].to;
+            let (next, corner) = if n + 1 < mouths.len() { (&mouths[n + 1], mouths[n + 1].corner) } else { (&mouths[0], mouths[0].corner + count) };
+            let apart = corner - mouth.corner;
+            for step in 0..apart + AROUND {
+                let from = if step < AROUND { mouth.end[step] } else { Real::ZERO };
+                let to = if step < apart { Real::new(1.0) } else { next.begin[step - apart] };
+                at = self.rim(at, (mouth.corner + count - AROUND / 2 + step) % count, from, to);
             }
-            n = mouth.end_rim;
         }
-        self.corners(at, n, self.rims.len());
     }
 
-    /// Goes on along the silhouette until the side `end` begins.
-    fn corners(&mut self, mut at: Spot, begin: usize, end: usize) -> Spot {
-        for n in begin..end {
-            let to = self.rims[n].to;
-            self.side(&Side { from: at, to, grows: Grows::Rim(n) });
-            at = to;
+    /// Goes on from a place along a side of the silhouette, over the part of it that lies between two others.
+    fn rim(&mut self, at: Spot, n: usize, from: Real, to: Real) -> Spot {
+        let part = (to - from).max(0.0);
+        let to = at.go(self.rims[n].to - self.rims[n].from, part);
+        part.grows(|| Some(())).into_iter().for_each(|()| self.side(&Side { from: at, to, grows: Grows::Rim(n) }));
+        to
+    }
+
+    /// How much of the sides around a corner of the silhouette comes before the place where one leaves the box from `p` to `out`.
+    /// This is all of a side that lies on the right of this way, and nothing of one on the left.
+    fn before(&self, corner: usize, p: Spot, out: Spot) -> [Real; AROUND] {
+        let count = self.rims.len();
+        let mut before = [Real::ZERO; AROUND];
+        let mut later = Real::ZERO;
+        for step in (0..AROUND).rev() {
+            let rim = &self.rims[(corner + count - AROUND / 2 + step) % count];
+            let [right, left] = [(rim.from, -1.0), (rim.to, 1.0)].map(|(end, side)| (out.cross(end - p) * side).max(0.0));
+            // Behind the back it is the other way around, but whatever comes before a side that has begun is complete.
+            before[step] = right.over(right + left, 1e-9).max((later * STEEP).ramp());
+            later = before[step];
         }
-        at
+        before
     }
 
     /// The way around a tree, whose trunk is the stem `trunk` and whose branches are the next two.
     fn around(&mut self, tree: &Tree, trunk: usize) -> Option<Mouth> {
         let Tree { joint, out, half, reach, short, .. } = *tree;
-        half.grows(|| Some(()))?;
+        if !half.is_open() {
+            return None;
+        }
+        // It opens at the end of its trunk. If a thin face lies before that, it leaves the box at the opposite corner of this face.
+        let Edge { v, axis } = tree.trunk.edge;
+        let opening = [v, v ^ 7 ^ 1 << axis].into_iter().find_map(|v| self.rims.iter().position(|rim| rim.ends[0] == v))?;
         let [one, two] = tree.branches;
         // The trunk is told by the way in, so on the way out its sides change places.
         let [[left_wide, right_wide], wide_one, wide_two] = [tree.trunk, one.way, two.way].map(|way| tree.wide(way));
@@ -192,12 +213,11 @@ impl Pencil {
         let lips = |p: Spot, out: Spot, aside: Spot| {
             let beside = p.go(aside, lip);
             let [own, next] = [p, beside].map(|p| exit(&self.rims, p, out, 0.0));
-            let place = beside.go(out, next);
-            (own.min(next), place, side_at(&self.rims, place))
+            (own.min(next), beside.go(out, next), self.before(opening, beside, out))
         };
         let [open_s, open_e] = [s[0].mix(s[1], slid), e[1].mix(e[0], slid)];
-        let (far_s, begin, rim) = lips(open_s, out_s, -out_s.left());
-        let (far_e, end, end_rim) = lips(open_e, out_e, out_e.left());
+        let (far_s, begin, before) = lips(open_s, out_s, -out_s.left());
+        let (far_e, end, before_end) = lips(open_e, out_e, out_e.left());
         let (s_out, e_out) = (open_s.go(out_s, far_s), open_e.go(out_e, far_e));
         let pull = |p: Spot, far: Real, slant: Real| p.go(out, (short - slant).min(far).max(far.min(0.0)));
         // The wall of a branch begins on its own line.
@@ -237,8 +257,7 @@ impl Pencil {
             at = sides[sides.len() - 1].to;
         }
         sides.extend([bare(at, e[1]), outward(e[1], e_out, tree.trunk), bare(e_out, end)]);
-        let along = (begin - self.rims[rim].from).dot(self.rims[rim].run);
-        Some(Mouth { rim, along, begin, sides, end, end_rim })
+        Some(Mouth { corner: opening, begin: before, end: before_end, sides })
     }
 
     /// The end of a channel from its left to its right corner. Behind a row of strokes in front, its walls reach up to them.
@@ -331,9 +350,9 @@ impl Pencil {
             shared.max(((high - row.tall + 1.0) * LONG).min(high.max(TALL[other as usize])))
         };
         // The channels in the way, and how much they already are there. The one from whose side the strokes grow is not in the way.
-        let apart = |stem: &Stem| stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way));
-        let in_the_way: Weighted<&Stem> = self.stems.iter().map(|stem| (stem, if stem.kind == kind { apart(stem) } else { stem.sure })).collect();
-        let hangs: Weighted<&Stem> = self.hangs.iter().filter(|_| kind != Kind::Back).map(|stem| (stem, apart(stem))).collect();
+        let counts = |stem: &Stem| if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way)) } else { stem.sure };
+        let in_the_way: Weighted<&Stem> = self.stems.iter().map(|stem| (stem, counts(stem))).collect();
+        let hangs: Weighted<&Stem> = self.hangs.iter().filter(|_| kind != Kind::Back).map(|stem| (stem, counts(stem))).collect();
         let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 36) } else { (Real::new(row.tall), 8) };
         let limits = (kind == Kind::Rim).then(|| self.limits(&row, rim));
         let mut strokes = Path::new();

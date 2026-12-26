@@ -1,39 +1,37 @@
 //! Why the line never jumps.
 //!
 //! Everything that depends on the angle is a `Real`, and all that the program can do with a `Real` is continuous,
-//! except to ask on which side of a [`Wall`] it is, and to leave out what has shrunk to nothing. So the line can jump nowhere but there.
+//! except to ask on which side of a [`Fork`] it is, and to leave out what has shrunk to nothing. So the line can jump nowhere but there.
 //! Below is for each of these places why both ways draw the same line right where they part,
 //! and a test that looks for places of every kind, goes as close to them as numbers can, and compares both lines.
 use crate::measure::{apart, compose, on_all_processors, random, random_view, rotation};
 use crate::outline::sharp;
-use crate::real::{Fork, TAKEN, Wall};
+use crate::real::{Fork, TAKEN};
 use crate::vector::{Matrix, Point, minus, norm};
 use std::collections::BTreeMap;
 
-const FORKS: [Fork; 7] = [
+const FORKS: [Fork; 6] = [
     // The face looks like a piece of a line, with all of its corners on it. The silhouette is the same line on both sides,
     // no channel is next to so thin a face, and the strokes on that line are told by the line and not by its edges.
-    Fork::At(Wall::Face),
-    // The corner belongs to both sides.
-    Fork::At(Wall::ExitSide),
-    // Channels are apart from each other, so two of them begin in one place only when they have no width.
-    Fork::At(Wall::Mouth),
-    // The channel has no length and no width, and nothing makes room for it yet.
-    Fork::Grows,
+    Fork::Face,
     // What is done for the first one shrinks to nothing while the next one comes up to it.
     Fork::First,
+    // The channel has no length and no width yet, so its way in and out is a single place on the way around the silhouette.
+    Fork::Opens,
+    // Nothing makes room for it yet.
+    Fork::Grows,
     // It is mixed in by its weight, and that is zero.
     Fork::Counts,
     // The stroke has no length.
     Fork::Detour,
 ];
 
-/// How many walls are looked for, unless the variable `COUNT` says otherwise.
+/// How many forks are looked for, unless the variable `COUNT` says otherwise.
 const COUNT: usize = 3000;
 /// How far the box turns at most between the two views of a pair, in radians.
 const TURN: f64 = 0.5;
-/// How many walls it visits on the way to a place where two of them meet, how much shorter every turn is than the one before,
-/// and how often it tries another direction when there is no wall.
+/// How many forks it visits on the way to a place where two of them meet, how much shorter every turn is than the one before,
+/// and how often it tries another direction when there is no fork.
 const ROUNDS: usize = 12;
 const NEARER: f64 = 0.6;
 const TRIES: usize = 10;
@@ -49,31 +47,31 @@ fn decided(m: &Matrix) -> (Vec<Point>, Vec<(Fork, usize)>) {
     (line, TAKEN.take())
 }
 
-/// Looks for a place where walls of two kinds meet: from one to the other and back, with smaller and smaller turns.
-/// The rarest jumps are there, where one wall is right only as long as the other one is far.
-fn at_walls(seed: usize) -> Vec<(Matrix, Fork, f64)> {
-    let only = std::env::var("WALL").unwrap_or_default();
-    let walls: Vec<Fork> = FORKS.into_iter().filter(|wall| format!("{wall:?}").starts_with(&only)).collect();
-    let pair = [seed, seed / walls.len()].map(|n| walls[n % walls.len()]);
+/// Looks for a place where forks of two kinds meet: from one to the other and back, with smaller and smaller turns.
+/// The rarest jumps are there, where one fork is right only as long as the other one is far.
+fn at_forks(seed: usize) -> Vec<(Matrix, Fork, f64)> {
+    let only = std::env::var("FORK").unwrap_or_default();
+    let forks: Vec<Fork> = FORKS.into_iter().filter(|fork| format!("{fork:?}").starts_with(&only)).collect();
+    let pair = [seed, seed / forks.len()].map(|n| forks[n % forks.len()]);
     let mut from = random_view(seed);
     let mut found = Vec::new();
     for round in 0..ROUNDS {
         let most = TURN * NEARER.powi(round as i32);
         let mut tries = (0..TRIES).map(|n| seed + (1 + round * TRIES + n) * 1_000_000_000);
-        let Some(wall) = tries.find_map(|seed| at_a_wall(from, pair[round % 2], most, seed)) else { break };
-        from = wall.0;
-        found.push(wall);
+        let Some(fork) = tries.find_map(|seed| at_a_fork(from, pair[round % 2], most, seed)) else { break };
+        from = fork.0;
+        found.push(fork);
     }
     found
 }
 
 /// Turns the box a bit, finds a place in between where a decision of one kind changes, and compares the lines on both sides.
-fn at_a_wall(from: Matrix, wanted: Fork, most: f64, seed: usize) -> Option<(Matrix, Fork, f64)> {
+fn at_a_fork(from: Matrix, wanted: Fork, most: f64, seed: usize) -> Option<(Matrix, Fork, f64)> {
     let [.., far, side] = random(seed);
     let angle = side * std::f64::consts::TAU;
     let view = |turn: f64| compose(rotation([angle.cos(), angle.sin(), 0.0], turn), from);
     let is_same = |one: &[(Fork, usize)], two: &[(Fork, usize)]| {
-        let [one, two] = [one, two].map(|all| all.iter().filter(|(wall, _)| *wall == wanted));
+        let [one, two] = [one, two].map(|all| all.iter().filter(|(fork, _)| *fork == wanted));
         one.eq(two)
     };
     let (mut low, mut high) = (0.0, far * most);
@@ -90,8 +88,8 @@ fn at_a_wall(from: Matrix, wanted: Fork, most: f64, seed: usize) -> Option<(Matr
             (high, after) = (middle, found);
         }
     }
-    let wall = before.1.iter().zip(&after.1).find(|(one, two)| one != two).unwrap().0.0;
-    Some((view(low), wall, apart(&before.0, &after.0)))
+    let fork = before.1.iter().zip(&after.1).find(|(one, two)| one != two).unwrap().0.0;
+    Some((view(low), fork, apart(&before.0, &after.0)))
 }
 
 /// Looks for the place on a short turn where the line moves fastest, always in the half where it moves more.
@@ -131,18 +129,18 @@ fn nothing_moves_like_lightning() {
 }
 
 #[test]
-fn both_sides_of_every_wall_draw_the_same_line() {
+fn both_ways_draw_the_same_line_where_they_part() {
     let count = std::env::var("COUNT").map_or(COUNT, |count| count.parse().unwrap());
     let mut worst: BTreeMap<Fork, (usize, f64, Matrix)> = BTreeMap::new();
-    for (at, wall, jump) in on_all_processors(count / ROUNDS, at_walls).into_iter().flatten() {
-        let entry = worst.entry(wall).or_insert((0, 0.0, at));
+    for (at, fork, jump) in on_all_processors(count / ROUNDS, at_forks).into_iter().flatten() {
+        let entry = worst.entry(fork).or_insert((0, 0.0, at));
         entry.0 += 1;
         if jump > entry.1 {
             (entry.1, entry.2) = (jump, at);
         }
     }
-    for (wall, (count, jump, at)) in &worst {
-        println!("{wall:?}: met {count} times, the line moved by {jump:.9} at most, at {at:?}");
+    for (fork, (count, jump, at)) in &worst {
+        println!("{fork:?}: met {count} times, the line moved by {jump:.9} at most, at {at:?}");
     }
     assert!(worst.values().all(|(_, jump, _)| *jump < 1e-5));
 }

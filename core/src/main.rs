@@ -12,7 +12,7 @@ mod vector;
 #[cfg(test)]
 mod measure;
 #[cfg(test)]
-mod walls;
+mod forks;
 
 use std::io::{Read, Write};
 
