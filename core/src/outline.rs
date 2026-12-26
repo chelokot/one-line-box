@@ -70,11 +70,19 @@ struct Hem {
 }
 
 impl Hem {
+    /// Where a stroke hangs that belongs to the place `x` of the row. It moves a bit to the middle, where there is the most room.
+    fn moved(&self, row: &Row, x: Real) -> Real {
+        let middle = self.from.mix(self.to, 0.5).dot(row.run) - row.sway(Real::new(row.high()));
+        let aside = x - middle;
+        let most = (row.pitch * 0.2).min((row.pitch * 0.5 - aside.abs()) * 1.4).max(0.0);
+        x - aside.max(-most).min(most)
+    }
+
     /// How long the stroke is that hangs here instead of one that stands at the same place of the row.
     fn long(&self, edge: Edge, x: Real) -> Real {
         match &self.row {
             Some((row, own, sure)) if *own == edge => (*sure * 3.0 - 2.0).ramp().up_to(|sure| {
-                let at = x + row.sway(Real::new(row.high()));
+                let at = self.moved(row, x) + row.sway(Real::new(row.high()));
                 let within = (self.from.dot(row.run) - at).min(at - self.to.dot(row.run)) - row.pitch * 0.25;
                 sure * (within * (STEEP / (row.high() - TIP))).ramp()
             }) * (row.high() - TIP),
@@ -348,7 +356,7 @@ impl Pencil {
         for k in (-MOST..=MOST).rev() {
             let x = row.at(k);
             let (long, high) = (hem.long(*edge, x), Real::new(row.high()));
-            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x, foot: high, hangs: true, long }))));
+            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x: hem.moved(row, x), foot: high, hangs: true, long }))));
         }
     }
 
