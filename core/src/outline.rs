@@ -70,6 +70,17 @@ struct Hem {
 }
 
 impl Hem {
+    /// How far a stroke that stands at some place of the row is from where strokes hang here.
+    fn beside(&self, edge: Edge, x: Real) -> Real {
+        match &self.row {
+            Some((row, own, sure)) if *own == edge => {
+                let at = x + row.sway(Real::new(row.high()));
+                (at - self.from.dot(row.run)).max(self.to.dot(row.run) - at) + (-(*sure * 3.0 - 2.0).ramp() + 1.0) * AWAY
+            }
+            _ => Real::new(FAR),
+        }
+    }
+
     /// Where a stroke hangs that belongs to the place `x` of the row. It moves a bit to the middle, where there is the most room.
     fn moved(&self, row: &Row, x: Real) -> Real {
         let middle = self.from.mix(self.to, 0.5).dot(row.run) - row.sway(Real::new(row.high()));
@@ -275,7 +286,7 @@ impl Pencil {
             *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
             let ahead = |p: Spot, slant: Real| p.go(branch.along, (long + slant - (p - base).dot(branch.along)).max(0.0).min(long * STEEP));
             let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
-            let ends = [bends, Real::new(if tree.kind == Kind::Front { 0.0 } else { 1.0 })];
+            let ends = [bends, Real::new(1.0)];
             let (left, right) = (inward(from, hem.from, ends, branch.way), outward(hem.to, to, ends, branch.way));
             let (from, to) = (hem.from, hem.to);
             let hems = self.sew(hem, tree, branch.along, branch.way).into_iter().chain(beside).collect();
@@ -371,6 +382,16 @@ impl Pencil {
             // What is longer than the strokes of a row are without need gives way to all others.
             shared.max(((high - row.tall + 1.0) * LONG).min(high.max(TALL[other as usize])))
         };
+        // How much room there is between a place at some height in a stroke and a channel with its strokes.
+        let beside = |stem: &Stem, p: Spot, high: Real| match (kind, stem.kind) {
+            (Kind::Back, Kind::Front) => stem.beside(p, Real::new(TALL[Kind::Front as usize] + OVER)) - slack,
+            // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
+            (Kind::Front, Kind::Back) => {
+                let [channel, strokes] = [0.0, TALL[Kind::Back as usize]].map(|tall| stem.beside(p, Real::new(tall)) - slack);
+                strokes.max(channel.min(-high + row.tall))
+            }
+            _ => stem.beside(p, taken(high, stem.kind, stem.rank)) - slack,
+        };
         // The channels in the way, and how much they already are there. The one from whose side the strokes grow is not in the way.
         let counts = |stem: &Stem| if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way)) } else { stem.sure };
         let in_the_way: Weighted<&Stem> = self.stems.iter().map(|stem| (stem, counts(stem))).collect();
@@ -390,13 +411,13 @@ impl Pencil {
                 let near = |stem: &Stem| {
                     let [foot, low, high] = [0.0, 0.25, 0.75].map(|high| {
                         let high = Real::new(row.tall * high);
-                        let p = row.place(edge + (ahead - far) * inward + row.sway(high), high);
-                        stem.beside(p, taken(high, stem.kind, stem.rank))
+                        beside(stem, row.place(edge + (ahead - far) * inward + row.sway(high), high), high)
                     });
                     let closer = (low - foot).max(0.0).min(stem.half * (FOOT / WIDE));
                     (foot + closer).min(low).min(high) + (Real::new(1.0) - counts(stem)) * AWAY
                 };
-                self.stems.iter().map(near).fold(Real::new(FAR), Real::min) - slack - EASY
+                let hung = self.hems.iter().map(|hem| hem.beside(way.edge, edge + (ahead - far) * inward)).fold(Real::new(FAR), Real::min);
+                self.stems.iter().map(near).fold(hung - slack + EASY, Real::min) - EASY
             };
             let more = ends[n].grows(|| (kind != Kind::Rim).then(|| ends[n] * (ahead - free(ahead, 9, ahead, room) - least).max(0.0)));
             least + more.unwrap_or(Real::ZERO)
@@ -435,17 +456,7 @@ impl Pencil {
                 // The same channel may be told twice, from both of its ends.
                 let long = in_the_way.least(long, |most, stem| {
                     // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
-                    let room = |high: Real| {
-                        match (kind, stem.kind) {
-                            (Kind::Back, Kind::Front) => stem.beside(place(high), Real::new(TALL[Kind::Front as usize] + OVER)) - slack,
-                            // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
-                            (Kind::Front, Kind::Back) => {
-                                let [channel, strokes] = [0.0, TALL[Kind::Back as usize]].map(|tall| stem.beside(place(high), Real::new(tall)) - slack);
-                                strokes.max(channel.min(-high + row.tall))
-                            }
-                            _ => stem.beside(place(high), taken(high, stem.kind, stem.rank)) - slack,
-                        }
-                    };
+                    let room = |high: Real| beside(stem, place(high), high);
                     most.least(1, |_| clear(most, stem), |_| {
                         let foot = Real::new(row.tall * 0.25);
                         let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
