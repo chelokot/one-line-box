@@ -66,6 +66,10 @@ impl Real {
     pub fn clamp(self, low: f64, high: f64) -> Self {
         self.max(low).min(high)
     }
+    /// The square root of a number that is not negative.
+    pub fn root(self) -> Self {
+        Real(self.0.sqrt())
+    }
     /// From zero to one, and no further.
     pub fn ramp(self) -> Self {
         self.clamp(0.0, 1.0)

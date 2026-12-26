@@ -341,6 +341,7 @@ impl Pencil {
         });
         let in_the_way: Vec<(&Stem, Real)> = in_the_way.collect();
         let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 36) } else { (Real::new(row.tall), 8) };
+        let limits = (kind == Kind::Rim).then(|| self.limits(&row, rim));
         let mut strokes = Vec::new();
         for k in -MOST..=MOST {
             let x = row.at(k);
@@ -353,16 +354,15 @@ impl Pencil {
                 let long = if kind == Kind::Back {
                     long
                 } else {
-                    let away = |p: Spot| self.bars.iter().map(|bar| bar.away(p)).fold(Real::new(FAR), Real::min);
-                    free(tall, parts, long + SPAN, |high| -away(place(high)) + SPAN) - SPAN
+                    free(tall, parts, long + SPAN, |high| -Bar::away(&self.bars, place(high)) + SPAN) - SPAN
                 };
                 let long = free(tall, parts, long, |high| {
                     let p = place(high);
-                    let rims = self.rims.iter().enumerate().map(|(n, other)| match kind {
-                        Kind::Rim => self.room_at_rim(&row, p, high, rim, n),
-                        _ => other.normal.dot(p - other.from) - taken(high, Kind::Rim, Real::new(1.0)),
-                    });
-                    rims.fold(Real::new(FAR), Real::min) - slack
+                    let least = match &limits {
+                        Some(limits) => limits.room(&row, p, high),
+                        None => self.rims.iter().map(|other| other.normal.dot(p - other.from)).fold(Real::new(FAR), Real::min) - taken(high, Kind::Rim, Real::new(1.0)),
+                    };
+                    least - slack
                 });
                 let long = in_the_way.iter().fold(long, |long, (stem, sure)| {
                     // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
@@ -391,40 +391,78 @@ impl Pencil {
         self.line.extend(strokes);
     }
 
-    /// How much room there is between a place in a stroke on the side `own` of the silhouette and another side, or the corners on its own side.
-    fn room_at_rim(&self, row: &Row, p: Spot, high: Real, own: usize, other: usize) -> Real {
-        let rim = &self.rims[other];
-        if own == other {
-            return self.room_at_corners(rim, p);
+    /// What limits the strokes of a row on the side `own` of the silhouette there.
+    fn limits(&self, row: &Row, own: usize) -> Limits {
+        let own_rim = &self.rims[own];
+        // A corner of the box that lies on a side of the silhouette is about to become a corner of the silhouette, so no stroke is there.
+        let corner = |(at, bent): (&Spot, &Real)| (*at, (own_rim.normal.dot(*at - own_rim.from) - HAIR).max(0.0) * (AWAY / 14.0) + *bent * AWAY);
+        let neighbour = |(other, rim): (usize, &Rim)| {
+            let seams = self.joints[own].iter().filter(|joint| joint.other == other).map(|joint| {
+                let middle = Spot::ZERO.go(Spot::ZERO.go(rim.run, 1.0).go(row.run, 1.0).unit(), if joint.is_before { 1.0 } else { -1.0 });
+                let turn = (rim.run.cross(row.run).abs() * 1.5).ramp() * rim.firm.min(own_rim.firm) * 0.8;
+                let wins = RANK[own_rim.axis] > RANK[rim.axis];
+                Seam {
+                    at: joint.at,
+                    sure: joint.sure,
+                    border: middle.mix(if wins { rim.normal } else { -row.normal }, turn).unit(),
+                    behind: if wins { Real::new(FAR) } else { (-turn + 0.4).max(0.0) * (2.0 * AWAY) + TALL[Kind::Rim as usize] },
+                    // What is longer than the strokes are without need stays on its own side, but only where there is a bend.
+                    straight: (Real::new(1.0) - (turn * 5.0).ramp()) * LONG,
+                }
+            });
+            Neighbour { normal: rim.normal, from: rim.from, turn: (rim.normal - row.normal).norm(), seams: seams.collect() }
+        };
+        Limits {
+            run: own_rim.run,
+            corners: self.frame.at.iter().zip(&self.bent).map(corner).collect(),
+            neighbours: self.rims.iter().enumerate().filter(|(other, _)| *other != own).map(neighbour).collect(),
         }
-        let apart = (rim.normal.dot(p - rim.from) - high).over((rim.normal - row.normal).norm(), 0.05);
-        self.joints[own].iter().filter(|joint| joint.other == other).fold(apart, |room, joint| room.mix(self.room_at_joint(row, p, high, apart, own, joint), joint.sure))
     }
+}
 
-    /// A corner of the box that lies on a side of the silhouette is about to become a corner of the silhouette, so no stroke is there.
-    fn room_at_corners(&self, rim: &Rim, p: Spot) -> Real {
-        let near = |(at, bent): (&Spot, &Real)| {
-            let deep = (rim.normal.dot(*at - rim.from) - HAIR).max(0.0) * (AWAY / 14.0);
-            (p - *at).dot(rim.run).abs() + deep + *bent * AWAY
-        };
-        self.frame.at.iter().zip(&self.bent).map(near).fold(Real::new(FAR), Real::min)
-    }
+/// What limits the strokes of one side of the silhouette: the corners of the box on it, and the other sides.
+struct Limits {
+    run: Spot,
+    /// Each with how much farther away it counts.
+    corners: Vec<(Spot, Real)>,
+    neighbours: Vec<Neighbour>,
+}
 
-    /// The row that wins a corner of the silhouette goes on to the side of the other one, which starts behind it.
-    fn room_at_joint(&self, row: &Row, p: Spot, high: Real, apart: Real, own: usize, joint: &Joint) -> Real {
-        let [own_rim, rim] = [own, joint.other].map(|n| &self.rims[n]);
-        let middle = Spot::ZERO.go(Spot::ZERO.go(rim.run, 1.0).go(row.run, 1.0).unit(), if joint.is_before { 1.0 } else { -1.0 });
-        let turn = (rim.run.cross(row.run).abs() * 1.5).ramp() * rim.firm.min(own_rim.firm) * 0.8;
-        let from = p - joint.at;
-        // What is longer than the strokes are without need stays on its own side, but only where there is a bend.
-        let deep = apart.max(-high + row.tall) + (Real::new(1.0) - (turn * 5.0).ramp()) * LONG;
-        let room = if RANK[own_rim.axis] > RANK[rim.axis] {
-            from.dot(middle.mix(rim.normal, turn).unit())
-        } else {
-            let behind = rim.normal.dot(p - rim.from) - TALL[Kind::Rim as usize] - (-turn + 0.4).max(0.0) * (2.0 * AWAY);
-            from.dot(middle.mix(-row.normal, turn).unit()).max(behind)
-        };
-        room.min(deep)
+/// Another side of the silhouette, as one side sees it.
+struct Neighbour {
+    normal: Spot,
+    from: Spot,
+    /// How far the ends of the two normals are apart.
+    turn: Real,
+    seams: Vec<Seam>,
+}
+
+/// The place where two sides of the silhouette meet, seen from one of them.
+///
+/// The row that wins the corner goes on to the side of the other one, which starts behind it.
+struct Seam {
+    at: Spot,
+    sure: Real,
+    /// Across the border between the two rows.
+    border: Spot,
+    /// How high above the other side it may go on behind the border.
+    behind: Real,
+    straight: Real,
+}
+
+impl Limits {
+    /// How much room there is around a place at some height in a stroke of a row.
+    fn room(&self, row: &Row, p: Spot, high: Real) -> Real {
+        let corners = self.corners.iter().map(|(at, more)| (p - *at).dot(self.run).abs() + *more);
+        let neighbours = self.neighbours.iter().map(|other| {
+            let above = other.normal.dot(p - other.from);
+            let apart = (above - high).over(other.turn, 0.05);
+            other.seams.iter().fold(apart, |room, seam| {
+                let own = (p - seam.at).dot(seam.border).max(above - seam.behind);
+                room.mix(own.min(apart.max(-high + row.tall) + seam.straight), seam.sure)
+            })
+        });
+        corners.chain(neighbours).fold(Real::new(FAR), Real::min)
     }
 }
 

@@ -21,11 +21,16 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// How far a place is from the bar.
-    pub fn away(&self, p: Spot) -> Real {
-        let from = p - self.from;
-        let along = from.dot(self.run);
-        Spot { x: (-along).max(along - self.long).max(0.0), y: (self.run.cross(from).abs() - self.half).max(0.0) }.norm()
+    /// How far a place is from the nearest of these bars.
+    pub fn away(bars: &[Bar], p: Spot) -> Real {
+        let squares = |n: usize| {
+            let bar = &bars[n];
+            let from = p - bar.from;
+            let along = from.dot(bar.run);
+            let (beyond, aside) = ((-along).max(along - bar.long).max(0.0), (bar.run.cross(from).abs() - bar.half).max(0.0));
+            beyond * beyond + aside * aside
+        };
+        Real::new(FAR * FAR).least(bars.len(), |_| Real::ZERO, squares).root()
     }
 }
 
