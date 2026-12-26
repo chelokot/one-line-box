@@ -242,7 +242,7 @@ impl Pencil {
         let s = blend(left, enters(first_way), enters(second_way), enters(first_way));
         let e = blend(right, leaves(first_way), leaves(second_way), leaves(second_way));
         // Next to the outside there is no room for a trunk, and the walls of the branches go on to the outside.
-        let slid = (one.long.max(two.long) * (1.0 / EASE)).ramp() * ((-reach + 24.0) * (1.0 / 12.0)).ramp();
+        let slid = (one.long.max(two.long) * (1.0 / EASE)).ramp() * ((-reach + 24.0) * (1.0 / 12.0)).ramp().max(tree.slid);
         let opens = |first: &Branch, second: &Branch| {
             let toward = |out: Spot, branch: &Branch| out.mix(-branch.along, slid * (branch.long * (1.0 / EASE)).soft());
             toward(toward(out, second), first).unit()
@@ -292,7 +292,7 @@ impl Pencil {
             *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
             let ahead = |p: Spot, slant: Real| p.go(branch.along, (long + slant - (p - base).dot(branch.along)).max(0.0).min(long * STEEP));
             let hem = self.hem(tree.kind, ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way);
-            let ends = [bends, Real::new(1.0)];
+            let ends = [bends.mix(open, slid), Real::new(1.0)];
             let (left, right) = (inward(from, hem.from, ends, branch.way), outward(hem.to, to, ends, branch.way));
             let (from, to) = (hem.from, hem.to);
             let hems = self.sew(hem, tree, branch.along, branch.way).into_iter().chain(beside).collect();

@@ -19,6 +19,8 @@ pub enum Fork {
     First,
     /// A channel is open, or there is none yet.
     Opens,
+    /// A way out of the box is told by one edge or by another one.
+    Turns,
     /// Two things are close enough to mind each other, or not yet.
     Meets,
     /// Something is there, or it has shrunk to nothing and is left out.
@@ -106,6 +108,10 @@ impl Real {
     /// Something that shrinks to nothing together with this number, or nothing once it is zero.
     pub fn grows<T>(self, thing: impl FnOnce() -> Option<T>) -> Option<T> {
         if self.is_left(Fork::Grows) { thing() } else { None }
+    }
+    /// Whether a way out that turns from one edge to another is told by the second one already. Right there both tell the same.
+    pub fn has_turned(self) -> bool {
+        self.is_left(Fork::Turns)
     }
     /// Whether two things mind each other that are by so much too close. What they do about it shrinks to nothing with it.
     pub fn is_too_close(self) -> bool {

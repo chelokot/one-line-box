@@ -65,6 +65,8 @@ pub const SLID: f64 = 1.1;
 /// and how long it stays closed there, until another channel comes from the outside.
 pub const SHUT: f64 = 4.5;
 pub const STAY: f64 = 3.0;
+/// Over how much of its thickness a face that gets thin turns the way out of a channel to go straight through it.
+pub const SWING: f64 = 8.0;
 pub const SUNK: f64 = 13.22;
 pub const OPEN: f64 = 53.4;
 /// How long before a channel opens the strokes begin to make room for it.

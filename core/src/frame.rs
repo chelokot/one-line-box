@@ -262,13 +262,28 @@ impl Frame {
         ((one.min(two) - own) * (1.0 / PLUG)).ramp()
     }
 
+    /// One if all channels at a corner are closed next to it, because the far corner of the box is about to pass behind this edge.
+    fn is_shut(&self, v: usize, crossing: &Crossing) -> Real {
+        let least = (0..3).map(|i| self.seen[face(v, i)]).fold(Real::new(FAR), Real::min);
+        ((least - THIN) * 0.5 + 1.0).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft())
+    }
+
+    /// One if the channel along an edge goes on from `v` until something behind the box crosses it, far enough from there.
+    fn is_crossed(&self, v: usize, crossing: &Crossing) -> Real {
+        (-self.is_shut(v, crossing) + 1.0) * ((crossing.at - self.hub(v, Kind::Front)) * (1.0 / 30.0)).ramp()
+    }
+
+    /// How far a channel along an edge has grown that leaves the box at `v`, when the face there is just too thin to be crossed by another one.
+    pub fn passes_on(&self, v: usize, axis: usize) -> Real {
+        self.is_crossed(v, &self.crossing(v, axis)) * (2.0 * FAR) - ROOM
+    }
+
     /// Where the channel along an edge in front is closed, as a way from `v`, told by what is behind it there.
     fn closed_near(&self, v: usize, axis: usize, crossing: &Crossing) -> Real {
-        let least = (0..3).map(|i| self.seen[face(v, i)]).fold(Real::new(FAR), Real::min);
-        let shut = ((least - THIN) * 0.1 + 1.0).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft());
-        // While the face at the end turns to the eye, a channel can open there no longer, and through another edge not yet.
+        let shut = self.is_shut(v, crossing);
+        // While the face at the end turns to the eye, a short channel can open there no longer, and through another edge not yet.
         let own = self.seen[face(v, axis)] - THIN;
-        let turns = (own * (1.0 / SHUT) + 1.0).ramp() * ((-own + STAY) * (1.0 / SHUT) + 1.0).ramp();
+        let turns = (own * (1.0 / SHUT) + 1.0).ramp() * ((-own + STAY) * (1.0 / SHUT) + 1.0).ramp() * (-self.is_crossed(v, crossing) + 1.0);
         (crossing.at * (Real::new(1.0) - shut.max(turns))).max(self.hub(v, Kind::Front) - PLUG / 2.0)
     }
 

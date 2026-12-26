@@ -730,3 +730,15 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 ![The same row before and after](images/16-hand-before-after.png)
 
 ![The same angle afterwards](images/16-hand.png)
+
+> OH MY GOD THIS IMAGE IS SOOO GOOD NOW, we are making a HUGE progress
+
+> can you start localhost of the latest version?
+
+> Okay, it's time to start improving other angles, animation etc. Let's start with exploring this. While I am rotating, sometimes spot like this appears and quickly "runs through" the edge. What's that? I don't like it, it's completely out of place
+
+![The spot in the middle of the edge](images/feedback-plug.png)
+
+**Claude:** the gap along an edge has to be plugged somewhere, or it would cut the figure into several lines. The plug hides where an edge behind passes. When one side of the box got too thin, the gap needed another way out, and until it had one the plug had to run to the corner and back. Now the way out itself turns, along the thin side, and the plug stays where it is.
+
+![Before and after](images/17-plug.png)

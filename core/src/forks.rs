@@ -11,7 +11,7 @@ use crate::real::{Fork, TAKEN};
 use crate::vector::Matrix;
 use std::collections::BTreeMap;
 
-const FORKS: [Fork; 7] = [
+const FORKS: [Fork; 8] = [
     // The face looks like a piece of a line, with all of its corners on it. The silhouette is the same line on both sides,
     // no channel is next to so thin a face, and the strokes on that line are told by the line and not by its edges.
     Fork::Face,
@@ -19,6 +19,8 @@ const FORKS: [Fork; 7] = [
     Fork::First,
     // The channel has no length and no width yet, so its way in and out is a single place on the way around the silhouette.
     Fork::Opens,
+    // The way out has turned until it goes straight on along the edge that tells it from now on.
+    Fork::Turns,
     // They begin to give way at this distance, and it is told by where they are and nothing else.
     Fork::Meets,
     // Nothing makes room for it yet, and a stroke that begins to grow is a part of its side.
