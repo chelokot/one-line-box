@@ -19,14 +19,16 @@ pub extern service Page {
 const YAW: u32 = 0
 const PITCH: u32 = 1
 const ROLL: u32 = 2
-const PEN: u32 = 3
+const ZOOM: u32 = 3
+const WIDTH: u32 = 4
+const PEN: u32 = 5
 
 const SPINS: u32 = 0
 const TRACES: u32 = 1
 
 struct Desk {
-    /// Turn, tilt and roll in degrees, and how much of the line the pen has drawn, in percent.
-    sliders: [f64; 4],
+    /// Turn, tilt and roll in degrees, and in percent how large the box is, how wide its sides are, and how much of the line the pen has drawn.
+    sliders: [f64; 6],
     is_spinning: bool,
     is_tracing: bool,
     is_stale: bool,
@@ -49,14 +51,14 @@ fn Desk.traces(mut desk: Desk, is_on: bool) needs { Page } {
     Page.presses(TRACES, one_if(is_on))
 }
 
-/// Draws the line if the box has turned. It begins at its highest point, where the pen starts.
+/// Draws the line if the box has changed. It begins at its highest point, where the pen starts.
 fn Desk.draws(mut desk: Desk) needs { Page } {
     let radians = std.f64.PI / 180.0
-    let view = box.orient(desk.sliders[YAW] * radians, desk.sliders[PITCH] * radians, desk.sliders[ROLL] * radians)
+    let view = box.orient(desk.sliders[YAW] * radians, desk.sliders[PITCH] * radians, desk.sliders[ROLL] * radians).sized(desk.sliders[ZOOM] / 100.0, desk.sliders[WIDTH] / 100.0)
     if desk.view == Option.Some(view) { return }
     desk.view = .Some(view)
     let begun = Page.now()
-    let count = Page.draws(view.rows).to_u64()
+    let count = Page.draws(view.numbers()).to_u64()
     let spent = Page.now() - begun
     let points = Vec.filled(count, box.Dot { at: box.Point { x: 0.0, y: 0.0 }, wide: 0.0 })
     Page.points(mut points)
@@ -78,9 +80,9 @@ fn Desk.steps(mut desk: Desk, now_ms: f64) needs { Page } {
     }
     if !moves && !desk.is_stale { return }
     desk.is_stale = false
-    for slider in 0..4 {
+    for slider in 0..6 {
         let value = desk.sliders[slider]
-        Page.slides(slider.to_u32(), value, std.bytes.of_str("${std.text.fmt_f64_fixed(value, 0)}${if slider.to_u32() == PEN { "%" } else { "°" }}"))
+        Page.slides(slider.to_u32(), value, std.bytes.of_str("${std.text.fmt_f64_fixed(value, 0)}${if slider.to_u32() > ROLL { "%" } else { "°" }}"))
     }
     desk.draws()
     let share = desk.sliders[PEN] / 100.0
@@ -89,12 +91,12 @@ fn Desk.steps(mut desk: Desk, now_ms: f64) needs { Page } {
 }
 
 fn Desk.saves(desk: Desk) needs { Page } {
-    let angles = [std.text.fmt_f64_fixed(desk.sliders[slider], 1) for slider in 0..3]
-    Page.saves(std.bytes.of_str("one-line-box ${std.text.join(angles, " ")}.svg"), std.bytes.of_str(box.svg(desk.line)))
+    let shown = [std.text.fmt_f64_fixed(desk.sliders[slider], 1) for slider in 0..5]
+    Page.saves(std.bytes.of_str("one-line-box ${std.text.join(shown, " ")}.svg"), std.bytes.of_str(box.svg(desk.line)))
 }
 
 @export("opens") pub fn opens() -> u64 {
-    std.hot.box_new(Desk { sliders: [322.0, -26.0, 0.0, 100.0], is_spinning: true, is_tracing: false, is_stale: true, before_ms: 0.0, view: .None, line: [] })
+    std.hot.box_new(Desk { sliders: [322.0, -26.0, 0.0, 100.0, 100.0, 100.0], is_spinning: true, is_tracing: false, is_stale: true, before_ms: 0.0, view: .None, line: [] })
 }
 
 /// Something happened on the page: `kind` says what, and the numbers how much.

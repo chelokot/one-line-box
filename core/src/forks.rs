@@ -4,11 +4,11 @@
 //! except for one decision, whether a face is turned to the eye, and for leaving out what has shrunk to nothing.
 //! So the line can jump nowhere but at such a [`Fork`]. Below is for each kind why both ways draw the same line right where they part,
 //! and a test that looks for places of every kind, goes as close to them as numbers can, and compares both lines.
+use crate::frame::View;
 use crate::hand::Dot;
-use crate::measure::{apart, between, compose, on_all_processors, random, random_view, rotation};
+use crate::measure::{apart, between, moved, on_all_processors, random, random_view};
 use crate::outline::sharp;
 use crate::real::{Fork, TAKEN};
-use crate::vector::Matrix;
 use std::collections::BTreeMap;
 
 const FORKS: [Fork; 8] = [
@@ -46,15 +46,15 @@ const MOMENT: f64 = 1e-10;
 /// The most units per degree. A jump by a hundredth of a unit within a [`MOMENT`] would be faster.
 const LIGHTNING: f64 = 1.5e6;
 
-fn decided(m: &Matrix) -> (Vec<Dot>,Vec<(Fork, usize)>) {
+fn decided(view: &View) -> (Vec<Dot>, Vec<(Fork, usize)>) {
     TAKEN.take();
-    let line = sharp(m);
+    let line = sharp(view);
     (line, TAKEN.take())
 }
 
 /// Looks for a place where forks of two kinds meet: from one to the other and back, with smaller and smaller turns.
 /// The rarest jumps are there, where one fork is right only as long as the other one is far.
-fn at_forks(seed: usize) -> Vec<(Matrix, Fork, f64)> {
+fn at_forks(seed: usize) -> Vec<(View, Fork, f64)> {
     let only = std::env::var("FORK").unwrap_or_default();
     let forks: Vec<Fork> = FORKS.into_iter().filter(|fork| format!("{fork:?}").starts_with(&only)).collect();
     let pair = [seed, seed / forks.len()].map(|n| forks[n % forks.len()]);
@@ -71,10 +71,9 @@ fn at_forks(seed: usize) -> Vec<(Matrix, Fork, f64)> {
 }
 
 /// Turns the box a bit, finds a place in between where a decision of one kind changes, and compares the lines on both sides.
-fn at_a_fork(from: Matrix, wanted: Fork, most: f64, seed: usize) -> Option<(Matrix, Fork, f64)> {
+fn at_a_fork(from: View, wanted: Fork, most: f64, seed: usize) -> Option<(View, Fork, f64)> {
     let [.., far, side] = random(seed);
-    let angle = side * std::f64::consts::TAU;
-    let view = |turn: f64| compose(rotation([angle.cos(), angle.sin(), 0.0], turn), from);
+    let view = |turn: f64| moved(from, side, turn);
     let is_same = |one: &[(Fork, usize)], two: &[(Fork, usize)]| {
         let [one, two] = [one, two].map(|all| all.iter().filter(|(fork, _)| *fork == wanted));
         one.eq(two)
@@ -102,10 +101,9 @@ fn at_a_fork(from: Matrix, wanted: Fork, most: f64, seed: usize) -> Option<(Matr
 fn fastest(seed: usize) -> (f64, String) {
     let from = random_view(seed + 2_000_000_000);
     let [.., side, _] = random(seed + 3_000_000_000);
-    let angle = side * std::f64::consts::TAU;
-    let view = |turn: f64| compose(rotation([angle.cos(), angle.sin(), 0.0], turn), from);
+    let view = |turn: f64| moved(from, side, turn);
     let look = |turn: f64| (turn, sharp(&view(turn)));
-    let moved = |one: &[Dot], two: &[Dot]| {
+    let away = |one: &[Dot], two: &[Dot]| {
         let corners = if one.len() == two.len() { one.iter().zip(two).map(|(p, q)| between(*p, *q)).fold(0.0, f64::max) } else { f64::MAX };
         // Corners without counterparts are born and die where they change nothing.
         if corners < 1e-3 { corners } else { corners.min(apart(one, two)) }
@@ -113,13 +111,13 @@ fn fastest(seed: usize) -> (f64, String) {
     let (mut low, mut high) = (look(0.0), look(TURN / 100.0));
     while high.0 - low.0 > MOMENT {
         let middle = look((low.0 + high.0) / 2.0);
-        if moved(&low.1, &middle.1) > moved(&middle.1, &high.1) {
+        if away(&low.1, &middle.1) > away(&middle.1, &high.1) {
             high = middle;
         } else {
             low = middle;
         }
     }
-    (moved(&low.1, &high.1) / (high.0 - low.0).to_degrees(), format!("{:?}", view(low.0)))
+    (away(&low.1, &high.1) / (high.0 - low.0).to_degrees(), format!("{:?}", view(low.0)))
 }
 
 /// Nothing is so steep that it only looks like a jump.
@@ -136,7 +134,7 @@ fn nothing_moves_like_lightning() {
 #[test]
 fn both_ways_draw_the_same_line_where_they_part() {
     let count = std::env::var("COUNT").map_or(COUNT, |count| count.parse().unwrap());
-    let mut worst: BTreeMap<Fork, (usize, f64, Matrix)> = BTreeMap::new();
+    let mut worst: BTreeMap<Fork, (usize, f64, View)> = BTreeMap::new();
     for (at, fork, jump) in on_all_processors(count / ROUNDS, at_forks).into_iter().flatten() {
         let entry = worst.entry(fork).or_insert((0, 0.0, at));
         entry.0 += 1;

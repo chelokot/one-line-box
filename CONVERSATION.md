@@ -742,3 +742,16 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** the gap along an edge has to be plugged somewhere, or it would cut the figure into several lines. The plug hides where an edge behind passes. When one side of the box got too thin, the gap needed another way out, and until it had one the plug had to run to the corner and back. Now the way out itself turns, along the thin side, and the plug stays where it is.
 
 ![Before and after](images/17-plug.png)
+
+> is it theoretically possible to have two more sliders
+> one is zoom
+> the FIGURE is getting zoomed in, NOT the pencil. the size of lines etc stays the same! like the length of each edge in zigzag proportionally grows
+> and another one is the width of the figure side
+
+**Claude:** yes, for both. The line is a formula, and the size of the pencil and the width of the sides are numbers in it.
+
+> yeah build both sliders into the page
+
+**Claude:** both are there. The pencil stays the same, the strokes get longer and there are more of them.
+
+![Zoom at 60% and 160%, width at 60% and 150%](images/18-sliders.png)

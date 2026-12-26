@@ -63,14 +63,17 @@ fn Sight.gap(sight: Sight, one: Face, two: Face) -> f64 {
 fn Sight.bar(sight: Sight, face: Face, to: Face) -> [Point; 8] {
     let along = 3 - face.axis - to.axis
     let begin = sight.gap(face, to)
+    let View { zoom, bold, .. } = sight.view
+    let wide = BAR * bold
     let places = [Point { x: 0.0, y: 0.0 }; 8]
     for n in 0..8 {
         let end = Face { axis: along, end: n & 1 }
         let p = [0.0f64; 3]
         p[along] = sign(end.end) * (HALF[along] - std.f64.max(sight.gap(face, end), sight.gap(to, end)))
-        p[to.axis] = sign(to.end) * (HALF[to.axis] - begin - BAR * (n >> 1 & 1).to_f64())
-        p[face.axis] = sign(face.end) * (HALF[face.axis] + BAR * ((n >> 2).to_f64() - 0.5))
-        places[n] = put(sight.view, p)
+        p[to.axis] = sign(to.end) * (HALF[to.axis] - begin - wide * (n >> 1 & 1).to_f64())
+        p[face.axis] = sign(face.end) * (HALF[face.axis] + wide * ((n >> 2).to_f64() - 0.5))
+        let place = put(sight.view, p)
+        places[n] = Point { x: place.x * zoom, y: place.y * zoom }
     }
     places
 }

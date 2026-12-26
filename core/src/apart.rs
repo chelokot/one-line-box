@@ -25,6 +25,18 @@ pub enum Step {
     Stroke(Stroke),
 }
 
+impl Step {
+    /// The same step on a page where the box is so much larger.
+    pub fn zoomed(self, zoom: f64) -> Self {
+        match self {
+            Step::Go(to) => Step::Go(Spot::ZERO.go(to, zoom)),
+            Step::Stroke(Stroke { row, x, foot, hangs, back, long }) => {
+                Step::Stroke(Stroke { row: row.zoomed(zoom), x: x * zoom, foot: foot * zoom, hangs, back, long: long * zoom })
+            }
+        }
+    }
+}
+
 /// All places up to the ends of `sides` before and after the middle.
 #[derive(Clone, Copy)]
 struct Piece {

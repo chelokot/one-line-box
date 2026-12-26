@@ -4,7 +4,7 @@ const [INK, PAPER] = ['#16161a', '#fdfcf9']
 const HEARD = { frame: 0, resized: 1, slid: 2, spin: 3, trace: 4, held: 5, dragged: 6, save: 7 }
 
 const [canvas, facts] = ['page', 'facts'].map((id) => document.getElementById(id))
-const sliders = ['yaw', 'pitch', 'roll', 'pen'].map((id) => document.getElementById(id))
+const sliders = ['yaw', 'pitch', 'roll', 'zoom', 'width', 'pen'].map((id) => document.getElementById(id))
 const buttons = ['spin', 'trace', 'save'].map((id) => document.getElementById(id))
 const context = canvas.getContext('2d')
 const text = (at, count) => new TextDecoder().decode(new Uint8Array(blood.memory.buffer, at >>> 0, count))
@@ -15,7 +15,7 @@ let count = 0
 const page = {
   page_now: () => performance.now(),
   page_draws(at, size) {
-    new Float64Array(core.memory.buffer, core.rotation(), size).set(numbers(at, size))
+    new Float64Array(core.memory.buffer, core.view(), size).set(numbers(at, size))
     count = core.draw()
     return count
   },

@@ -165,9 +165,9 @@ impl Tree {
     }
 
     /// One if every way through the joint bends there, and zero if one of them goes straight on and is there already.
-    pub fn bends(&self) -> Real {
+    pub fn bends(&self, frame: &Frame) -> Real {
         let [one, two] = &self.branches;
-        let [is_one, is_two] = [one, two].map(|branch| (branch.long * (1.0 / PITCH)).ramp());
+        let [is_one, is_two] = [one, two].map(|branch| (branch.long * (1.0 / frame.pen(PITCH))).ramp());
         -(one.straight(self.out) * is_one).max(two.straight(self.out) * is_two).max(one.straight(two.along) * is_one.min(is_two)) + 1.0
     }
 
@@ -367,7 +367,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
     let [reach, far] = [0.0, HAIR].map(|inside| exit(rims, at[w], out, inside));
     // Beside a channel in front there has to be less room than where it is in the way.
-    let front = |along: Spot, stem: &Stem| half + Real::new(TALL[Kind::Front as usize] + OVER).mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
+    let front = |along: Spot, stem: &Stem| half + Real::new(frame.tall(Kind::Front) + frame.pen(OVER)).mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
     // How far a channel can go before the first edge in front, and which edge that is.
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });

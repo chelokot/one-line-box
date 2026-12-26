@@ -11,11 +11,11 @@
   body { margin: 0; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); color: var(--ink); font: 1rem/1.4 system-ui, sans-serif; }
   canvas { width: 100%; height: 100%; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
-  form { width: min(100%, 44rem); margin: 0 auto; padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom)); display: grid; gap: 0.5rem; }
+  form { width: min(100%, 44rem); margin: 0 auto; padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.5rem 2rem; }
   label { display: grid; grid-template-columns: 3rem 1fr 3.25rem; align-items: center; gap: 0.75rem; }
   output { text-align: right; font-variant-numeric: tabular-nums; }
   input { width: 100%; height: 1.75rem; margin: 0; accent-color: var(--ink); }
-  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+  footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
   button { font: inherit; color: inherit; background: none; border: 1px solid var(--ink); border-radius: 999px; padding: 0.4rem 1rem; cursor: pointer; }
   button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -29,6 +29,8 @@
   <label>Turn <input id="yaw" type="range" min="0" max="360" step="any" value="322"><output></output></label>
   <label>Tilt <input id="pitch" type="range" min="-90" max="90" step="any" value="-26"><output></output></label>
   <label>Roll <input id="roll" type="range" min="-180" max="180" step="any" value="0"><output></output></label>
+  <label>Zoom <input id="zoom" type="range" min="50" max="250" step="any" value="100"><output></output></label>
+  <label>Width <input id="width" type="range" min="50" max="150" step="any" value="100"><output></output></label>
   <label>Pen <input id="pen" type="range" min="0" max="100" step="any" value="100"><output></output></label>
   <footer>
     <button id="spin" type="button" aria-pressed="true">Spin</button>

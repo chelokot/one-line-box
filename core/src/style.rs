@@ -79,7 +79,7 @@ pub const PAST: f64 = 60.0;
 pub const AWAY: f64 = 80.0;
 pub const FAR: f64 = 400.0;
 /// The number of the last stroke that fits on the page.
-pub const MOST: i32 = 49;
+pub const MOST: f64 = 49.0;
 
 /// How thick the bars of the figure are and how far from the edge they begin next to an open gap, fitted to a drawing of Foust.
 pub const BAR: f64 = 14.7;
@@ -102,7 +102,7 @@ pub const FREE: f64 = 3.0;
 /// With less of the way than this between them, two strands are next to each other.
 pub const NEXT: f64 = 8.0;
 /// How many strokes share the way across a channel at most, and how far from its walls that way may go aside.
-pub const SHARED: usize = 5;
+pub const SHARED: usize = 14;
 pub const TURN: [f64; 2] = [2.0, 6.5];
 
 /// How far the middle of a stroke bows out, and how much its two halves have to lean against each other to turn that around.

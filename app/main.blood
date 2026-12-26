@@ -7,7 +7,7 @@ const REEL: u64 = 256
 const SHARES: [f64; 6] = [0.0, 0.0001, 0.001, 0.01, 0.1, 0.5]
 const HOW: str = "film out.mp4 PATH SECONDS RATE SIZE | sheet out.ppm COLUMNS SIZE VIEW... | compare out.ppm COLUMNS VIEW...
 svg out.svg VIEW | time PATH | check FIRST COUNT | fit FIRST COUNT
-PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll] in degrees, or PATH@0.25. FIRST is the number of the first random view"
+PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll[,zoom[,width]]] with angles in degrees, or PATH@0.25. FIRST is the number of the first random view"
 
 const LEAST_FIT: f64 = 0.75
 
@@ -28,11 +28,12 @@ fn path(name: str) -> box.Path fails { Unclear } {
 fn seen_from(text: str) -> box.View fails { Unclear, std.Malformed } {
     let words = text.split("@")
     if words.len() == 2 { return path(words[0])?.at(std.num.parse_f64(words[1])?) }
-    let angles = [0.0f64; 3]
-    let numbers = text.split(",")
-    if numbers.len() > 3 { fail Unclear { word: text.clone() } }
-    for n in 0..numbers.len() { angles[n] = std.num.parse_f64(numbers[n])? * std.f64.PI / 180.0 }
-    box.orient(angles[0], angles[1], angles[2])
+    let numbers = [0.0f64, 0.0, 0.0, 1.0, 1.0]
+    let given = text.split(",")
+    if given.len() > 5 { fail Unclear { word: text.clone() } }
+    for n in 0..given.len() { numbers[n] = std.num.parse_f64(given[n])? }
+    let radians = std.f64.PI / 180.0
+    box.orient(numbers[0] * radians, numbers[1] * radians, numbers[2] * radians).sized(numbers[3], numbers[4])
 }
 
 /// Pictures next to each other, each of them in red, green and blue.
@@ -113,7 +114,7 @@ fn tell_worst(what: str, promised: f64, first: u64, values: [f64]) needs { std.s
 }
 
 fn check(first: u64, count: u64) needs { std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, Broken } {
-    let orders = see<box.Order, Order>([box.random_view(first + n) for n in 0..count], Order {})?
+    let orders = see<box.Order, Order>([box.random_size(first + n) for n in 0..count], Order {})?
     let crossed = [first + n for n in 0..count if orders[n].crossings > 0]
     std.sys.Stdio.write_out("${crossed.len()} of $count views cross themselves\n")?
     for view in crossed { std.sys.Stdio.write_out("view $view crosses itself\n")? }

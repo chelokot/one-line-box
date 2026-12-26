@@ -29,6 +29,8 @@ pub struct Row {
     bow: Real,
     pub pitch: Real,
     pub tall: f64,
+    /// How large a unit of the pencil is here.
+    fine: f64,
 }
 
 impl Row {
@@ -39,15 +41,26 @@ impl Row {
         let foot = p.go(run, -p.dot(run));
         let leans = frame.leans(foot, run, normal, kind, edge, along);
         let [low, high] = leans.map(|lean| Spot { x: Real::new(1.0), y: lean * 0.85 }.norm());
-        let tall = TALL[kind as usize];
+        let tall = frame.tall(kind);
         let knee = Real::new(if kind == Kind::Rim { 0.0 } else { WIDE } + tall * KNEE);
         // It bows to where its two halves already lead. Where they lead nowhere it bows as well, so no stroke is ever straight.
         // The more they lean against each other, the less it has to bow on its own. That is only seen if the knee is not close to an end.
         let share = ((knee - base) * (1.0 / tall)).ramp();
         let bend = (leans[0] - leans[1]) * share * (-share + 1.0) * 4.0;
         let bow = (bend * (2.0 / AGAINST) + 2.0).clamp(-1.0, 1.0) * (-bend.abs() + 1.3).clamp(0.6, 1.0);
-        let bow = bow.over(low.max(high), 1.0) * (BOW * 0.5);
-        Row { foot, run, normal, leans, base, knee, bow, pitch: low.max(high) * PITCH, tall }
+        let bow = bow.over(low.max(high), 1.0) * (BOW * 0.5 * frame.bold);
+        Row { foot, run, normal, leans, base, knee, bow, pitch: low.max(high) * frame.pen(PITCH), tall, fine: frame.fine }
+    }
+
+    /// A length that belongs to the pencil and not to the box.
+    pub fn pen(&self, long: f64) -> f64 {
+        long * self.fine
+    }
+
+    /// The same row on a page where the box is so much larger.
+    pub fn zoomed(self, zoom: f64) -> Self {
+        let Row { foot, base, knee, bow, pitch, tall, fine, .. } = self;
+        Row { foot: Spot::ZERO.go(foot, zoom), base: base * zoom, knee: knee * zoom, bow: bow * zoom, pitch: pitch * zoom, tall: tall * zoom, fine: fine * zoom, ..self }
     }
 
     /// The same row where there is little room, so its strokes bow less.
@@ -63,7 +76,7 @@ impl Row {
 
     /// Where strokes stand that share a piece of it, so `long`, evenly, and how surely each of them is there.
     pub fn shared(&self, long: Real) -> [(Real, Real); SHARED] {
-        let is_there = |count: usize| ((long.over(self.pitch, PITCH) - count as f64 + 0.4) * 5.0).ramp();
+        let is_there = |count: usize| ((long.over(self.pitch, self.pen(PITCH)) - count as f64 + 0.4) * 5.0).ramp();
         std::array::from_fn(|n| {
             let first = (n as f64 + 0.5) / (n as f64 + 1.0);
             let share = (n + 2..=SHARED).fold(Real::new(first), |share, count| share.mix((n as f64 + 0.5) / count as f64, is_there(count)));
@@ -73,7 +86,7 @@ impl Row {
 
     /// Where a channel behind ends that reaches for this row.
     pub fn high(&self) -> f64 {
-        self.tall + OVER
+        self.tall + self.pen(OVER)
     }
 
     /// How far a stroke has moved along the row at some height.
@@ -96,8 +109,8 @@ impl Row {
     ///
     /// The others follow, each a bit less. When there is room for one more behind the last one, they all make place for it, and it grows there.
     pub fn stretched(&self, before: Real) -> Real {
-        let at = before.over(self.pitch, PITCH);
-        let late = Real::new(BACK).over(self.pitch, PITCH);
+        let at = before.over(self.pitch, self.pen(PITCH));
+        let late = Real::new(self.pen(BACK)).over(self.pitch, self.pen(PITCH));
         let share = |n: usize| 1.0 - n as f64 / FOLLOW as f64;
         let steps = (1..=FOLLOW).map(|n| {
             let back = -late * share(n) + share(n - 1) - 0.5 / FOLLOW as f64;

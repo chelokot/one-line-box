@@ -37,10 +37,13 @@ pub fn edges(line: [Dot], is_closed: bool) -> Vec<Point> {
     edges
 }
 
+/// The page gets larger if the line needs more room.
 pub fn svg(line: [Dot]) -> str {
-    let half = SIDE / 2.0
-    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 640\"><path fill=\"#16161a\" d=\""
     let edges = edges(line, true)
+    let half = SIDE / 2.0
+    for p in edges { half = std.f64.max(half, std.f64.max(p.x.abs(), p.y.abs()).ceil() + PEN) }
+    let side = std.text.fmt_f64_fixed(2.0 * half, 2)
+    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $side $side\"><path fill=\"#16161a\" d=\""
     for n in 0..edges.len() {
         text.push(if n == 0 { "M" } else if n == line.len() { "ZM" } else { "L" })
         std.text.push_f64(mut text, edges[n].x + half, 2)

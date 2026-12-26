@@ -15,7 +15,7 @@ fn Core.open() -> Core needs { std.sys.Process } fails { std.sys.IoError } {
 /// Asks for the line at one more view. The lines come in the same order.
 fn Core.asks(mut core: Core, view: box.View) fails { std.sys.IoError } {
     let bytes = std.bytes.Bytes.new()
-    for v in view.rows { bytes.push_u64_le(v.to_bits()) }
+    for v in view.numbers() { bytes.push_u64_le(v.to_bits()) }
     core.child.write_all(bytes)?
 }
 

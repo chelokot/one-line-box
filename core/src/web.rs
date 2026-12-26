@@ -13,20 +13,20 @@ mod vector;
 use std::cell::RefCell;
 
 thread_local! {
-    static ROTATION: RefCell<vector::Matrix> = const { RefCell::new([0.0; 9]) };
+    static VIEW: RefCell<[f64; frame::NUMBERS]> = const { RefCell::new([0.0; frame::NUMBERS]) };
     static LINE: RefCell<Vec<hand::Dot>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Where the nine numbers of the rotation have to be written.
+/// Where the numbers of the view have to be written: nine for the rotation, the zoom and the width of the sides.
 #[unsafe(no_mangle)]
-pub extern "C" fn rotation() -> *mut f64 {
-    ROTATION.with_borrow_mut(|rotation| rotation.as_mut_ptr())
+pub extern "C" fn view() -> *mut f64 {
+    VIEW.with_borrow_mut(|view| view.as_mut_ptr())
 }
 
 /// Draws the box and returns how many points the line has.
 #[unsafe(no_mangle)]
 pub extern "C" fn draw() -> usize {
-    LINE.replace(ROTATION.with_borrow(outline::outline));
+    LINE.replace(outline::outline(&VIEW.with_borrow(|view| (*view).into())));
     LINE.with_borrow(Vec::len)
 }
 

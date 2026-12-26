@@ -16,6 +16,7 @@ const turned = () => {
     1 - s * (y * y + z * z), s * (x * y - z * w), s * (x * z + y * w),
     s * (x * y + z * w), 1 - s * (x * x + z * z), s * (y * z - x * w),
     s * (x * z - y * w), s * (y * z + x * w), 1 - s * (x * x + y * y),
+    0.5 + 2 * Math.random(), 0.5 + Math.random(),
   ]
 }
 
@@ -24,7 +25,7 @@ for (let done = 0; done < VIEWS; done += AT_ONCE) {
   const { stdout } = spawnSync('build/one-line-core', { input: Buffer.from(new Float64Array(views.flat()).buffer), maxBuffer: 2 ** 30 })
   let at = 0
   for (const view of views) {
-    new Float64Array(core.memory.buffer, core.rotation(), view.length).set(view)
+    new Float64Array(core.memory.buffer, core.view(), view.length).set(view)
     const count = core.draw()
     const line = Buffer.from(core.memory.buffer, core.points(), 3 * count * NUMBER)
     const end = at + NUMBER * (1 + 3 * count)

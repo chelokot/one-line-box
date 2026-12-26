@@ -1,27 +1,26 @@
 //! The line itself: once around the silhouette, and in and out of every channel on the way.
 use crate::apart::{Step, Stroke, apart};
 use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts};
-use crate::frame::{Bar, Edge, Frame, Rim, begins, face, late};
+use crate::frame::{Bar, Edge, Frame, Rim, View, begins, face, late};
 use crate::hand::{Dot, drawn};
 use crate::real::{Real, Spot, Weighted};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
 use crate::style::*;
-use crate::vector::Matrix;
 
-/// One closed line that shows the box as the eye sees it that turned it by `m`. The middle of the page is at zero.
-pub fn outline(m: &Matrix) -> Vec<Dot> {
-    drawn(&rounded(&sharp(m), ROUND))
+/// One closed line that shows the box as the eye sees it. The middle of the page is at zero.
+pub fn outline(view: &View) -> Vec<Dot> {
+    drawn(&rounded(&sharp(view), ROUND))
 }
 
 /// The same line before its corners are made round.
-pub fn sharp(m: &Matrix) -> Vec<Dot> {
-    apart(way(m))
+pub fn sharp(view: &View) -> Vec<Dot> {
+    apart(way(view).into_iter().map(|step| step.zoomed(view.zoom)).collect())
 }
 
 /// The way around the silhouette and through all channels, with a stroke wherever there is room for one.
-pub fn way(m: &Matrix) -> Vec<Step> {
-    let frame = Frame::new(m);
+pub fn way(view: &View) -> Vec<Step> {
+    let frame = Frame::new(view);
     let rims = frame.silhouette();
     let mut trees: Vec<Tree> = (0..24).filter_map(|n| front_tree(&frame, &rims, n / 3, n % 3)).collect();
     let fronts = fronts(&frame);
@@ -100,15 +99,15 @@ impl Hem {
             Some((row, own, sure)) if *own == edge => (*sure * 3.0 - 2.0).ramp().up_to(|sure| {
                 let at = self.moved(row, x) + row.sway(Real::new(row.high()));
                 let within = (self.from.dot(row.run) - at).min(at - self.to.dot(row.run)) - row.pitch * 0.25;
-                sure * (-self.parted * 2.0 + 1.0).ramp() * (within * (STEEP / (row.high() - TIP))).ramp()
-            }) * (row.high() - TIP),
+                sure * (-self.parted * 2.0 + 1.0).ramp() * (within * (STEEP / (row.high() - row.pen(TIP)))).ramp()
+            }) * (row.high() - row.pen(TIP)),
             _ => Real::ZERO,
         }
     }
 
     /// The strokes that hang here where the row is interrupted: where, and how long.
     fn between(&self, row: &Row, sure: Real) -> [(Real, Real); SHARED] {
-        let long = (sure * 3.0 - 2.0).ramp() * (self.parted * 2.0 - 1.0).ramp() * (row.high() - TIP);
+        let long = (sure * 3.0 - 2.0).ramp() * (self.parted * 2.0 - 1.0).ramp() * (row.high() - row.pen(TIP));
         let begin = self.to.dot(row.run) - row.sway(Real::new(row.high()));
         row.shared((self.from - self.to).dot(row.run).max(0.0)).map(|(at, is_there)| (begin + at, long * is_there))
     }
@@ -248,7 +247,7 @@ impl Pencil {
             toward(toward(out, second), first).unit()
         };
         let (out_s, out_e) = (opens(&one, &two), opens(&two, &one));
-        let lip = half.min(LIP);
+        let lip = half.min(self.frame.pen(LIP));
         // The silhouette is cut straight across the channel, a bit wider than the channel.
         let lips = |p: Spot, out: Spot, aside: Spot| {
             let beside = p.go(aside, lip);
@@ -278,7 +277,7 @@ impl Pencil {
         let outward = |from: Spot, to: Spot, [begin, end]: [Real; 2], way: Way| inward(from, to, [end, begin], Way { edge: way.edge.back(), wide: [way.wide[1], way.wide[0]], ..way });
         let bare = |from: Spot, to: Spot| Side { from, to, ends: [Real::ZERO; 2], grows: Grows::Nothing };
         let open = (half * (1.0 / WIDE)).ramp();
-        let bends = tree.bends();
+        let bends = tree.bends(&self.frame);
         let mut sides = vec![bare(begin, s_out), inward(s_out, s[0], [open, bends], tree.trunk), bare(s[0], s[1])];
         let mut at = s[1];
         // Without branches the way across the end of the trunk is the one from `m` to `e`.
@@ -333,7 +332,7 @@ impl Pencil {
                 let [one, two] = ends.map(|end| (q - end).dot(run).abs());
                 let inside = (ends[1] - ends[0]).norm() - one.max(two);
                 let deep = self.rims.iter().map(|rim| rim.normal.dot(q - rim.from)).fold(Real::new(FAR), Real::min);
-                free.min(inside).min(row.above(p) - row.tall).min(deep - WIDE - LIP)
+                free.min(inside).min(row.above(p) - row.tall).min(deep - WIDE - row.pen(LIP))
             };
             // A narrow channel does not reach far.
             let narrow = ((to - from).norm() * (1.0 / NARROW) - 1.0).ramp();
@@ -383,7 +382,7 @@ impl Pencil {
     /// and its strokes are those of the edge behind, so that the row behind goes on through the channel in front.
     fn close(&mut self, side: &Side, along: Spot, long: Real, Cap { edge, sure }: Cap) {
         let wide = (side.to - side.from).cross(along).abs();
-        let sure = sure * ((wide - PITCH) * (1.0 / WHITE_ASIDE)).ramp();
+        let sure = sure * ((wide - self.frame.pen(PITCH)) * (1.0 / self.frame.pen(WHITE_ASIDE))).ramp();
         // The strokes are on the left of their row and go back into the channel.
         let faces = |edge: Edge| {
             let run = (self.frame.at[edge.back().v] - self.frame.at[edge.v]).unit();
@@ -398,9 +397,10 @@ impl Pencil {
         let whole = (end - begin).max(0.0);
         // The rows in front lean, so next to them it goes aside to where there is place between their strokes.
         // Where it goes into the channel, that leaves more place for the strokes.
+        let [back, ahead] = TURN.map(|most| most * self.frame.bold);
         let turn = |p: Spot, x: Real| {
             let aside = (p - row.place(x, Real::ZERO)).dot(along) * 0.7;
-            ((-aside).max(0.0).min(TURN[0]) + aside.max(0.0).min(TURN[1])).min(whole * 0.4)
+            ((-aside).max(0.0).min(back) + aside.max(0.0).min(ahead)).min(whole * 0.4)
         };
         let (last, first) = (end - turn(side.from, end), begin + turn(side.to, begin));
         let is_along = (sure * 1.25).ramp();
@@ -411,7 +411,7 @@ impl Pencil {
         for n in (0..SHARED).rev() {
             let (x, is_there) = strokes[n];
             // One that has no place next to the one before does not grow.
-            let apart = if n == 0 { Real::new(1.0) } else { (x - strokes[n - 1].0 - row.pitch * 0.5).ramp() };
+            let apart = if n == 0 { Real::new(1.0) } else { (x - strokes[n - 1].0 - row.pitch * 0.5 - row.pen(CLOSE)).ramp() };
             let long = grown * is_there * apart;
             self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: true, long }))));
         }
@@ -422,7 +422,7 @@ impl Pencil {
     fn hang(&mut self, n: usize) {
         let hem = &self.hems[n];
         let Some((row, edge, sure)) = &hem.row else { return };
-        let on_the_row = (-MOST..=MOST).rev().map(|k| row.at(k)).map(|x| (hem.moved(row, x), hem.long(*edge, x)));
+        let on_the_row = (-self.frame.most()..=self.frame.most()).rev().map(|k| row.at(k)).map(|x| (hem.moved(row, x), hem.long(*edge, x)));
         for (x, long) in on_the_row.chain(hem.between(row, *sure).into_iter().rev()) {
             self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x, foot: Real::new(row.high()), hangs: true, back: true, long }))));
         }
@@ -431,20 +431,20 @@ impl Pencil {
     fn strokes(&mut self, side: &Side, run: Spot, kind: Kind, way: Way, rim: usize) {
         let row = Row::new(&self.frame, side.from, run, kind, way.edge, way.along, way.wide[0]);
         let axis = side.from.go(row.normal, -way.wide[0]);
-        let slack = row.pitch * 0.25 + SLIP;
+        let slack = row.pitch * 0.25 + row.pen(SLIP);
         // Two rows that meet share the place between them, and the one of higher rank keeps nearly all of it.
         let taken = |high: Real, other: Kind, rank: Real| {
             let lead = ((way.rank - rank) * 0.6).clamp(-0.9, 0.9);
-            let shared = (high * (Real::new(1.0) - lead.max(0.0))).over(Real::new(1.0) + lead.min(0.0), 0.1).min(TALL[other as usize]);
+            let shared = (high * (Real::new(1.0) - lead.max(0.0))).over(Real::new(1.0) + lead.min(0.0), 0.1).min(self.frame.tall(other));
             // What is longer than the strokes of a row are without need gives way to all others.
-            shared.max(((high - row.tall + 1.0) * LONG).min(high.max(TALL[other as usize])))
+            shared.max(((high - row.tall + 1.0) * LONG).min(high.max(self.frame.tall(other))))
         };
         // How much room there is between a place at some height in a stroke and a channel with its strokes.
         let beside = |stem: &Stem, p: Spot, high: Real| match (kind, stem.kind) {
-            (Kind::Back, Kind::Front) => stem.beside(p, Real::new(TALL[Kind::Front as usize])) - slack,
+            (Kind::Back, Kind::Front) => stem.beside(p, Real::new(self.frame.tall(Kind::Front))) - slack,
             // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
             (Kind::Front, Kind::Back) => {
-                let [channel, strokes] = [0.0, TALL[Kind::Back as usize]].map(|tall| stem.beside(p, Real::new(tall)) - slack);
+                let [channel, strokes] = [0.0, self.frame.tall(Kind::Back)].map(|tall| stem.beside(p, Real::new(tall)) - slack);
                 strokes.max(channel.min(-high + row.tall))
             }
             _ => stem.beside(p, taken(high, stem.kind, stem.rank)) - slack,
@@ -457,10 +457,10 @@ impl Pencil {
         let limits = (kind == Kind::Rim).then(|| self.limits(&row, rim));
         // On a short side there are too few strokes to move them.
         let whole = (side.to - side.from).norm();
-        let ends = side.ends.map(|end| end * (whole.over(row.pitch, PITCH) * 0.5 - 1.0).ramp());
+        let ends = side.ends.map(|end| end * (whole.over(row.pitch, row.pen(PITCH)) * 0.5 - 1.0).ramp());
         // A row ends where its strokes would come too close to the next row.
         let edges = [(side.from.dot(run), 1.0), (side.to.dot(run), -1.0)];
-        let least = row.pitch * 0.25 + WHITE;
+        let least = row.pitch * 0.25 + row.pen(WHITE);
         let ahead = (row.pitch * 3.0).min(whole * 0.5);
         let margins = [0, 1].map(|n| {
             let (edge, inward) = edges[n];
@@ -468,30 +468,30 @@ impl Pencil {
                 let x = edge + (ahead - far) * inward;
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let half = Real::new(row.tall * 0.5);
-                let clear = |stem: &Stem| stem.least_beside(place(half), half * (row.steepest() + 1.0), Real::new(TALL[Kind::Front as usize])) - slack;
-                let hung = self.hems.iter().map(|hem| hem.beside(way.edge, x)).fold(Real::new(FAR), Real::min) - slack + EASY;
+                let clear = |stem: &Stem| stem.least_beside(place(half), half * (row.steepest() + 1.0), Real::new(self.frame.tall(Kind::Front))) - slack;
+                let hung = self.hems.iter().map(|hem| hem.beside(way.edge, x)).fold(Real::new(FAR), Real::min) - slack + row.pen(EASY);
                 in_the_way.least(hung, |most, stem| {
                     most.least(1, |_| clear(stem), |_| {
                         let [foot, low, high] = [0.0, 0.25, 0.75].map(|high| Real::new(row.tall * high)).map(|high| beside(stem, place(high), high));
-                        let closer = (low - foot).max(0.0).min(stem.half * (FOOT / WIDE));
+                        let closer = (low - foot).max(0.0).min(stem.half * (row.pen(FOOT) / WIDE));
                         (foot + closer).min(low).min(high)
                     })
-                }) - EASY
+                }) - row.pen(EASY)
             };
             least + ends[n].grows(|| Some(ends[n] * (ahead - free(ahead, 9, ahead, room) - least).max(0.0))).unwrap_or(Real::ZERO)
         });
         let mut strokes = Vec::new();
-        for k in -MOST..=MOST {
+        for k in -self.frame.most()..=self.frame.most() {
             let x = row.at(k);
             let before = [0, 1].map(|end| (x - edges[end].0) * edges[end].1 - margins[end] + ends[end] * row.pitch * 0.5);
-            let within = (before[0] - ends[0] * LATE).min(before[1] - ends[1] * LATE);
+            let within = (before[0] - ends[0] * row.pen(LATE)).min(before[1] - ends[1] * row.pen(LATE));
             let x = x - ends[0] * row.stretched(before[0]) + ends[1] * row.stretched(before[1]);
             // The mouth of a channel that is born here ends the side, and changes nothing yet: it already is in the way itself.
             // So nothing in between may know how far the side goes.
             let long = (within * QUICK).up_to(|_| {
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let hung = self.hems.iter().map(|hem| hem.long(way.edge, x)).fold(Real::ZERO, Real::max);
-                let long = tall.min((-hung + row.high() - TIP).max((-hung + 1.0) * FAR));
+                let long = tall.min((-hung + row.high() - row.pen(TIP)).max((-hung + 1.0) * FAR));
                 let long = if kind == Kind::Back {
                     long
                 } else {
@@ -506,7 +506,7 @@ impl Pencil {
                     least - slack
                 });
                 // Nearly all channels are too far away to matter, and this tells most of them without a closer look.
-                let tallest = TALL[Kind::Front as usize] + OVER;
+                let tallest = self.frame.tall(Kind::Front) + row.pen(OVER);
                 let clear = |long: Real, stem: &Stem| {
                     let radius = long * 0.5 * (row.steepest() + 1.0);
                     (stem.least_beside(place(long * 0.5), radius, long.max(tallest)) - slack) * STEEP
@@ -517,11 +517,11 @@ impl Pencil {
                     let room = |high: Real| beside(stem, place(high), high);
                     most.least(1, |_| clear(most, stem), |_| {
                         let foot = Real::new(row.tall * 0.25);
-                        let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
+                        let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (row.pen(FOOT) / WIDE));
                         free(tall, parts, most, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0))
                     })
                 });
-                let band = Real::new(TALL[Kind::Front as usize] + OVER);
+                let band = Real::new(self.frame.tall(Kind::Front) + row.pen(OVER));
                 hangs.least(long, |most, stem| {
                     most.least(1, |_| clear(most, stem), |_| free(tall, parts, most, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall)))
                 })
@@ -545,7 +545,7 @@ impl Pencil {
                 let seam = Seam {
                     at: joint.at,
                     border: middle.mix(if wins { rim.normal } else { -row.normal }, turn).unit(),
-                    behind: if wins { Real::new(FAR) } else { (-turn + 0.4).max(0.0) * (2.0 * AWAY) + TALL[Kind::Rim as usize] },
+                    behind: if wins { Real::new(FAR) } else { (-turn + 0.4).max(0.0) * (2.0 * AWAY) + self.frame.tall(Kind::Rim) },
                     // What is longer than the strokes are without need stays on its own side, but only where there is a bend.
                     straight: (Real::new(1.0) - (bend * 5.0).ramp()) * LONG,
                 };
