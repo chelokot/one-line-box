@@ -81,6 +81,18 @@ impl Real {
     pub fn mix(self, to: impl Into<Real>, amount: Real) -> Self {
         self + (to.into() - self) * amount
     }
+    /// The least of this and `count` more numbers. None of them is below its `floor`, and the floors rise,
+    /// so once this is not above a floor, the rest is not worth a look. Without that short cut it is the same.
+    pub fn least(self, count: usize, floor: impl Fn(usize) -> Real, mut next: impl FnMut(usize) -> Real) -> Self {
+        let mut least = self;
+        for n in 0..count {
+            if floor(n).0 >= least.0 {
+                break;
+            }
+            least = least.min(next(n));
+        }
+        least
+    }
     /// The only decision. It is not continuous, so it names the place where it happens.
     pub fn passes(self, wall: Wall) -> bool {
         let passes = self.0 > 0.0;

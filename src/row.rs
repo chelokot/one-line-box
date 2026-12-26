@@ -19,7 +19,7 @@ pub struct Row {
     pub normal: Spot,
     leans: [Real; 2],
     /// How far its edge is behind it, and how high above it the strokes bend.
-    base: Real,
+    pub base: Real,
     knee: Real,
     pub pitch: Real,
     pub tall: f64,

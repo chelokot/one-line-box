@@ -49,9 +49,9 @@ pub const STEEP: f64 = 6.0;
 /// How much longer a channel gets when its face looks one unit thicker.
 pub const GROW: f64 = 64.0;
 /// How thick a face has to look for channels on it, for a channel to its third side, and for channels behind it.
-pub const THIN: f64 = 18.0;
-pub const SLID: f64 = 14.0;
-pub const SUNK: f64 = 30.0;
+pub const THIN: f64 = 14.0;
+pub const SLID: f64 = 10.0;
+pub const SUNK: f64 = 24.0;
 pub const OPEN: f64 = 46.0;
 /// How long before a channel opens the strokes begin to make room for it.
 pub const ROOM: f64 = 32.0;
@@ -71,5 +71,5 @@ pub const AJAR: f64 = 40.0;
 /// The least that a channel is cut into a face next to its edge.
 pub const NARROW: f64 = 3.5;
 /// How long the strokes on the silhouette may get, and over what they go on.
-pub const LONG: f64 = 75.0;
-pub const SPAN: f64 = 11.5;
+pub const LONG: f64 = 105.0;
+pub const SPAN: f64 = 12.0;

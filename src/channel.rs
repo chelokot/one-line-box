@@ -210,19 +210,22 @@ pub fn side_at(rims: &[Rim], place: Spot) -> usize {
     (1..rims.len()).fold(0, |best, n| if (within(&rims[n]) - within(&rims[best])).passes(Wall::ExitSide) { n } else { best })
 }
 
-/// How far one can go from zero while there is room, and less where the room gets scarce before.
-pub fn free(long: Real, parts: usize, room: impl Fn(Real) -> Real) -> Real {
+/// How far one can go from zero while there is room, but no farther than `most`, and less where the room gets scarce before.
+/// The room is looked at in `parts` places on the way to `long`.
+pub fn free(long: Real, parts: usize, most: Real, room: impl Fn(Real) -> Real) -> Real {
     let step = long * (1.0 / parts as f64);
     let mut before = room(Real::ZERO).max(0.0);
-    let mut least = before * STEEP;
-    for n in 1..=parts {
-        let now = room(step * n as f64);
-        // Between two places with and without room it ends where the straight line between them says.
-        let share = before.over(before + (-now).max(0.0), 1e-9);
-        least = least.min(step * (share + (n - 1) as f64) + now.max(0.0) * STEEP);
-        before = now.max(0.0);
-    }
-    least
+    most.min(before * STEEP).least(
+        parts,
+        |n| step * n as f64,
+        |n| {
+            let now = room(step * (n + 1) as f64);
+            // Between two places with and without room it ends where the straight line between them says.
+            let share = before.over(before + (-now).max(0.0), 1e-9);
+            before = now.max(0.0);
+            step * (share + n as f64) + before * STEEP
+        },
+    )
 }
 
 /// All edges in front, each as a channel over its full length.
@@ -330,7 +333,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });
         fronts.iter().fold(nothing, |(least, cap), stem| {
-            let far = free(long, 24, |far| stem.away(from.go(along, far)) - front);
+            let far = free(long, 24, Real::new(4.0 * FAR), |far| stem.away(from.go(along, far)) - front);
             let lead = ((far - least).abs() * (1.0 / 12.0)).ramp();
             if (least - far).passes(Wall::Blocker) { (far, Cap { edge: stem.edge, sure: stem.sure * lead }) } else { (least, Cap { sure: cap.sure.min(lead), ..cap }) }
         })

@@ -25,7 +25,7 @@ pub fn sharp(m: &Matrix) -> Vec<Point> {
     let mut bent = [Real::ZERO; 8];
     (0..rims.len()).for_each(|n| bent[rims[n].ends[0]] = bend(&rims[(n + rims.len() - 1) % rims.len()], &rims[n]));
     let bars = frame.bars();
-    let mut pencil = Pencil { frame, bars, fronts, rims, joints, bent, stems, hems: Vec::new(), line: Vec::new() };
+    let mut pencil = Pencil { frame, bars, hangs: Vec::new(), rims, joints, bent, stems, hems: Vec::new(), line: Vec::new() };
     let mut mouths = Vec::new();
     for (n, tree) in trees.iter().enumerate() {
         mouths.extend(pencil.around(tree, 3 * n));
@@ -73,6 +73,27 @@ impl Hem {
             _ => Real::ZERO,
         }
     }
+
+    /// Where strokes hang into the row in front, as a piece of its edge.
+    fn hangs(&self, frame: &Frame) -> Option<Stem> {
+        self.row.as_ref().map(|(row, edge, sure)| {
+            let begin = self.to.dot(row.run) - row.sway(Real::new(row.high()));
+            Stem {
+                from: row.place(begin, -row.base),
+                run: row.run,
+                long: (self.from - self.to).dot(row.run).max(0.0),
+                slant: [Real::ZERO; 2],
+                begin: [Real::ZERO; 2],
+                half: Real::new(WIDE),
+                wide: [row.base, Real::ZERO],
+                sure: (*sure * 3.0 - 1.0).ramp(),
+                kind: Kind::Front,
+                rank: Real::new(1.0),
+                edge: *edge,
+                rows: [*row, Row::new(frame, row.place(begin, -row.base), -row.run, Kind::Front, edge.back(), Real::new(1.0), Real::ZERO)],
+            }
+        })
+    }
 }
 
 /// The way in and out of a tree of channels, from one place of the silhouette to another.
@@ -89,8 +110,8 @@ struct Mouth {
 struct Pencil {
     frame: Frame,
     bars: Vec<Bar>,
-    /// The edges in front, as channels over their full length.
-    fronts: Vec<Stem>,
+    /// The pieces of edges in front where strokes hang from the end of a channel behind.
+    hangs: Vec<Stem>,
     rims: Vec<Rim>,
     /// For every side of the silhouette, where it meets the others.
     joints: Vec<Vec<Joint>>,
@@ -262,10 +283,11 @@ impl Pencil {
         let Some(sure) = row else {
             return Side { from, to, grows: Grows::Nothing };
         };
+        self.hangs.extend(self.hems[self.hems.len() - 1].hangs(&self.frame));
         let left = way.wide[0].over(way.wide[0] + way.wide[1], 1.0);
         let middle = from.mix(to, left).go(along, -more[0].mix(more[1], left) - 1.0);
         let stem = tree.stem(&self.frame, middle, along, way);
-        self.stems.push(Stem { long: Real::new(1.0), slant: more, sure: tree.sure * (sure * 8.0).ramp(), ..stem });
+        self.stems.push(Stem { long: Real::new(1.0), slant: more, sure: tree.sure * (sure * 30.0).ramp(), ..stem });
         Side { from, to, grows: Grows::Hem(self.hems.len() - 1) }
     }
 
@@ -318,7 +340,7 @@ impl Pencil {
             sure.passes(Wall::Weight).then_some((stem, sure))
         });
         let in_the_way: Vec<(&Stem, Real)> = in_the_way.collect();
-        let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 24) } else { (Real::new(row.tall), 8) };
+        let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 36) } else { (Real::new(row.tall), 8) };
         let mut strokes = Vec::new();
         for k in -MOST..=MOST {
             let x = row.at(k);
@@ -326,7 +348,15 @@ impl Pencil {
             if within.passes(Wall::Stroke) {
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let hung = self.hems.iter().map(|hem| hem.long(way.edge, run, x)).fold(Real::ZERO, Real::max);
-                let inside = free(tall, parts, |high| {
+                let hung = (-hung + row.high() - TIP).max((-hung + 1.0) * FAR);
+                let long = tall.min(within * STEEP).min(hung);
+                let long = if kind == Kind::Back {
+                    long
+                } else {
+                    let away = |p: Spot| self.bars.iter().map(|bar| bar.away(p)).fold(Real::new(FAR), Real::min);
+                    free(tall, parts, long + SPAN, |high| -away(place(high)) + SPAN) - SPAN
+                };
+                let long = free(tall, parts, long, |high| {
                     let p = place(high);
                     let rims = self.rims.iter().enumerate().map(|(n, other)| match kind {
                         Kind::Rim => self.room_at_rim(&row, p, high, rim, n),
@@ -334,13 +364,7 @@ impl Pencil {
                     });
                     rims.fold(Real::new(FAR), Real::min) - slack
                 });
-                let inside = if kind != Kind::Back {
-                    let away = |p: Spot| self.bars.iter().map(|bar| bar.away(p)).fold(Real::new(FAR), Real::min);
-                    inside.min(free(tall, parts, |high| -away(place(high)) + SPAN) - SPAN)
-                } else {
-                    inside
-                };
-                let long = in_the_way.iter().fold(inside.min(tall).min(within * STEEP).min((-hung + row.high() - TIP).max((-hung + 1.0) * FAR)), |long, (stem, sure)| {
+                let long = in_the_way.iter().fold(long, |long, (stem, sure)| {
                     // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
                     let room = |high: Real| {
                         match (kind, stem.kind) {
@@ -352,14 +376,12 @@ impl Pencil {
                     };
                     let foot = Real::new(row.tall * 0.25);
                     let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
-                    let beside = free(tall, parts, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0));
-                    long.min(tall.mix(beside.min(tall), *sure))
+                    long.mix(free(tall, parts, long, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0)), *sure)
                 });
-                // Where a channel in front is closed, strokes from a channel behind may hang.
-                let long = self.fronts.iter().filter(|_| kind != Kind::Back).fold(long, |long, stem| {
+                let long = self.hangs.iter().filter(|_| kind != Kind::Back).fold(long, |long, stem| {
                     let sure = stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way.wide[0]));
-                    let beside = free(tall, parts, |high| (stem.beside(place(high), Real::new(TALL[Kind::Front as usize] + OVER)) - slack).max(-high + row.tall));
-                    long.min(tall.mix(beside.min(tall), sure))
+                    let band = Real::new(TALL[Kind::Front as usize] + OVER);
+                    long.mix(free(tall, parts, long, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall)), sure)
                 });
                 if long.passes(Wall::Stroke) {
                     strokes.extend(row.stroke(x, Real::ZERO, long));
@@ -376,8 +398,7 @@ impl Pencil {
             return self.room_at_corners(rim, p);
         }
         let apart = (rim.normal.dot(p - rim.from) - high).over((rim.normal - row.normal).norm(), 0.05);
-        let deep = apart.max(-high + row.tall);
-        self.joints[own].iter().filter(|joint| joint.other == other).fold(apart, |room, joint| room.mix(self.room_at_joint(row, p, own, joint).min(deep), joint.sure))
+        self.joints[own].iter().filter(|joint| joint.other == other).fold(apart, |room, joint| room.mix(self.room_at_joint(row, p, high, apart, own, joint), joint.sure))
     }
 
     /// A corner of the box that lies on a side of the silhouette is about to become a corner of the silhouette, so no stroke is there.
@@ -390,17 +411,20 @@ impl Pencil {
     }
 
     /// The row that wins a corner of the silhouette goes on to the side of the other one, which starts behind it.
-    fn room_at_joint(&self, row: &Row, p: Spot, own: usize, joint: &Joint) -> Real {
+    fn room_at_joint(&self, row: &Row, p: Spot, high: Real, apart: Real, own: usize, joint: &Joint) -> Real {
         let [own_rim, rim] = [own, joint.other].map(|n| &self.rims[n]);
         let middle = Spot::ZERO.go(Spot::ZERO.go(rim.run, 1.0).go(row.run, 1.0).unit(), if joint.is_before { 1.0 } else { -1.0 });
         let turn = (rim.run.cross(row.run).abs() * 1.5).ramp() * rim.firm.min(own_rim.firm) * 0.8;
         let from = p - joint.at;
-        if RANK[own_rim.axis] > RANK[rim.axis] {
+        // What is longer than the strokes are without need stays on its own side, but only where there is a bend.
+        let deep = apart.max(-high + row.tall) + (Real::new(1.0) - (turn * 5.0).ramp()) * LONG;
+        let room = if RANK[own_rim.axis] > RANK[rim.axis] {
             from.dot(middle.mix(rim.normal, turn).unit())
         } else {
             let behind = rim.normal.dot(p - rim.from) - TALL[Kind::Rim as usize] - (-turn + 0.4).max(0.0) * (2.0 * AWAY);
             from.dot(middle.mix(-row.normal, turn).unit()).max(behind)
-        }
+        };
+        room.min(deep)
     }
 }
 
