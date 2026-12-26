@@ -10,9 +10,38 @@ The idea and the style belong to [Tyler Foust](https://x.com/TylerFoust13), who 
 
 Full quality films are in the [releases](https://github.com/chelokot/one-line-box/releases).
 
+## It is always one line, and that is proven
+
+**No input whatsoever can make the program draw two lines, or a line that touches itself.** Nothing checks this while it runs. The part that turns ink into a line is written in [Rattle](https://github.com/anthropics/rattle), a language that proves things about the machine code it produces, and the picture is drawn by that very machine code (`src/draw.bin`, 3,667 bytes).
+
+The idea fits in one sentence: the ink grows from a single cell, and a new cell may join only if exactly one way leads into it, so the ink never closes a ring and never falls apart, and its border is one loop.
+
+What the proof says about `draw` in [`kernel/src/main.rt`](kernel/src/main.rt), in terms defined in [`kernel/specs/Lib.antt`](kernel/specs/Lib.antt):
+
+1. **It always finishes**, without overflow or a read out of bounds, for any list of cells and any levels.
+2. **The line is the whole border of the ink**, every edge once, back to where it began.
+3. **It never touches itself.** If two places on the line are the same point of the page, they are the same place of the line. This is about the final smoothed points, for every point on every piece between them.
+4. **Any two drawings are connected by a film without a cut.** Between any two pictures this program can draw, so between any two angles, there is a way to change one into the other cell by cell where every single stop is again one line.
+
+What is not proven:
+
+- That the picture looks like a box. The layout in Rust only suggests which cells to ink. If it were wrong, the result would be an ugly line, but still one line.
+- That neighbouring angles give nearly the same picture. This is measured, see below.
+- The few lines of Rust that hand memory to the proven code. These are tested, with random garbage and with 200 views.
+
+Eight mistakes were planted in the kernel on purpose, and the proof refused all eight. It was checked by running Rattle's own steps by hand and not through Bazel, so [`kernel/BUILD.bazel`](kernel/BUILD.bazel) is there for convenience and has not been run. After a build, `python kernel/extract.py PROGRAM src/draw.bin` cuts the machine code out of the executable.
+
+## It is about 70 times faster
+
+| | JavaScript | Rust |
+|---|---|---|
+| One 1080p frame, one core | 490 ms | 6 to 7.5 ms |
+
+A film of 1000 frames takes about 6 seconds with encoding on a laptop.
+
 ## Can the drawing be a continuous function of the rotation?
 
-**Yes, if the line may cross a beam anywhere. Almost, if it may only do so where Foust does.** The first version, tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous), is continuous and has plain corners. The current one draws after Foust and has a few single instants where the line changes its route.
+**Yes, if the line may cross a beam anywhere. Almost, if it may only do so where Foust does.** The first version, tagged [`continuous`](https://github.com/chelokot/one-line-box/tree/continuous), is continuous and has plain corners. The current one draws after Foust and has single instants where the line changes its route.
 
 ![The first, plain version](images/continuous.gif)
 
@@ -32,21 +61,24 @@ Foust never cuts a passage through a beam. He joins faces only where a hidden be
 
 With honest joints a face can only be attached at a crossing. When the box turns far enough, it has to change from one crossing to another, and there is nothing to slide along in between. This is an argument and not a formal proof. The program picks that moment so that both gaps are just touching, which makes the picture almost the same before and after, although the line runs through it in a different order. The strokes on an edge also swap at one instant when a side turns edge-on.
 
-| | plain | after Foust, before | after Foust, now |
+| 48 steps of 0.3° around the turn | JavaScript | first Rust version | now |
 |---|---|---|---|
-| One line | 2159 of 2160 frames | 1500 of 1500 angles | 1500 of 1500 angles spread over the sphere |
-| Steps of 0.3° with a jump above 2 units | 0 | 57 of 200 | 4 of 420 |
-| Largest jump found | 1.06 units | 36 units | 13 units |
-| Points that tremble | 1.7% | 13.6% | 4.6% |
-| Trained critic, lower is better | not measured | 0.68 | 0.65 |
+| One line | checked on 1500 angles | proven | proven |
+| Steps with a jump above 2 units | 26 | 45 | 34 |
+| Steps with a jump above 5 units | 11 | 41 | 11 |
+| Steps with a jump above 10 units | 2 | 9 | 4 |
+| Largest jump | 20.9 units | 22.3 units | 21.2 units |
+| Trained critic, lower is better | 0.67 | 0.67 | 0.68 |
 
-A point trembles when its motion changes by more than 1 unit from one 60 fps frame to the next. The two larger of the jumps that are left happen at the moment a face turns out of view.
+A jump is what is left when the step is halved twelve times and the line still moves. The box is about 500 units wide. An earlier version of this page claimed 4 jumps in 420 steps. That check was too loose, and [`critic/jumps.py`](critic/jumps.py) replaces it.
+
+In the 24 steps looked at one by one, what is left above 3 units is the line changing its route at a crossing, or strokes swapping when a side turns edge-on. The smaller ones are the grid: the end of a thin gap moves by a whole cell. In the tumbling film one such swap is visible as a flash of a single frame.
 
 ## Is it as good as Foust?
 
 **No, but it got much closer.** Two critics were built to answer this without mercy.
 
-- **A trained critic** learned his hand from 25 of his other works and then had to tell small patches of his box from patches of mine. 1.0 means it always can, 0.5 means it is guessing. It went from **0.94 to 0.65**, the last number on angles never used for tuning.
+- **A trained critic** learned his hand from 25 of his other works and then had to tell small patches of his box from patches of mine. 1.0 means it always can, 0.5 means it is guessing. It went from **0.94 to 0.68**, the last number on angles never used for tuning.
 - **A blind judge**, a fresh model each time, saw his box and mine shuffled, unlabelled, redrawn with the same pen. In nine rounds it was never fooled: his gets about 90% "drawn by a human", mine 4 to 7% in the last one. In that round my best view got 7/10 for beauty and 9/10 for reading as a 3D box, his got 8 and 8. The judge has not seen the current version yet.
 
 What still gives it away, in the judge's words: visible passages that only join loops, hidden beams ending in the same rounded cap, and corners that all follow one rule where Foust invents each one.
@@ -55,22 +87,24 @@ What still gives it away, in the judge's words: visible passages that only join 
 
 ## How it works
 
-- `box.js` draws one rotation out of four steps. `frame.js` projects the box. `bends.js` leans the strokes: at a corner the nearer beam wins and marches its chevrons right to the tip, the other one gives way. `ribbons.js` lays the beams and their crossings, and `links.js` decides which gaps are open there, so that everything hangs together as one tree. `strokes.js` draws the strokes.
-- `contour.js` turns them into a field, repairs what is still cut off, and traces the border. A border of one connected region cannot cross itself.
-- `film.js`, `sheet.js` draw films and still sheets. `scan.js`, `continuity.js`, `judge.js` look for second lines, jumps and missing edges.
-- `critic/` holds the critic and its [sources](critic/SOURCES.md).
-- `thread.js`, `original.js`, `replica.js` are the first study, the reproduction of one drawing.
+1. **Lay out.** `frame.rs` projects the box. `bends.rs` leans the strokes: at a corner the nearer beam wins and marches its chevrons right to the tip, the other one gives way. `ribbons.rs` and `links.rs` lay the beams and decide which gaps are open at the crossings. `strokes.rs` draws the strokes, and shakes bare edges a little, as a hand does.
+2. **Suggest.** `field.rs` turns this into areas of ink and paper, `pockets.rs` lets cut-off patches grow and shrink instead of popping, and `order.rs` lists the ink cells, the surest first.
+3. **Draw.** The proven kernel, `src/draw.bin`, takes that list and returns the line. Its source and proof are in `kernel/`.
+4. **Paint.** `paint.rs`, `film.rs`.
+
+`critic/` holds the critic, the check for jumps (`jumps.py`) and the [sources](critic/SOURCES.md).
 
 ```sh
-node sheet.js box.png 1 1600 322,-26
-node film.js turn.mp4 turn 16.6667 60 1080
+cargo run --release -- svg box.svg 322,-26
+cargo run --release -- film turn.mp4 turn 16.6667 60 1080
+cargo test --release
 ```
 
-Needs Node 24 and ffmpeg with `libopenh264`. No dependencies.
+Needs Rust, an x86-64 processor with AVX2, and ffmpeg with `libopenh264` for films. No other dependencies. The JavaScript version, with the first reproduction of one drawing, is at the tag [`javascript`](https://github.com/chelokot/one-line-box/tree/javascript).
 
 ## How it was done
 
-One afternoon and evening of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and twelve messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon, evening and night of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and seventeen messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -219,3 +253,29 @@ One afternoon and evening of [Claude Code](https://claude.com/claude-code) (Clau
 > why is all of it so slow. what language is it written in?  
 
 *Plain JavaScript. The drawing itself takes 0.02 s, the check that keeps it one line 0.25 s, the painting most of the rest of 0.42 s per frame.*
+
+### 01:16
+
+> are you fucking crazy. write it in rust to be at least 50x faster with lean proof that it always outputs single line without checing in runtime  
+
+### 01:17
+
+> or, if it's simpler for this goal, you can use rattle or blood. blood is a bit more production ready, but rattle is very good for proving things about executable at the bytes level. check it out, I've used it for my db in another session, it's very good. you can use that, I recommend it  
+
+### 01:21
+
+> and you can prove then also something about output line being continuous when depending on continous change of angle. probably not straightfowrad as technically we are working with finite precision numbers, but perphas you will come up with very strong clever result here  
+
+*Claude rewrites the program in Rust and the part that makes it one line in Rattle, with the proof. On the way it reports that straight edges are now really straight:*
+
+### 01:45
+
+> wait you are moving in the wrong direction ahahaha I was about to say that I want more wobbling for such straight segments, like in the reference  
+
+![Bare edges before and after](images/11-hand-wobble.png)
+
+### 02:04
+
+> btw is blood better here than rust? (for the same reasons why we use blood+rattle instead of rust+rattle for the db)? should be faster to iterate?  
+
+*Claude stays with Rust. A stricter check for jumps then finds two causes nobody had noticed, small white pockets that popped in and out and strokes born at full width. Both are fixed.*
