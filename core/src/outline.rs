@@ -407,7 +407,7 @@ impl Pencil {
         };
         // How much room there is between a place at some height in a stroke and a channel with its strokes.
         let beside = |stem: &Stem, p: Spot, high: Real| match (kind, stem.kind) {
-            (Kind::Back, Kind::Front) => stem.beside(p, Real::new(TALL[Kind::Front as usize] + OVER)) - slack,
+            (Kind::Back, Kind::Front) => stem.beside(p, Real::new(TALL[Kind::Front as usize])) - slack,
             // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
             (Kind::Front, Kind::Back) => {
                 let [channel, strokes] = [0.0, TALL[Kind::Back as usize]].map(|tall| stem.beside(p, Real::new(tall)) - slack);
