@@ -84,4 +84,4 @@ pub const CLEAR: f64 = 2.3;
 /// So much of a stroke is free to be close to what is next to it on the way.
 pub const FREE: f64 = 3.0;
 /// With less of the way than this between them, two strands are next to each other.
-pub const NEXT: f64 = 5.0;
+pub const NEXT: f64 = 8.0;

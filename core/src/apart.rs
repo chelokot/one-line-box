@@ -75,7 +75,8 @@ impl Zone {
 
 /// A side of the way between two corners of it.
 struct Side {
-    piece: Piece,
+    from: Spot,
+    run: Spot,
     /// How far along the whole way it begins and ends.
     ways: [Real; 2],
     zone: Zone,
@@ -84,12 +85,21 @@ struct Side {
     strokes: Vec<Stood>,
 }
 
+impl Side {
+    /// What lies between two places on it.
+    fn piece(&self, ways: [Real; 2]) -> Piece {
+        let [from, to] = ways.map(|way| self.from.go(self.run, way));
+        Piece::new(from, to, Spot::ZERO)
+    }
+}
+
 /// A stroke, and what is known about it before the others are looked at.
 struct Stood {
     at: usize,
     long: Real,
-    /// Where on the whole way it stands.
+    /// Where on the whole way the middle of it stands, and how far it goes to both sides from there.
     way: Real,
+    wide: Real,
     /// The whole stroke, and what is left of it above its foot.
     pieces: [[Piece; 2]; 2],
     zone: Zone,
@@ -107,7 +117,8 @@ impl Stroke {
     }
 
     fn stood(&self, at: usize, from: Spot, way: Real) -> Stood {
-        let side = Spot::ZERO.go(self.row.run, self.row.pitch * 0.25);
+        let wide = self.row.pitch * 0.25;
+        let side = Spot::ZERO.go(self.row.run, wide);
         let place = |high: Real| self.row.place(self.x + self.row.sway(high), high);
         let up = |far: Real| self.foot + if self.hangs { -far } else { far };
         let pieces = [Real::ZERO, self.long.min(FREE)].map(|from| {
@@ -116,7 +127,7 @@ impl Stroke {
             [Piece::new(place(low), place(knee), side), Piece::new(place(knee), place(high), side)]
         });
         let zone = self.around().into_iter().map(Zone::new).reduce(Zone::with).unwrap();
-        Stood { at, long: self.long, way: way + (place(self.foot) - from).norm(), pieces, zone }
+        Stood { at, long: self.long, way: way + (place(self.foot) - from).norm(), wide, pieces, zone }
     }
 }
 
@@ -130,12 +141,25 @@ fn share(apart: Real) -> Real {
 }
 
 impl Stood {
-    /// How long it may be next to something with some of the way between them. Its foot may be close to what is next to it on the way.
+    /// How long it may be next to a side. Its foot may be close to what is next to it on the way.
     ///
-    /// A stroke that is born changes nothing for the others: it is a part of its side, and there is as much of the way to it as to that side.
-    fn left(&self, other: &[Piece], between: Real) -> Real {
-        let [whole, above] = [0, 1].map(|n| least(&self.pieces[n], other));
-        let far = ((between - NEXT) * (1.0 / FREE)).ramp();
+    /// Only places count here, so it is all the same how the way is cut into sides.
+    fn beside(&self, side: &Side, all: Real) -> Real {
+        let above = least(&self.pieces[1], &[side.piece([Real::ZERO, side.ways[1] - side.ways[0]])]);
+        // The way is closed, so it leads on to the stroke from both ends.
+        let far = [Real::ZERO, all].into_iter().filter_map(|turn| {
+            let ways = [(side.ways[0] + turn).max(self.way + NEXT), (side.ways[1] + turn).min(self.way + all - NEXT)];
+            (ways[1] - ways[0]).grows(|| Some(side.piece(ways.map(|way| way - turn - side.ways[0]))))
+        });
+        let whole = far.map(|piece| least(&self.pieces[0], &[piece])).fold(Real::new(FAR), Real::min);
+        self.long.min(FREE).mix(self.long, share(above)).min(self.long * share(whole))
+    }
+
+    /// How long it may be next to another stroke. One that is born changes nothing: it is a place on its side, and counts no more than that.
+    fn next_to(&self, other: &Stood, all: Real) -> Real {
+        let [whole, above] = [0, 1].map(|n| least(&self.pieces[n], &other.pieces[0]));
+        let between = (self.way - other.way).abs();
+        let far = ((between.min(all - between) - other.wide - NEXT) * (1.0 / FREE)).ramp();
         self.long.min(FREE).mix(self.long, share(above)).min(self.long.mix(self.long * share(whole), far))
     }
 }
@@ -154,7 +178,7 @@ fn walk(steps: &[Step]) -> Vec<Side> {
                 sides.extend(long.grows(|| {
                     let zone = Zone::new(begin).with(Zone::new(*to));
                     let around = strokes.iter().map(|stroke| stroke.zone).fold(zone, Zone::with);
-                    Some(Side { piece: Piece::new(begin, *to, Spot::ZERO), ways: [way, way + long], zone, around, strokes })
+                    Some(Side { from: begin, run: (*to - begin).unit(), ways: [way, way + long], zone, around, strokes })
                 }));
                 (way, from) = (way + long, Some(*to));
             }
@@ -169,18 +193,16 @@ fn walk(steps: &[Step]) -> Vec<Side> {
 pub fn apart(steps: Vec<Step>) -> Vec<Point> {
     let sides = walk(&steps);
     let all = sides[sides.len() - 1].ways[1];
-    let around = |way: Real| way.abs().min(all - way.abs());
-    let between = |stroke: &Stood, side: &Side| around(stroke.way - side.ways[0]).min(around(stroke.way - side.ways[1]));
     let mut long: Vec<Real> = steps.iter().map(|step| if let Step::Stroke(stroke) = step { stroke.long } else { Real::ZERO }).collect();
     for (n, own) in sides.iter().enumerate() {
+        // Its own side is never in the way: more than `NEXT` from its foot a stroke that leans is already high above it.
         for other in (0..sides.len()).filter(|&m| m != n).map(|m| &sides[m]).filter(|other| own.around.meets(&other.around)) {
             for stroke in own.strokes.iter().filter(|stroke| stroke.zone.meets(&other.around)) {
-                let between = between(stroke, other);
                 if stroke.zone.meets(&other.zone) {
-                    long[stroke.at] = long[stroke.at].min(stroke.left(&[other.piece], between));
+                    long[stroke.at] = long[stroke.at].min(stroke.beside(other, all));
                 }
                 for next in other.strokes.iter().filter(|next| stroke.zone.meets(&next.zone)) {
-                    long[stroke.at] = long[stroke.at].min(stroke.left(&next.pieces[0], between));
+                    long[stroke.at] = long[stroke.at].min(stroke.next_to(next, all));
                 }
             }
         }
