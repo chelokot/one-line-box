@@ -16,7 +16,7 @@ pub fn outline(m: &Matrix) -> Vec<Point> {
 pub fn sharp(m: &Matrix) -> Vec<Point> {
     let frame = Frame::new(m);
     let rims = frame.silhouette();
-    let mut trees: Vec<Tree> = (0..8).filter_map(|v| front_tree(&frame, &rims, v)).collect();
+    let mut trees: Vec<Tree> = (0..24).filter_map(|n| front_tree(&frame, &rims, n / 3, n % 3)).collect();
     let fronts = fronts(&frame);
     let behind = (0..6).filter(|&f| frame.shows[f]).flat_map(|f| (0..8).filter(move |&u| face(u, f / 2) == f).map(move |u| (f, u)));
     trees.extend(behind.filter_map(|(f, u)| back_tree(&frame, &rims, &fronts, f, u)));
@@ -199,14 +199,14 @@ impl Pencil {
         let (far_s, begin, rim) = lips(open_s, out_s, -out_s.left());
         let (far_e, end, end_rim) = lips(open_e, out_e, out_e.left());
         let (s_out, e_out) = (open_s.go(out_s, far_s), open_e.go(out_e, far_e));
-        let pull = |p: Spot, far: Real| p.go(out, short.min(far).max(far.min(0.0)));
+        let pull = |p: Spot, far: Real, slant: Real| p.go(out, (short - slant).min(far).max(far.min(0.0)));
         // The wall of a branch begins on its own line.
         let back = |p: Spot, wall: Spot, along: Spot, share: Real| p.mix(wall.go(along, (p - wall).dot(along)), share);
-        let [ends_s, ends_e] = [s.map(|s| pull(s, far_s).mix(s_out, slid)), e.map(|e| pull(e, far_e).mix(e_out, slid))];
+        let [ends_s, ends_e] = [s.map(|s| pull(s, far_s, tree.slant[0]).mix(s_out, slid)), e.map(|e| pull(e, far_e, tree.slant[1]).mix(e_out, slid))];
         let s = [ends_s[0], back(back(ends_s[1], s[1], two.along, b), s[1], one.along, a)];
         let e = [back(back(ends_e[0], e[0], one.along, a), e[0], two.along, b), ends_e[1]];
         let base = tree.tip();
-        self.stems[trunk].slant = [s[0], e[1]].map(|p| ((p - self.stems[trunk].from).dot(self.stems[trunk].run) - self.stems[trunk].long).max(0.0));
+        self.stems[trunk].slant = [(s[0], 0), (e[1], 1)].map(|(p, side)| ((p - self.stems[trunk].from).dot(self.stems[trunk].run) - self.stems[trunk].long).max(tree.slant[side].min(0.0)));
         // Without branches the trunk ends here, and otherwise it does not reach any further.
         let ending = self.hem(s[0], e[1], -out, tree.trunk.cap);
         let (s, e) = (s.map(|p| p.go(ending.from - s[0], 1.0)), e.map(|p| p.go(ending.to - e[1], 1.0)));

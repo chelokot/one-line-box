@@ -48,7 +48,11 @@ pub const STEEP: f64 = 8.0;
 pub const GROW: f64 = 70.71;
 /// How thick a face has to look for channels on it, for a channel to its third side, and for channels behind it.
 pub const THIN: f64 = 13.3;
-pub const SLID: f64 = 7.67;
+pub const SLID: f64 = 1.1;
+/// How much thicker it looks from the moment when a channel begins to close at an end until it is closed,
+/// and how long it stays closed there, until another channel comes from the outside.
+pub const SHUT: f64 = 2.5;
+pub const STAY: f64 = 3.0;
 pub const SUNK: f64 = 13.22;
 pub const OPEN: f64 = 53.4;
 /// How long before a channel opens the strokes begin to make room for it.

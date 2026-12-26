@@ -136,11 +136,6 @@ impl Frame {
         self.at[v ^ 1 << axis] - self.at[v]
     }
 
-    /// Whether all three faces at a corner are turned to the eye.
-    pub fn is_near(&self, v: usize) -> bool {
-        (0..3).all(|axis| self.shows[face(v, axis)])
-    }
-
     /// How the two halves of the strokes lean that grow along `normal` from an edge on the line through `foot` along `run`.
     ///
     /// The first half runs along the edges that leave the face behind the strokes, and the second one along the face.
@@ -219,20 +214,21 @@ impl Frame {
         (self.seen[face(v, j)].min(self.seen[face(v, k)]) - THIN - (third * (1.0 / THIN)).ramp() * SLID) * GROW
     }
 
-    /// The edge at the corner nearest to the eye that nothing behind the box crosses.
-    pub fn trunk(&self, v: usize) -> usize {
-        let at = [0, 1, 2].map(|axis| self.crossing(v, axis).at);
-        (1..3).fold(0, |best, axis| if (at[best] - at[axis]).passes(Wall::Trunk) { axis } else { best })
+    /// One for the edge at the corner nearest to the eye that nothing behind the box crosses, and zero for the others.
+    /// It is zero for all of them when the far corner passes behind an edge.
+    pub fn is_open(&self, v: usize, axis: usize) -> Real {
+        let [own, one, two] = [axis, others(axis)[0], others(axis)[1]].map(|axis| self.crossing(v, axis).at);
+        ((one.min(two) - own) * (1.0 / PLUG)).ramp()
     }
 
     /// Where the channel along an edge in front is closed, as a way from `v`, told by what is behind it there.
     fn closed_near(&self, v: usize, axis: usize, crossing: &Crossing) -> Real {
-        if self.is_near(v) && axis == self.trunk(v) {
-            return self.edge(v, axis).norm() + PLUG;
-        }
         let least = (0..3).map(|i| self.seen[face(v, i)]).fold(Real::new(FAR), Real::min);
         let shut = ((least - THIN) * 0.1 + 1.0).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft());
-        (crossing.at * (Real::new(1.0) - shut)).max(self.hub(v, Kind::Front) - PLUG / 2.0)
+        // While the face at the end turns to the eye, a channel can open there no longer, and through another edge not yet.
+        let own = self.seen[face(v, axis)] - THIN;
+        let turns = (own * (1.0 / SHUT) + 1.0).ramp() * ((-own + STAY) * (1.0 / SHUT) + 1.0).ramp();
+        (crossing.at * (Real::new(1.0) - shut.max(turns))).max(self.hub(v, Kind::Front) - PLUG / 2.0)
     }
 
     /// Where the channel along an edge in front is closed, as a way from `v`,

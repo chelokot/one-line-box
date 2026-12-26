@@ -14,8 +14,6 @@ pub struct Real(f64);
 pub enum Wall {
     /// A face turns away from the eye.
     Face,
-    /// The far corner passes behind an edge in front, and another edge there becomes the one that nothing crosses.
-    Trunk,
     /// A ray leaves through a corner of the silhouette.
     ExitSide,
     /// Which mouth comes first on the way around.

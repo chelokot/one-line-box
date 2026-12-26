@@ -83,6 +83,8 @@ pub struct Tree {
     pub half: Real,
     pub sure: Real,
     pub trunk: Way,
+    /// How much further in its left and its right wall reach.
+    pub slant: [Real; 2],
     /// In the order in which the way around the tree meets them.
     pub branches: [Branch; 2],
 }
@@ -125,16 +127,19 @@ impl Branch {
 }
 
 impl Tree {
-    /// A channel is as wide as it is long until it has its full width. The box ends `far` from the joint on the way out.
-    fn grow(self, far: Real) -> Option<Tree> {
-        let Tree { reach, short, branches, .. } = self;
-        let deep = ((reach - 12.0) * (1.0 / 12.0)).ramp();
-        let trunk = deep * (far - short).min(far) - (Real::new(1.0) - deep) * ROOM;
-        let long = trunk.max(trunk.max(0.0) + branches[0].long.max(branches[1].long));
+    /// How far it goes in, if the box ends `far` from the joint on the way out.
+    fn long(&self, far: Real) -> Real {
+        let deep = ((self.reach - 12.0) * (1.0 / 12.0)).ramp();
+        let trunk = deep * (far - self.short).min(far) - (Real::new(1.0) - deep) * ROOM;
+        trunk.max(trunk.max(0.0) + self.branches[0].long.max(self.branches[1].long))
+    }
+
+    fn grow(self, long: Real) -> Option<Tree> {
         (long + ROOM).grows(|| Some(self.grown(long)))
     }
 
     /// The same tree when it is so long, with everything it needs to know about its branches.
+    /// A channel is as wide as it is long until it has its full width.
     fn grown(self, long: Real) -> Tree {
         let Tree { out, reach, short, branches, .. } = self;
         // On its way in from the outside it is never more than twice as long as it has grown.
@@ -153,7 +158,8 @@ impl Tree {
             rank.max(self.trunk.rank.mix(branch.way.rank, branch.straight(out) * (branch.long * (1.0 / EASE)).ramp()))
         });
         let trunk = Way { rank, ..self.trunk };
-        Tree { trunk, half: (long * 0.5).clamp(0.0, WIDE), sure: (long * (1.0 / ROOM) + 1.0).ramp(), short, branches, ..self }
+        let slant = self.slant.map(|slant| slant.max(long.max(0.0) * -0.5).min(long.max(0.0) * STEEP));
+        Tree { trunk, slant, half: (long * 0.5).clamp(0.0, WIDE), sure: (long * (1.0 / ROOM) + 1.0).ramp(), short, branches, ..self }
     }
 
     /// Where the trunk ends.
@@ -260,55 +266,40 @@ pub fn fronts(frame: &Frame) -> Vec<Stem> {
     edges.filter_map(stem).collect()
 }
 
-/// The channels along the edges in front that meet at a corner.
+/// The channel along an edge in front that opens to the outside at one of its ends and goes in to the corner `v` at the other one.
 ///
-/// At the corner nearest to the eye they open to the outside along the edge that nothing behind the box crosses.
-/// At the other corners there is one channel, and it opens right there.
-pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize) -> Option<Tree> {
-    let seen: [Real; 3] = std::array::from_fn(|axis| frame.seen[face(v, axis)]);
-    let is_near = frame.is_near(v);
-    let hidden: Vec<usize> = (0..3).filter(|&axis| !frame.shows[face(v, axis)]).collect();
-    let trunk = match hidden[..] {
-        [] => frame.trunk(v),
-        [axis] => axis,
-        _ => return None,
-    };
-    let grown: [Real; 3] = std::array::from_fn(|axis| frame.grown(v, axis));
-    let most = grown.into_iter().fold(Real::new(-FAR), Real::max);
-    let runs: [Spot; 3] = std::array::from_fn(|axis| frame.edge(v, axis).unit());
-    // It has turned to its edge before anything makes room for it there.
-    let slid = |seen: Real| ((seen - THIN) * (1.0 / (SLID - ROOM / GROW))).soft();
-    let along_trunk = Spot::ZERO.go(runs[trunk], seen.into_iter().fold(Real::new(1.0), |all, seen| all * slid(seen)));
-    let out = (0..3).fold(along_trunk, |out, axis| out.go(runs[axis], slid(seen[axis]) - 1.0)).unit();
+/// It ends where the one from the other side does. But if nothing behind the box crosses this edge, and `v` is the corner nearest to the eye,
+/// it goes on there into the other two edges.
+pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize, axis: usize) -> Option<Tree> {
+    // There is no outside where the face at the end is turned to the eye. By then the channel from the other side has come up to there.
+    let grown = frame.grown(v, axis).min((-frame.seen[face(v ^ 1 << axis, axis)] + THIN) * (3.0 * GROW) + PLUG * 1.5);
+    (grown + ROOM).grows(|| Some(()))?;
+    let way = |axis: usize| Way { edge: Edge { v, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: frame.wide(Edge { v, axis }, Kind::Front), cap: None };
+    let edge = frame.edge(v, axis);
+    let (out, whole) = (edge.unit(), edge.norm());
     let [reach, far] = [0.0, HAIR].map(|inside| exit(rims, frame.at[v], out, inside));
     let hub = frame.hub(v, Kind::Front);
-    let way = |axis: usize, rank: Real| Way { edge: Edge { v, axis }, along: Real::new(1.0), rank, wide: frame.wide(Edge { v, axis }, Kind::Front), cap: None };
-    let branch = |axis: usize, most: Real| {
-        let (closed, slant) = frame.closed(v, axis);
+    let goes_on = frame.is_open(v, axis) * ((frame.seen[face(v, axis)] - THIN) * (1.0 / SHUT)).ramp();
+    let alone = Real::new(1.0) - goes_on;
+    let others = others(axis).map(|axis| (axis, frame.closed(v, axis)));
+    // While all channels are closed next to the corner, none of them goes on there.
+    let open = goes_on * ((others[0].1.0.max(others[1].1.0) - (hub - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
+    let most = grown.min(grown * STEEP).max(-ROOM).min(far + AWAY);
+    let branches = others.map(|(axis, (closed, slant))| {
+        let grown = frame.grown(v, axis);
         let closed = closed - PLUG / 2.0;
-        let long = closed.min(grown[axis]).min((most - far) * STEEP);
-        let slant = slant.map(|slant| slant.min((grown[axis] - long).max(0.0)));
-        Branch { along: runs[axis], long, closed, slant, way: way(axis, Real::new(RANK[axis])) }
-    };
-    let arms = others(trunk);
-    let (most, shut, branches) = if is_near {
-        let closed = arms.map(|axis| frame.closed(v, axis).0);
-        // While all channels are closed next to the corner, any of them could be the trunk,
-        // so then it is no longer than it would be as a branch, and makes room for itself no earlier.
-        let shut = Real::new(1.0) - ((closed[0].max(closed[1]) - (hub - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
-        let most = most.min(far + AWAY).mix(grown[trunk].min(grown[trunk] * STEEP).max(-ROOM).min(far + AWAY), shut);
-        (most, shut, arms.map(|axis| branch(axis, most)))
-    } else {
-        let alone = branch(trunk, most);
-        (most, Real::ZERO, [alone, Branch { along: runs[arms[0]], long: Real::new(-FAR), ..alone }])
-    };
-    let short = (far - most).max(shut * hub);
-    // The same from both ends of an edge.
-    let along = (0..3).fold(Real::new(1.0), |all, axis| all * slid(frame.seen[2 * axis].max(frame.seen[2 * axis + 1])));
-    let own = way(trunk, Real::new(1.0).mix(RANK[trunk], along));
-    let inward = Way { along, wide: own.wide.map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), ..own };
-    let trunk = if is_near { Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], ..inward } } else { inward };
-    Tree { kind: Kind::Front, joint: frame.at[v], out, reach, short, half: Real::ZERO, sure: Real::ZERO, trunk, branches }.grow(far)
+        let long = closed.min(grown).min((most - far) * STEEP) - alone * FAR;
+        Branch { along: frame.edge(v, axis).unit(), long, closed, slant: slant.map(|slant| slant.min((grown - long).max(0.0))), way: way(axis) }
+    });
+    let (end, slant) = frame.closed(v, axis);
+    let long = (-end + whole - PLUG / 2.0).min(grown).min((grown - (far - whole)) * STEEP);
+    let slant = [slant[1], slant[0]].map(|slant| (-slant).min((grown - long).max(0.0)) * alone);
+    let short = (whole - long).mix((far - most).max((Real::new(1.0) - open) * hub), goes_on);
+    let inward = way(axis);
+    let trunk = Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], ..inward };
+    let tree = Tree { kind: Kind::Front, joint: frame.at[v], out, reach, short, half: Real::ZERO, sure: Real::ZERO, trunk, slant, branches };
+    let long = long.mix(tree.long(far), goes_on);
+    tree.grow(long)
 }
 
 /// The channels along the edges behind that meet at a corner, for a face `f` in front of them and the corner `u` of that face before it.
@@ -376,5 +367,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let alone = (branches[0].long.max(branches[1].long) * (-1.0 / 12.0)).ramp();
     let along = glide(deep[0]) * glide(deep[1]);
     let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), wide: frame.wide(Edge { v: u, axis: p }, Kind::Back).map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
-    Tree { kind: Kind::Back, joint: at[w], out, reach, short: reach - trunk, half: Real::ZERO, sure: Real::ZERO, trunk: way, branches }.grow(far)
+    let tree = Tree { kind: Kind::Back, joint: at[w], out, reach, short: reach - trunk, half: Real::ZERO, sure: Real::ZERO, trunk: way, slant: [Real::ZERO; 2], branches };
+    let long = tree.long(far);
+    tree.grow(long)
 }

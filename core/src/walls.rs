@@ -1,46 +1,31 @@
 //! Why the line never jumps.
 //!
 //! Everything that depends on the angle is a `Real`, and all that the program can do with a `Real` is continuous,
-//! except to ask on which side of a [`Wall`] it is. So the line can jump nowhere but at the walls.
-//! Below is for each of them why both sides draw the same line right at the wall,
-//! and a test that looks for walls of every kind, goes as close to them as numbers can, and compares both lines.
+//! except to ask on which side of a [`Wall`] it is, and to leave out what has shrunk to nothing. So the line can jump nowhere but there.
+//! Below is for each of these places why both ways draw the same line right where they part,
+//! and a test that looks for places of every kind, goes as close to them as numbers can, and compares both lines.
 use crate::measure::{apart, compose, on_all_processors, random, random_view, rotation};
 use crate::outline::sharp;
-use crate::real::{DECIDED, Wall};
+use crate::real::{Fork, TAKEN, Wall};
 use crate::vector::{Matrix, Point, minus, norm};
 use std::collections::BTreeMap;
 
-const WALLS: [Wall; 14] = [
+const FORKS: [Fork; 7] = [
     // The face looks like a piece of a line, with all of its corners on it. The silhouette is the same line on both sides,
     // no channel is next to so thin a face, and the strokes on that line are told by the line and not by its edges.
-    Wall::Face,
-    // The far corner is right behind an edge in front. Then all channels in front are closed next to the near corner,
-    // and the one that opens is as long as the one that is about to open instead, and makes as much room for itself.
-    Wall::Trunk,
-    // Both edges behind begin in the same place, and that is where they cross the edge in front.
-    Wall::Arm,
-    // The ray never reaches a side that it is parallel to, so it leaves through another one.
-    Wall::Exit,
+    Fork::At(Wall::Face),
     // The corner belongs to both sides.
-    Wall::ExitSide,
-    // Its weight is still zero.
-    Wall::Weight,
-    // The channel has no length and no width, and nothing makes room for it yet.
-    Wall::Grown,
-    // A branch turns to the other side of its channel only while it has no length.
-    Wall::Turn,
+    Fork::At(Wall::ExitSide),
     // Channels are apart from each other, so two of them begin in one place only when they have no width.
-    Wall::Mouth,
-    // The side has no length.
-    Wall::Side,
+    Fork::At(Wall::Mouth),
+    // The channel has no length and no width, and nothing makes room for it yet.
+    Fork::Grows,
+    // What is done for the first one shrinks to nothing while the next one comes up to it.
+    Fork::First,
+    // It is mixed in by its weight, and that is zero.
+    Fork::Counts,
     // The stroke has no length.
-    Wall::Stroke,
-    // Both edges stop the channel in the same place, and there it reaches for neither of them.
-    Wall::Blocker,
-    // The walls reach zero further.
-    Wall::Hem,
-    // The channel is as far as can be from reaching for this row.
-    Wall::RowSide,
+    Fork::Detour,
 ];
 
 /// How many walls are looked for, unless the variable `COUNT` says otherwise.
@@ -58,17 +43,17 @@ const MOMENT: f64 = 1e-10;
 /// The most units per degree. A jump by a hundredth of a unit within a [`MOMENT`] would be faster.
 const LIGHTNING: f64 = 1.5e6;
 
-fn decided(m: &Matrix) -> (Vec<Point>, Vec<(Wall, bool)>) {
-    DECIDED.take();
+fn decided(m: &Matrix) -> (Vec<Point>, Vec<(Fork, usize)>) {
+    TAKEN.take();
     let line = sharp(m);
-    (line, DECIDED.take())
+    (line, TAKEN.take())
 }
 
 /// Looks for a place where walls of two kinds meet: from one to the other and back, with smaller and smaller turns.
 /// The rarest jumps are there, where one wall is right only as long as the other one is far.
-fn at_walls(seed: usize) -> Vec<(Matrix, Wall, f64)> {
+fn at_walls(seed: usize) -> Vec<(Matrix, Fork, f64)> {
     let only = std::env::var("WALL").unwrap_or_default();
-    let walls: Vec<Wall> = WALLS.into_iter().filter(|wall| format!("{wall:?}").starts_with(&only)).collect();
+    let walls: Vec<Fork> = FORKS.into_iter().filter(|wall| format!("{wall:?}").starts_with(&only)).collect();
     let pair = [seed, seed / walls.len()].map(|n| walls[n % walls.len()]);
     let mut from = random_view(seed);
     let mut found = Vec::new();
@@ -83,11 +68,11 @@ fn at_walls(seed: usize) -> Vec<(Matrix, Wall, f64)> {
 }
 
 /// Turns the box a bit, finds a place in between where a decision of one kind changes, and compares the lines on both sides.
-fn at_a_wall(from: Matrix, wanted: Wall, most: f64, seed: usize) -> Option<(Matrix, Wall, f64)> {
+fn at_a_wall(from: Matrix, wanted: Fork, most: f64, seed: usize) -> Option<(Matrix, Fork, f64)> {
     let [.., far, side] = random(seed);
     let angle = side * std::f64::consts::TAU;
     let view = |turn: f64| compose(rotation([angle.cos(), angle.sin(), 0.0], turn), from);
-    let is_same = |one: &[(Wall, bool)], two: &[(Wall, bool)]| {
+    let is_same = |one: &[(Fork, usize)], two: &[(Fork, usize)]| {
         let [one, two] = [one, two].map(|all| all.iter().filter(|(wall, _)| *wall == wanted));
         one.eq(two)
     };
@@ -148,7 +133,7 @@ fn nothing_moves_like_lightning() {
 #[test]
 fn both_sides_of_every_wall_draw_the_same_line() {
     let count = std::env::var("COUNT").map_or(COUNT, |count| count.parse().unwrap());
-    let mut worst: BTreeMap<Wall, (usize, f64, Matrix)> = BTreeMap::new();
+    let mut worst: BTreeMap<Fork, (usize, f64, Matrix)> = BTreeMap::new();
     for (at, wall, jump) in on_all_processors(count / ROUNDS, at_walls).into_iter().flatten() {
         let entry = worst.entry(wall).or_insert((0, 0.0, at));
         entry.0 += 1;
