@@ -12,7 +12,7 @@ The idea and the style belong to [Tyler Foust](https://x.com/TylerFoust13), who 
 
 ## Why it never jumps
 
-There is no grid, no search and nothing that is remembered from the frame before. The line is one formula of the angle, about 1,800 lines of it, and it is built so that a jump has nowhere to hide:
+There is no grid, no search and nothing that is remembered from the frame before. The line is one formula of the angle, about 2,000 lines of it, and it is built so that a jump has nowhere to hide:
 
 1. **Numbers that depend on the angle have a type of their own**, `Real` in [`core/src/real.rs`](core/src/real.rs). The compiler lets you add, multiply, take the smaller one or fade from one to another. All of that is continuous. It does not let you write `if a < b`.
 2. **There is one exception, and only one: is this face of the box turned to the eye?** There used to be fourteen kinds of decisions: which edge a channel opens through, on which side of the outline a place lies, which of two openings comes first, and so on. I did not prove them one by one, I got rid of them. Every channel now opens at its own end of its own edge, for example, so nobody has to choose.
@@ -40,7 +40,7 @@ Before and after, with a checker that knows nothing about walls ([`critic/jumps.
 
 **One closed line: always.** The program never collects pieces. It walks once around the box, turns into every channel and comes out again, and writes down the way.
 
-**It never touches itself: measured, not proven.** In @@VIEWS@@ random views the line crossed itself zero times, and the narrowest gap was @@GAP@@ units from middle to middle. In 99.9% of them it was at least @@GAP999@@. The pen is 1.56 units wide, so there was white between any two strands every single time. The box is about 500 units wide.
+**It never touches itself: half by construction, all of it measured, not proven yet.** The strokes, nearly all of the line, keep apart by a rule in [`core/src/apart.rs`](core/src/apart.rs): when two strokes of different rows come closer than 2.3 units, both get shorter, and at 1.8 units the parts that are too close are gone. A shorter stroke is a part of the longer one, so nothing else can get closer by that. This is not a check at the end that throws a bad line away, the rule fades in like everything else. What has no such rule yet is the bare way around the box and through the channels. In @@VIEWS@@ random views the line crossed itself zero times, and the narrowest gap was @@GAP@@ units from middle to middle. In 99.9% of them it was at least @@GAP999@@. The pen is 1.56 units wide, so there was white between any two strands every single time. The box is about 500 units wide.
 
 An earlier version had it the other way around. It grew ink cell by cell and [a proof in Rattle](https://github.com/chelokot/one-line-box/tree/rattle/kernel) guaranteed that the border was one line that never touches itself, but it jumped all the time and was six times slower. That version is at the tag [`rattle`](https://github.com/chelokot/one-line-box/tree/rattle).
 
@@ -89,6 +89,7 @@ The proved program, the same code from an ordinary Rust compiler, and the one in
 | `channel.rs` | the channels, where each opens and where it ends |
 | `row.rs` | how the strokes of a row stand and lean |
 | `outline.rs` | the walk around it all |
+| `apart.rs` | strokes that come too close to each other both give way |
 | `round.rs` | round corners |
 | `style.rs` | every number of the style |
 | `forks.rs`, `measure.rs` | the test that looks for jumps |

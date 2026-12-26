@@ -633,3 +633,13 @@ If everything is clean, I publish it myself and write the summary.
 > By the way about keeping the whole dialog in the repo. I was thinking in the readme. But I think it makes sense as a separate page. And where I write (or you) not in english, translate as exactly as possible to english. Keeping the style, vibe, grammar, ortography, choice of words as close as possible  
 >
 > So. And when we move the current one (I think quite fast), this will become the base for being able to prove that it's never less than 75% (and then the plan is to raise this %)
+
+**Claude, 19:56:**
+
+**THE CURRENT LINE COMPILED IN RATTLE ON THE FIRST TRY, WITHOUT A SINGLE EDIT.** On 2000 random rotations every bit of all points matched the version in Rust, and the speed is the same. So the part of the move that looked the longest already works. There are no proofs in this build yet, they are next.
+
+**A correction to there being no jumps in the tests.** On the short check there were none, but the long check of the new version found three rare jumps, the biggest one by 113 units (the box is about 500). The causes are found and fixed, the short check is clean again, the long one is running anew. I publish only after it.
+
+**About the old proofs, straight:** "the line never touches itself" was proven for the old program, which grew cell by cell. Today at 05:50 I threw it out for the sake of the formula without jumps, and this proof got lost together with it. I said so only in the README and in passing in the list of properties, and it should have been right away. It can't be moved over, the new formula needs a new one.
+
+The dialog has moved to a separate page in full, with my answers, the Russian is translated.
