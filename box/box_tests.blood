@@ -1,0 +1,49 @@
+namespace box
+
+/// Goes up and down so often, with this much between the middles of its strands, and back below them.
+fn comb(strands: u64, apart: f64) -> Vec<Point> {
+    let line: Vec<Point> = []
+    for n in 0..strands {
+        let x = n.to_f64() * apart
+        let ends = [Point { x, y: 0.0 }, Point { x, y: 100.0 }]
+        line.push(ends[n % 2])
+        line.push(ends[1 - n % 2])
+    }
+    line.push(Point { x: (strands - 1).to_f64() * apart, y: -50.0 })
+    line.push(Point { x: 0.0, y: -50.0 })
+    line
+}
+
+test "the gap is the distance between the strands" {
+    let found = order(comb(10, 3.0))
+    assert found.crossings == 0
+    assert (found.gap - 3.0).abs() < 0.000001
+}
+
+test "a line through itself crosses" {
+    let bow = [Point { x: 0.0, y: 0.0 }, Point { x: 90.0, y: 70.0 }, Point { x: 90.0, y: 0.0 }, Point { x: 0.0, y: 70.0 }]
+    assert order(bow).crossings == 1
+}
+
+test "a strand leaves as much ink as it is long and wide" {
+    let picture = Picture.new(1280, 1.0)
+    picture.draw([Point { x: -200.0, y: -90.0 }, Point { x: 210.0, y: 137.0 }])
+    let sum = 0.0
+    for cover in picture.pixels() { sum = sum + cover.to_f64() / 255.0 }
+    let ink = std.f64.hypot(410.0, 227.0) * PEN + std.f64.PI * PEN * PEN / 4.0
+    assert (sum / 4.0 / ink - 1.0).abs() < 0.01
+}
+
+test "short gaps are filled and long ones are not" {
+    let gaps = gaps_of(comb(9, 12.0))
+    let row = (50 + PAGE / 2) * PAGE + PAGE / 2
+    assert (gaps[row + 18].to_f64() / FINE - 12.0).abs() < 1.5
+    assert gaps[row - 6].to_u64() >= LONGEST
+}
+
+test "the figure fits itself" {
+    let view = orient(0.7, 0.5, 0.0)
+    let figure = figure(view)
+    let gaps = [if black == 1 { 0i16 } else { std.i16.MAX } for black in figure]
+    assert judge(gaps, figure).share == 1.0
+}

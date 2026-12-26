@@ -1,0 +1,29 @@
+namespace box
+
+/// How wide the page is, in units. Its middle is at zero.
+pub const SIDE: f64 = 640.0
+/// How wide the pen is.
+pub const PEN: f64 = 1.56
+
+@repr(C) @derive(Copy) pub struct Point { pub x: f64, pub y: f64 }
+
+fn Point.minus(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y } }
+fn Point.dot(p: Point, q: Point) -> f64 { p.x * q.x + p.y * q.y }
+fn Point.cross(p: Point, q: Point) -> f64 { p.x * q.y - p.y * q.x }
+fn Point.norm(p: Point) -> f64 { p.dot(p).sqrt() }
+
+/// The point after this one on a closed line.
+fn next(line: [Point], n: u64) -> Point { if n + 1 == line.len() { line[0] } else { line[n + 1] } }
+
+pub fn svg(line: [Point]) -> str {
+    let half = SIDE / 2.0
+    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 640\"><path fill=\"none\" stroke=\"#16161a\" stroke-width=\"1.56\" stroke-linejoin=\"round\" d=\""
+    for n in 0..line.len() {
+        text.push(if n == 0 { "M" } else { "L" })
+        std.text.push_f64(mut text, line[n].x + half, 2)
+        text.push(" ")
+        std.text.push_f64(mut text, line[n].y + half, 2)
+    }
+    text.push("Z\"/></svg>\n")
+    text
+}

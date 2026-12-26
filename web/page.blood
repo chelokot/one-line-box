@@ -1,0 +1,134 @@
+namespace web
+
+/// How fast it spins, in degrees per second, and how long it takes to draw the whole line.
+const SPIN: f64 = 21.6
+const TRACE_S: f64 = 12.0
+const LONGEST_STEP_S: f64 = 0.1
+
+pub extern service Page {
+    fn draws(view: [f64]) -> u32 = "page_draws";
+    fn points(mut points: [box.Point]) = "page_points";
+    fn paints(points: [box.Point], is_closed: u32) = "page_paints";
+    fn slides(slider: u32, value: f64, label: [u8]) = "page_slides";
+    fn presses(button: u32, is_on: u32) = "page_presses";
+    fn tells(words: [u8]) = "page_tells";
+    fn saves(name: [u8], text: [u8]) = "page_saves";
+    fn now() -> f64 = "page_now";
+}
+
+const YAW: u32 = 0
+const PITCH: u32 = 1
+const ROLL: u32 = 2
+const PEN: u32 = 3
+
+const SPINS: u32 = 0
+const TRACES: u32 = 1
+
+struct Desk {
+    /// Turn, tilt and roll in degrees, and how much of the line the pen has drawn, in percent.
+    sliders: [f64; 4],
+    is_spinning: bool,
+    is_tracing: bool,
+    is_stale: bool,
+    before_ms: f64,
+    view: Option<box.View>,
+    line: Vec<box.Point>,
+}
+
+fn one_if(is_so: bool) -> u32 { if is_so { 1 } else { 0 } }
+
+fn wrapped(degrees: f64) -> f64 { std.f64.rem_euclid(degrees, 360.0) }
+
+fn Desk.spins(mut desk: Desk, is_on: bool) needs { Page } {
+    desk.is_spinning = is_on
+    Page.presses(SPINS, one_if(is_on))
+}
+
+fn Desk.traces(mut desk: Desk, is_on: bool) needs { Page } {
+    desk.is_tracing = is_on
+    Page.presses(TRACES, one_if(is_on))
+}
+
+/// Draws the line if the box has turned. It begins at its highest point, where the pen starts.
+fn Desk.draws(mut desk: Desk) needs { Page } {
+    let radians = std.f64.PI / 180.0
+    let view = box.orient(desk.sliders[YAW] * radians, desk.sliders[PITCH] * radians, desk.sliders[ROLL] * radians)
+    if desk.view == Option.Some(view) { return }
+    desk.view = .Some(view)
+    let begun = Page.now()
+    let count = Page.draws(view.rows).to_u64()
+    let spent = Page.now() - begun
+    let points = Vec.filled(count, box.Point { x: 0.0, y: 0.0 })
+    Page.points(mut points)
+    let top: u64 = 0
+    for n in 0..count { if points[n].y < points[top].y { top = n } }
+    desk.line.clear()
+    for n in 0..count { desk.line.push(points[(top + n) % count]) }
+    Page.tells(std.bytes.of_str("1 line, drawn in ${std.text.fmt_f64_fixed(spent, 1)} ms."))
+}
+
+fn Desk.steps(mut desk: Desk, now_ms: f64) needs { Page } {
+    let passed = std.f64.min((now_ms - desk.before_ms) / 1000.0, LONGEST_STEP_S)
+    desk.before_ms = now_ms
+    if desk.is_spinning { desk.sliders[YAW] = wrapped(desk.sliders[YAW] + SPIN * passed) }
+    let moves = desk.is_spinning || desk.is_tracing
+    if desk.is_tracing {
+        desk.sliders[PEN] = std.f64.min(desk.sliders[PEN] + 100.0 * passed / TRACE_S, 100.0)
+        if desk.sliders[PEN] == 100.0 { desk.traces(false) }
+    }
+    if !moves && !desk.is_stale { return }
+    desk.is_stale = false
+    for slider in 0..4 {
+        let value = desk.sliders[slider]
+        Page.slides(slider.to_u32(), value, std.bytes.of_str("${std.text.fmt_f64_fixed(value, 0)}${if slider.to_u32() == PEN { "%" } else { "°" }}"))
+    }
+    desk.draws()
+    let share = desk.sliders[PEN] / 100.0
+    let count = (share * desk.line.len().to_f64()).round().to_u64()
+    Page.paints(desk.line.view_of()[0..count], one_if(share == 1.0))
+}
+
+fn Desk.saves(desk: Desk) needs { Page } {
+    let angles = [std.text.fmt_f64_fixed(desk.sliders[slider], 1) for slider in 0..3]
+    Page.saves(std.bytes.of_str("one-line-box ${std.text.join(angles, " ")}.svg"), std.bytes.of_str(box.svg(desk.line)))
+}
+
+@export("opens") pub fn opens() -> u64 {
+    std.hot.box_new(Desk { sliders: [322.0, -26.0, 0.0, 100.0], is_spinning: true, is_tracing: false, is_stale: true, before_ms: 0.0, view: .None, line: [] })
+}
+
+/// Something happened on the page: `kind` says what, and the numbers how much.
+@export("hears") pub fn hears(handle: u64, kind: u32, a: f64, b: f64) needs { Page } {
+    let desk = std.hot.box_take<Desk>(handle)
+    match kind {
+        0 => desk.steps(a),
+        1 => { desk.is_stale = true }
+        2 => {
+            let slider = a.to_u32()
+            desk.sliders[slider] = b
+            desk.is_stale = true
+            if slider == YAW { desk.spins(false) }
+            if slider == PEN { desk.traces(false) }
+        }
+        3 => {
+            let is_on = !desk.is_spinning
+            desk.spins(is_on)
+        }
+        4 => {
+            let is_on = !desk.is_tracing
+            desk.traces(is_on)
+            if is_on {
+                desk.spins(false)
+                desk.sliders[PEN] = 0.0
+            }
+        }
+        5 => desk.spins(false),
+        6 => {
+            desk.sliders[YAW] = wrapped(desk.sliders[YAW] + a)
+            desk.sliders[PITCH] = std.f64.clamp(desk.sliders[PITCH] - b, -90.0, 90.0)
+            desk.is_stale = true
+        }
+        _ => desk.saves(),
+    }
+    std.hot.box_put<Desk>(handle, move desk)
+}

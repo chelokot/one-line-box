@@ -4,10 +4,10 @@
 //! except to ask on which side of a [`Wall`] it is. So the line can jump nowhere but at the walls.
 //! Below is for each of them why both sides draw the same line right at the wall,
 //! and a test that looks for walls of every kind, goes as close to them as numbers can, and compares both lines.
-use crate::measure::{apart, on_all_processors, random, random_view};
+use crate::measure::{apart, compose, on_all_processors, random, random_view, rotation};
 use crate::outline::sharp;
 use crate::real::{DECIDED, Wall};
-use crate::vector::{Matrix, Point, compose, minus, norm, rotation};
+use crate::vector::{Matrix, Point, minus, norm};
 use std::collections::BTreeMap;
 
 const WALLS: [Wall; 14] = [

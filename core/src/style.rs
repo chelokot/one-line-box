@@ -1,9 +1,5 @@
-pub const SIDE: usize = 640;
 pub const HALF: [f64; 3] = [199.5, 126.0, 157.5];
 pub const CAMERA: f64 = 2000.0;
-/// How wide the pen is.
-#[cfg(target_arch = "x86_64")]
-pub const PEN: f64 = 1.56;
 
 /// From one stroke of a row to the next.
 pub const PITCH: f64 = 8.85;

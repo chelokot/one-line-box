@@ -2,7 +2,7 @@
 use crate::vector::*;
 
 /// How far the points of a round corner may lie from the exact curve, halfway between two of them.
-const NEAR: f64 = 0.02;
+const NEAR: f64 = 0.04;
 
 /// The closed line through these places with round corners:
 /// every place becomes the middle of all places up to `reach` before and after it on the line.

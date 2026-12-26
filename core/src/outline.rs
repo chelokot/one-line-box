@@ -379,7 +379,14 @@ impl Pencil {
                     let radius = long * 0.5 * (row.steepest() + 1.0);
                     (stem.least_beside(place(long * 0.5), radius, long.max(tallest)) - slack) * STEEP
                 };
-                let long = in_the_way.iter().fold(long, |long, (stem, sure)| {
+                // The same channel may be told twice, from both of its ends, so every channel shortens the stroke that would be there
+                // without any of them, and the shortest one counts. Nothing longer than `most` could be the shortest.
+                let least_of = |alone: Real, least: Real, sure: Real, limited: &dyn Fn(Real) -> Real| {
+                    let most = alone + (least - alone).over(sure, 1e-9);
+                    least.min(alone.mix(limited(most), sure))
+                };
+                let alone = long;
+                let long = in_the_way.iter().fold(alone, |least, (stem, sure)| {
                     // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
                     let room = |high: Real| {
                         match (kind, stem.kind) {
@@ -392,17 +399,19 @@ impl Pencil {
                             _ => stem.beside(place(high), taken(high, stem.kind, stem.rank)) - slack,
                         }
                     };
-                    let ends = |_| {
+                    let ends = |most: Real| {
                         let foot = Real::new(row.tall * 0.25);
                         let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
-                        free(tall, parts, long, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0))
+                        free(tall, parts, most, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0))
                     };
-                    long.mix(long.least(1, |_| clear(long, stem), ends), *sure)
+                    least_of(alone, least, *sure, &|most| most.least(1, |_| clear(most, stem), |_| ends(most)))
                 });
-                let long = self.hangs.iter().filter(|_| kind != Kind::Back).fold(long, |long, stem| {
+                let alone = long;
+                let long = self.hangs.iter().filter(|_| kind != Kind::Back).fold(alone, |least, stem| {
                     let sure = stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way));
                     let band = Real::new(TALL[Kind::Front as usize] + OVER);
-                    long.mix(long.least(1, |_| clear(long, stem), |_| free(tall, parts, long, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall))), sure)
+                    let ends = |most: Real| free(tall, parts, most, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall));
+                    least_of(alone, least, sure, &|most| most.least(1, |_| clear(most, stem), |_| ends(most)))
                 });
                 if long.passes(Wall::Stroke) {
                     strokes.extend(row.stroke(x, Real::ZERO, long));

@@ -1,0 +1,97 @@
+//! What the tests need: random views, and how far apart two lines are.
+use crate::vector::*;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::thread::{available_parallelism, scope};
+
+pub fn compose(m: Matrix, n: Matrix) -> Matrix {
+    std::array::from_fn(|at| (0..3).map(|k| m[at / 3 * 3 + k] * n[k * 3 + at % 3]).sum())
+}
+
+pub fn rotation(axis: [f64; 3], angle: f64) -> Matrix {
+    let length = axis.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let [x, y, z] = axis.map(|v| v / length);
+    let (s, c) = angle.sin_cos();
+    let k = 1.0 - c;
+    [
+        c + x * x * k, x * y * k - z * s, x * z * k + y * s,
+        y * x * k + z * s, c + y * y * k, y * z * k - x * s,
+        z * x * k - y * s, z * y * k + x * s, c + z * z * k,
+    ]
+}
+
+/// How far a place is from a piece of a line, and at which part of this piece it is nearest.
+fn far(p: Point, [a, b]: [Point; 2]) -> (f64, f64) {
+    let d = minus(b, a);
+    let share = clamp(dot(minus(p, a), d) / dot(d, d).max(1e-300), 0.0, 1.0);
+    (norm(minus(p, mix_point(a, b, share))), share)
+}
+
+/// A closed line as a way: where one is after walking so far along it.
+struct Walk<'a> {
+    line: &'a [Point],
+    ways: Vec<f64>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(line: &'a [Point]) -> Self {
+        let mut ways = vec![0.0];
+        for n in 0..line.len() {
+            ways.push(ways[n] + norm(minus(line[(n + 1) % line.len()], line[n])));
+        }
+        Walk { line, ways }
+    }
+
+    fn at(&self, way: f64) -> Point {
+        let way = way.rem_euclid(self.ways[self.line.len()]);
+        let n = self.ways.partition_point(|&before| before <= way).clamp(1, self.line.len()) - 1;
+        mix_point(self.line[n], self.line[(n + 1) % self.line.len()], (way - self.ways[n]) / (self.ways[n + 1] - self.ways[n]).max(1e-300))
+    }
+}
+
+/// How far from each other two walkers get that walk along two closed lines at the same speed,
+/// when they start where the lines are closest to each other.
+pub fn apart(one: &[Point], two: &[Point]) -> f64 {
+    let [from, to] = [one, two].map(Walk::new);
+    let near = |n: usize| {
+        let (away, share) = far(from.line[0], [two[n], two[(n + 1) % two.len()]]);
+        (away, to.ways[n] + share * (to.ways[n + 1] - to.ways[n]))
+    };
+    let starts: Vec<(f64, f64)> = (0..two.len()).map(near).collect();
+    let least = starts.iter().map(|start| start.0).fold(f64::MAX, f64::min);
+    // Both walk straight between these places, so nowhere else they are farther from each other.
+    let farthest = |ahead: f64| {
+        let ways = from.ways.iter().copied().chain(to.ways.iter().map(|way| way - ahead));
+        ways.map(|way| norm(minus(from.at(way), to.at(way + ahead)))).fold(0.0, f64::max)
+    };
+    starts.iter().filter(|start| start.0 < least + 1e-6).map(|start| farthest(start.1)).fold(f64::MAX, f64::min)
+}
+
+/// Four numbers from zero to one that look random, always the same for the same `seed`.
+pub fn random(seed: usize) -> [f64; 4] {
+    let mut state = (seed as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    std::array::from_fn(|_| {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    })
+}
+
+/// A view from a random side, every direction equally likely.
+pub fn random_view(seed: usize) -> Matrix {
+    let [yaw, height, ..] = random(seed);
+    compose(rotation([1.0, 0.0, 0.0], (2.0 * height - 1.0).asin()), rotation([0.0, 1.0, 0.0], yaw * std::f64::consts::TAU))
+}
+
+/// Does `count` jobs on all processors and returns what they found, in order.
+pub fn on_all_processors<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let workers = available_parallelism().map_or(1, |workers| workers.get());
+    let mut found: Vec<(usize, T)> = scope(|threads| {
+        let work = || std::iter::from_fn(|| Some(next.fetch_add(1, Relaxed)).filter(|&n| n < count)).map(|n| (n, job(n))).collect::<Vec<_>>();
+        let all: Vec<_> = (0..workers).map(|_| threads.spawn(work)).collect();
+        all.into_iter().flat_map(|thread| thread.join().unwrap()).collect()
+    });
+    found.sort_by_key(|found| found.0);
+    found.into_iter().map(|found| found.1).collect()
+}

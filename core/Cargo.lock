@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "one-line-box"
-version = "2.0.0"
+name = "one-line-core"
+version = "3.0.0"

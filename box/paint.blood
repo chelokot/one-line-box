@@ -1,0 +1,132 @@
+namespace box
+
+const LANES: u64 = 8
+const STEPS: [f32; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+const FULL: f32 = 255.0
+/// Added to a small number, it leaves the nearest whole number in the lowest bits.
+const ROUNDER: f32 = 12582912.0
+/// Takes the lowest byte of four numbers, to the first or to the second four places.
+const LOW: [u8; 16] = [0, 4, 8, 12, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128]
+const HIGH: [u8; 16] = [128, 128, 128, 128, 0, 4, 8, 12, 128, 128, 128, 128, 128, 128, 128, 128]
+
+const INK: [f32; 3] = [22.0, 22.0, 26.0]
+const PAPER: [f32; 3] = [253.0, 252.0, 249.0]
+
+/// How much ink lies on every pixel of a square page, from 0 to 255.
+pub struct Picture { size: u64, zoom: f32, cover: Vec<u8> }
+
+/// A straight piece of the line, on the page.
+@derive(Copy) struct Piece { x: f32, y: f32, along: f32, down: f32, share: f32, reach: f32 }
+
+@derive(Copy) struct Tone { paper: i32, slope: i32 }
+
+fn Tone.new(paper: f32, ink: f32) -> Tone {
+    Tone { paper: ((paper + 0.5) * 65536.0).to_i32(), slope: ((ink - paper) * 65536.0 / FULL).to_i32() }
+}
+
+fn Tone.at(tone: Tone, cover: i32) -> u8 { ((tone.paper + tone.slope * cover) >> 16).to_u8() }
+
+@inline(always)
+fn all(x: f32) -> simd<f32, 8> { std.simd.f32x8.splat(x) }
+
+@inline(always)
+fn to_share(v: simd<f32, 8>) -> simd<f32, 8> { std.simd.f32x8.min(std.simd.f32x8.max(v, all(0.0)), all(1.0)) }
+
+@inline(always)
+fn to_bytes(v: simd<f32, 8>) -> simd<u8, 16> {
+    let room: [u8; 32] = [0; 32]
+    (v + all(ROUNDER)).store(mut room, 0)
+    std.simd.u8x16.load(room, 0).swizzle(std.simd.u8x16.from_array(LOW)) | std.simd.u8x16.load(room, 16).swizzle(std.simd.u8x16.from_array(HIGH))
+}
+
+/// How much ink this piece leaves on eight pixels in a row, and nothing on the eight after them.
+@inline(always)
+fn Piece.ink(piece: Piece, x: f32, y: f32) -> simd<u8, 16> {
+    let across = all(x - piece.x) + std.simd.f32x8.from_array(STEPS)
+    let below = all(y - piece.y)
+    let share = to_share(across.fma(all(piece.along), below * all(piece.down)) * all(piece.share))
+    let aside = all(-piece.along).fma(share, across)
+    let under = all(-piece.down).fma(share, below)
+    let away = aside.fma(aside, under * under).sqrt()
+    to_bytes(to_share(all(piece.reach) - away) * all(FULL))
+}
+
+/// The page is as wide as `margin` times the page of the line.
+pub fn Picture.new(size: u64, margin: f32) -> Picture {
+    Picture { size, zoom: size.to_f32() / (SIDE.to_f32() * margin), cover: Vec.zeroed_u8(size * size + LANES) }
+}
+
+pub fn Picture.draw(mut picture: Picture, line: [Point]) {
+    let count = picture.cover.len()
+    picture.cover.clear()
+    picture.cover.resize_u8(count, 0)
+    let (zoom, shift) = (picture.zoom, picture.size.to_f32() / 2.0 - 0.5)
+    for n in 0..line.len() {
+        let (from, to) = (line[n], next(line, n))
+        picture.lay(from.x.to_f32() * zoom + shift, from.y.to_f32() * zoom + shift, to.x.to_f32() * zoom + shift, to.y.to_f32() * zoom + shift)
+    }
+}
+
+@inline
+fn Picture.lay(mut picture: Picture, x: f32, y: f32, to_x: f32, to_y: f32) {
+    let size = picture.size
+    let reach = PEN.to_f32() / 2.0 * picture.zoom + 0.5
+    let (along, down) = (to_x - x, to_y - y)
+    let piece = Piece { x, y, along, down, share: 1.0 / std.f32.max(along * along + down * down, 0.000000000001), reach }
+    let left = (std.f32.min(x, to_x) - reach).to_u64()
+    let right = std.num.min((std.f32.max(x, to_x) + reach).to_u64() + 1, size)
+    let top = (std.f32.min(y, to_y) - reach).to_u64()
+    let bottom = std.num.min((std.f32.max(y, to_y) + reach).to_u64() + 1, size)
+    let cover = picture.cover.view_of_mut()
+    for row in top..bottom {
+        let column = left
+        while column < right {
+            let start = std.num.min(column, size - LANES)
+            let at = row * size + start
+            std.simd.u8x16.max(std.simd.u8x16.load(cover, at), piece.ink(start.to_f32(), row.to_f32())).store(mut cover, at)
+            column = column + LANES
+        }
+    }
+}
+
+pub fn Picture.pixels(picture: Picture) -> [u8] { picture.cover.view_of()[0..picture.size * picture.size] }
+
+/// Red, green and blue of every pixel.
+pub fn Picture.rgb(picture: Picture) -> Vec<u8> {
+    let tones = [Tone.new(PAPER[0], INK[0]), Tone.new(PAPER[1], INK[1]), Tone.new(PAPER[2], INK[2])]
+    let bytes = Vec.with_capacity<u8>(picture.size * picture.size * 3)
+    for cover in picture.pixels() {
+        for tone in tones { bytes.push(tone.at(cover.to_i32())) }
+    }
+    bytes
+}
+
+fn shade(c: [f32; 3]) -> [f32; 3] {
+    [
+        16.0 + (65.481 * c[0] + 128.553 * c[1] + 24.966 * c[2]) / 255.0,
+        128.0 + (-37.797 * c[0] - 74.203 * c[1] + 112.0 * c[2]) / 255.0,
+        128.0 + (112.0 * c[0] - 93.786 * c[1] - 18.214 * c[2]) / 255.0,
+    ]
+}
+
+/// The picture as films want it: how light every pixel is, and then the colours of every four of them together.
+pub fn Picture.yuv(picture: Picture) -> Vec<u8> {
+    let (ink, paper) = (shade(INK), shade(PAPER))
+    let (size, pixels) = (picture.size, picture.pixels())
+    let light = Tone.new(paper[0], ink[0])
+    let bytes = Vec.zeroed_u8(size * size * 3 / 2)
+    for at in 0..size * size { bytes[at] = light.at(pixels[at].to_i32()) }
+    let half = size / 2
+    for colour in 1..3 {
+        let tone = Tone.new(paper[colour], ink[colour])
+        let start = size * size + (colour - 1) * half * half
+        for row in 0..half {
+            for column in 0..half {
+                let at = 2 * (row * size + column)
+                let sum = pixels[at].to_i32() + pixels[at + 1].to_i32() + pixels[at + size].to_i32() + pixels[at + size + 1].to_i32()
+                bytes[start + row * half + column] = tone.at(sum / 4)
+            }
+        }
+    }
+    bytes
+}

@@ -26,26 +26,6 @@ pub fn dot(p: Point, q: Point) -> f64 {
     p[0] * q[0] + p[1] * q[1]
 }
 
-pub fn cross(p: Point, q: Point) -> f64 {
-    p[0] * q[1] - p[1] * q[0]
-}
-
 pub fn norm(p: Point) -> f64 {
     dot(p, p).sqrt()
-}
-
-pub fn compose(m: Matrix, n: Matrix) -> Matrix {
-    std::array::from_fn(|at| (0..3).map(|k| m[at / 3 * 3 + k] * n[k * 3 + at % 3]).sum())
-}
-
-pub fn rotation(axis: [f64; 3], angle: f64) -> Matrix {
-    let length = axis.iter().map(|v| v * v).sum::<f64>().sqrt();
-    let [x, y, z] = axis.map(|v| v / length);
-    let (s, c) = angle.sin_cos();
-    let k = 1.0 - c;
-    [
-        c + x * x * k, x * y * k - z * s, x * z * k + y * s,
-        y * x * k + z * s, c + y * y * k, y * z * k - x * s,
-        z * x * k - y * s, z * y * k + x * s, c + z * z * k,
-    ]
 }

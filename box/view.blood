@@ -1,0 +1,70 @@
+namespace box
+
+const PI: f64 = std.f64.PI
+const X: [f64; 3] = [1.0, 0.0, 0.0]
+const Y: [f64; 3] = [0.0, 1.0, 0.0]
+const Z: [f64; 3] = [0.0, 0.0, 1.0]
+
+/// From which side the box is seen: a rotation, row by row.
+@derive(Copy, Eq) pub struct View { pub rows: [f64; 9] }
+
+/// The ways that the box can turn in a film.
+@derive(Copy, Eq) pub enum Path { Turn, Tumble, Roll }
+
+pub fn compose(m: View, n: View) -> View {
+    let rows = [0.0f64; 9]
+    for at in 0..9 {
+        for k in 0..3 { rows[at] = rows[at] + m.rows[at / 3 * 3 + k] * n.rows[k * 3 + at % 3] }
+    }
+    View { rows }
+}
+
+pub fn rotation(axis: [f64; 3], angle: f64) -> View {
+    let length = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt()
+    let (x, y, z) = (axis[0] / length, axis[1] / length, axis[2] / length)
+    let (s, c) = angle.sin_cos()
+    let k = 1.0 - c
+    View { rows: [
+        c + x * x * k, x * y * k - z * s, x * z * k + y * s,
+        y * x * k + z * s, c + y * y * k, y * z * k - x * s,
+        z * x * k - y * s, z * y * k + x * s, c + z * z * k,
+    ] }
+}
+
+/// Turned, then tilted, then rolled, in radians.
+pub fn orient(yaw: f64, pitch: f64, roll: f64) -> View {
+    compose(rotation(Z, roll), compose(rotation(X, pitch), rotation(Y, yaw)))
+}
+
+fn swayed(yaw: f64, pitch: f64, roll: f64) -> View {
+    compose(rotation(X, pitch), compose(rotation(Z, roll), rotation(Y, yaw)))
+}
+
+/// Where the box is after a part `t` of its way.
+pub fn Path.at(path: Path, t: f64) -> View {
+    let wave = 2.0 * PI * t
+    match path {
+        .Turn => swayed(wave + 0.52, 0.5 + 0.13 * (2.0 * wave).sin(), 0.06 * (wave + 1.0).sin()),
+        .Tumble => swayed(wave + 0.6, 0.5 + 0.32 * wave.sin(), 0.2 * (wave + 1.0).sin()),
+        .Roll => compose(rotation([0.35, 1.0, 0.3], wave), compose(rotation(X, 0.55), rotation(Y, 0.6))),
+    }
+}
+
+/// Four numbers from zero to one that look random, always the same for the same `seed`.
+pub fn random(seed: u64) -> [f64; 4] {
+    let state = (seed + 1).wrapping_mul(0x9E3779B97F4A7C15)
+    let numbers = [0.0; 4]
+    for n in 0..4 {
+        state = state ^ (state >> 12)
+        state = state ^ (state << 25)
+        state = state ^ (state >> 27)
+        numbers[n] = (state.wrapping_mul(0x2545F4914F6CDD1D) >> 11).to_f64() / 9007199254740992.0
+    }
+    numbers
+}
+
+/// A view from a random side, every direction equally likely.
+pub fn random_view(seed: u64) -> View {
+    let numbers = random(seed)
+    orient(numbers[0] * 2.0 * PI, (2.0 * numbers[1] - 1.0).asin(), 0.0)
+}

@@ -1,0 +1,128 @@
+namespace box
+
+/// In how many directions the ways between two black places are looked for, within a quarter turn.
+const WAYS: u64 = 60
+/// In how many steps of a unit lengths are measured, and up to how many steps.
+const FINE: f64 = 16.0
+const LONGEST: u64 = 1280
+const WIDTH: u64 = 16
+/// The darkest half of the pixels under the edge of the pen.
+const BLACK: u8 = 128
+
+/// How well a line covers the figure.
+@derive(Copy) pub struct Fit {
+    /// The black that both have, as a part of the black that any of them has.
+    pub share: f64,
+    /// All gaps shorter than this are filled.
+    pub long: f64,
+}
+
+fn turned<T: std.Copy>(page: [T], move blank: T) -> Vec<T> {
+    let other = Vec.filled<T>(PIXELS, blank)
+    for row in 0..PAGE {
+        for column in 0..PAGE { other[column * PAGE + row] = page[row * PAGE + column] }
+    }
+    other
+}
+
+/// How many rows ago each of the slanted ways was at something black, one row further.
+@inline(always)
+fn aged(since: [u8], at: u64, black: [u8], place: u64) -> simd<u8, 16> {
+    let older = std.simd.u8x16.load(since, at).sat_add(std.simd.u8x16.splat(1))
+    std.simd.u8x16.select(std.simd.u8x16.load(black, place) == std.simd.u8x16.splat(0), older, std.simd.u8x16.splat(0))
+}
+
+/// Makes `least` the length of the shortest way through each pixel from black to black that runs `slope` pixels aside per row.
+fn shorten(black: [u8], slope: f64, mut least: [i16], mut before: [u8]) {
+    let first = if slope < 0.0 { PAGE.to_f64() - 1.0 } else { 0.0 }
+    let shifts = Vec.from_fn<u64>(PAGE) { row => ((row.to_f64() - first) * slope).round().to_u64() }
+    let most = std.num.max(shifts[0], shifts[PAGE - 1])
+    let long = std.simd.i16x16.splat((std.f64.hypot(1.0, slope) * FINE).round().to_i16())
+    let since = Vec.filled<u8>(PAGE + most, 255)
+    for row in 0..PAGE {
+        for step in 0..PAGE / WIDTH {
+            let (at, place) = (most - shifts[row] + step * WIDTH, row * PAGE + step * WIDTH)
+            let age = aged(since, at, black, place)
+            age.store(mut since, at)
+            age.store(mut before, place)
+        }
+    }
+    for age in mut since { age = 255 }
+    for back in 0..PAGE {
+        let row = PAGE - 1 - back
+        for step in 0..PAGE / WIDTH {
+            let (at, place) = (most - shifts[row] + step * WIDTH, row * PAGE + step * WIDTH)
+            let age = aged(since, at, black, place)
+            age.store(mut since, at)
+            let rows = std.simd.i16x16.widen_u8(age) + std.simd.i16x16.widen_u8(std.simd.u8x16.load(before, place))
+            std.simd.i16x16.min(std.simd.i16x16.load_slice(least, place), rows * long).store_slice(mut least, place)
+        }
+    }
+}
+
+fn shortest(black: [u8]) -> Vec<i16> {
+    let least = Vec.filled<i16>(PIXELS, std.i16.MAX)
+    let before = Vec.zeroed_u8(PIXELS)
+    for way in 0..WAYS {
+        let angle = ((way.to_f64() + 0.5) / WAYS.to_f64() - 0.5) * std.f64.HALF_PI
+        shorten(black, angle.sin() / angle.cos(), mut least, mut before)
+    }
+    least
+}
+
+/// For every pixel how long the shortest straight way through it is from black to black, in steps.
+fn gaps(black: [u8]) -> Vec<i16> {
+    let down = shortest(black)
+    let across = turned<i16>(shortest(turned<u8>(black, 0)), 0)
+    for at in 0..PIXELS { down[at] = std.num.min(down[at], across[at]) }
+    down
+}
+
+/// The gaps of a line, found on a page where one unit is one pixel.
+fn gaps_of(line: [Point]) -> Vec<i16> {
+    let picture = Picture.new(PAGE, PAGE.to_f32() / SIDE.to_f32())
+    picture.draw(line)
+    let black = Vec.zeroed_u8(PIXELS)
+    let pixels = picture.pixels()
+    for at in 0..PIXELS { black[at] = if pixels[at] < BLACK { 0 } else { 1 } }
+    gaps(black)
+}
+
+fn judge(gaps: [i16], figure: [u8]) -> Fit {
+    let filled = Vec.filled<[u64; 2]>(LONGEST, [0, 0])
+    let wanted: u64 = 0
+    for at in 0..PIXELS {
+        wanted = wanted + figure[at].to_u64()
+        let gap = gaps[at].to_u64()
+        if gap < LONGEST { filled[gap][figure[at].to_u64()] = filled[gap][figure[at].to_u64()] + 1 }
+    }
+    let (much, right) = (0u64, 0u64)
+    let best = Fit { share: 0.0, long: 0.0 }
+    for gap in 0..LONGEST {
+        much = much + filled[gap][0]
+        right = right + filled[gap][1]
+        let share = right.to_f64() / (wanted + much).to_f64()
+        if share >= best.share { best = Fit { share, long: (gap + 1).to_f64() / FINE } }
+    }
+    best
+}
+
+/// How well the line covers the figure at this view, with the best length to fill.
+pub fn fit(line: [Point], view: View) -> Fit { judge(gaps_of(line), figure(view)) }
+
+/// The filled line on top of the figure, in red, green and blue: black where both are, red where the line lacks black, blue where it has too much.
+pub fn compared(line: [Point], view: View) -> Vec<u8> {
+    let (gaps, figure) = (gaps_of(line), figure(view))
+    let long = (judge(gaps, figure).long * FINE).to_i16()
+    let bytes = Vec.with_capacity<u8>(PIXELS * 3)
+    for at in 0..PIXELS {
+        let colour: [u8; 3] = match (gaps[at] < long, figure[at] == 1) {
+            (true, true) => [30, 30, 30],
+            (false, true) => [230, 60, 50],
+            (true, false) => [50, 110, 230],
+            (false, false) => [255, 255, 255],
+        }
+        bytes.push_bytes(colour)
+    }
+    bytes
+}
