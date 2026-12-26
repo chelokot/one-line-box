@@ -199,11 +199,17 @@ impl Frame {
         let from = self.at[far] - self.at[v];
         let off = run.cross(from);
         let [j, k] = others(axis);
+        // One of the two edges behind that begin at the far corner. The first one crosses if it ends on the other side.
+        // Right at the corner both cross in the same place, and an edge ends right there only where a face is too thin for a channel.
         let end = run.cross(self.at[far ^ 1 << j] - self.at[v]);
-        let arm = self.edge(far, if (off * end).passes(Wall::Arm) { k } else { j });
-        let fall = run.cross(arm);
-        let share = (-(off * fall)).over(fall * fall, 1e-6).ramp();
-        Crossing { at: run.dot(from.go(arm, share)), off, along: arm.unit() }
+        let second = (off * end * (1.0 / (10.0 * THIN))).ramp();
+        let [(one, one_along), (two, two_along)] = [j, k].map(|axis| {
+            let arm = self.edge(far, axis);
+            let fall = run.cross(arm);
+            let share = (-(off * fall)).over(fall * fall, 1e-6).ramp();
+            (run.dot(from.go(arm, share)), arm.unit())
+        });
+        Crossing { at: one.mix(two, second), off, along: one_along.mix(two_along, second) }
     }
 
     /// How far the channel along an edge in front has grown.

@@ -54,6 +54,8 @@ pub const OPEN: f64 = 53.4;
 /// How long before a channel opens the strokes begin to make room for it.
 pub const ROOM: f64 = 32.9;
 pub const EASE: f64 = 9.18;
+/// How fast two branches grow while they turn away from each other.
+pub const APART: f64 = 14.0;
 
 pub const PAST: f64 = 60.0;
 pub const AWAY: f64 = 80.0;

@@ -70,17 +70,6 @@ impl Stem {
     }
 }
 
-/// Whether the way around a tree that opens to `out` meets the branch along `one` before the one along `two`.
-fn comes_first(out: Spot, one: Spot, two: Spot) -> bool {
-    // On the way around one turns to the right of the opening first.
-    let is_right = |along: Spot| (-out.cross(along)).passes(Wall::Turn);
-    match (is_right(one), is_right(two)) {
-        (true, false) => true,
-        (false, true) => false,
-        _ => two.cross(one).passes(Wall::Turn),
-    }
-}
-
 /// Channels that meet at a corner of the box and open to the outside through one of them, the trunk.
 pub struct Tree {
     pub kind: Kind,
@@ -142,9 +131,12 @@ impl Tree {
         let deep = ((reach - 12.0) * (1.0 / 12.0)).ramp();
         let trunk = deep * (far - short).min(far) - (Real::new(1.0) - deep) * ROOM;
         let long = trunk.max(trunk.max(0.0) + branches[0].long.max(branches[1].long));
-        if !(long + ROOM).passes(Wall::Grown) {
-            return None;
-        }
+        (long + ROOM).grows(|| Some(self.grown(long)))
+    }
+
+    /// The same tree when it is so long, with everything it needs to know about its branches.
+    fn grown(self, long: Real) -> Tree {
+        let Tree { out, reach, short, branches, .. } = self;
         // On its way in from the outside it is never more than twice as long as it has grown.
         let short = short.max(reach - long.max(0.0) * 2.0).max(0.0).min(reach.max(0.0));
         let left = long * 2.0 - (reach - short);
@@ -152,13 +144,16 @@ impl Tree {
             let long = (branch.long - short).min(left);
             Branch { long, closed: branch.closed - short, slant: branch.slant.map(|slant| slant.max(long.max(0.0) * -0.5)), ..branch }
         });
-        let branches = if comes_first(self.out, branches[1].along, branches[0].along) { [branches[1], branches[0]] } else { branches };
+        // On the way around the one comes first that one has to turn right for the least, from the way out. Both have no length while they run side by side.
+        let [one, two] = branches.map(|branch| (out.cross(branch.along).over(-out.dot(branch.along) + 1.0, 1e-9), branch));
+        let (_, branches, ahead) = Real::first([(one.0, [one.1, two.1]), (two.0, [two.1, one.1])]);
+        let branches = branches.map(|branch| Branch { long: branch.long.min(branch.long.max(0.0) * (ahead * APART).ramp()), ..branch });
         // Where a branch goes straight on, the trunk is a piece of it.
         let rank = branches.iter().fold(self.trunk.rank, |rank, branch| {
-            rank.max(self.trunk.rank.mix(branch.way.rank, branch.straight(self.out) * (branch.long * (1.0 / EASE)).ramp()))
+            rank.max(self.trunk.rank.mix(branch.way.rank, branch.straight(out) * (branch.long * (1.0 / EASE)).ramp()))
         });
         let trunk = Way { rank, ..self.trunk };
-        Some(Tree { trunk, half: (long * 0.5).clamp(0.0, WIDE), sure: (long * (1.0 / ROOM) + 1.0).ramp(), short, branches, ..self })
+        Tree { trunk, half: (long * 0.5).clamp(0.0, WIDE), sure: (long * (1.0 / ROOM) + 1.0).ramp(), short, branches, ..self }
     }
 
     /// Where the trunk ends.
@@ -210,16 +205,18 @@ impl Tree {
     }
 }
 
+/// How little a way may fall towards a side to still reach it, and how far away a side counts that is never reached.
+const PARALLEL: f64 = 1e-3;
+const NEVER: f64 = 1e6;
+
 /// How far it is from a place to the outside in some direction, if that begins `inside` of the silhouette.
 pub fn exit(rims: &[Rim], p: Spot, along: Spot, inside: f64) -> Real {
-    let mut far = Real::new(1e9);
-    for rim in rims {
+    // A side that runs along with it is never reached, and before that it is so far away that another one is nearer.
+    let far = |rim: &Rim| {
         let fall = -rim.normal.dot(along);
-        if fall.passes(Wall::Exit) {
-            far = far.min((rim.normal.dot(p - rim.from) - inside).over(fall, 1e-9));
-        }
-    }
-    far
+        (rim.normal.dot(p - rim.from) - inside).over(fall, PARALLEL) + (-fall * (1.0 / PARALLEL) + 1.0).max(0.0) * NEVER
+    };
+    rims.iter().map(far).fold(Real::new(NEVER), Real::min)
 }
 
 /// The side of the silhouette on which a place lies.
@@ -252,12 +249,12 @@ pub fn fronts(frame: &Frame) -> Vec<Stem> {
     let edges = (0..3).flat_map(|axis| (0..8).filter(move |v| v >> axis & 1 == 0).map(move |v| (v, axis)));
     let stem = |(v, axis): (usize, usize)| {
         let sure = (frame.grown(v, axis) * 0.01 + 1.0).ramp();
-        sure.passes(Wall::Grown).then(|| {
+        sure.grows(|| {
             let (from, way) = (frame.at[v], frame.edge(v, axis));
             let (run, edge) = (way.unit(), Edge { v, axis });
             let wide = frame.wide(edge, Kind::Front);
             let rows = [(run, edge, wide[0]), (-run, edge.back(), wide[1])].map(|(run, edge, wide)| Row::new(frame, from.go(run.left(), wide), run, Kind::Front, edge, Real::new(1.0), wide));
-            Stem { from, run, long: way.norm(), slant: [Real::ZERO; 2], begin: [Real::ZERO; 2], half: Real::new(WIDE), wide, sure, kind: Kind::Front, rank: Real::new(RANK[axis]), edge, rows }
+            Some(Stem { from, run, long: way.norm(), slant: [Real::ZERO; 2], begin: [Real::ZERO; 2], half: Real::new(WIDE), wide, sure, kind: Kind::Front, rank: Real::new(RANK[axis]), edge, rows })
         })
     };
     edges.filter_map(stem).collect()
@@ -340,9 +337,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let half = frame.widest(w, Kind::Back);
     let (least, most) = (deep[0].min(deep[1]), deep[0].max(deep[1]));
     let grown = (least - SUNK).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW;
-    if !(grown + ROOM).passes(Wall::Grown) {
-        return None;
-    }
+    (grown + ROOM).grows(|| Some(()))?;
     let glide = |deep: Real| (deep * (1.0 / SUNK)).soft();
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();

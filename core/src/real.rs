@@ -16,24 +16,32 @@ pub enum Wall {
     Face,
     /// The far corner passes behind an edge in front, and another edge there becomes the one that nothing crosses.
     Trunk,
-    /// The edge behind that crosses an edge in front gives way to the next one.
-    Arm,
-    /// A ray turns parallel to a side of the silhouette.
-    Exit,
     /// A ray leaves through a corner of the silhouette.
     ExitSide,
-    /// A channel starts to grow.
-    Grown,
-    /// Which of two branches comes first on the way around.
-    Turn,
     /// Which mouth comes first on the way around.
     Mouth,
 }
 
+/// The places where the program takes another way because of the angle: at walls, and at short cuts, which are the same as the long way.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fork {
+    At(Wall),
+    Grows,
+    First,
+    Counts,
+    Detour,
+}
+
 #[cfg(test)]
 thread_local! {
-    /// What was decided so far, in order.
-    pub static DECIDED: std::cell::RefCell<Vec<(Wall, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Which ways were taken so far, in order.
+    pub static TAKEN: std::cell::RefCell<Vec<(Fork, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn takes(fork: Fork, way: usize) {
+    TAKEN.with_borrow_mut(|taken| taken.push((fork, way)));
 }
 
 impl Real {
@@ -89,9 +97,21 @@ impl Real {
     pub fn up_to(self, less: impl FnOnce(Real) -> Real) -> Self {
         if self.0 > 0.0 { less(self).max(0.0).min(self) } else { Real::ZERO }
     }
+    /// Something that shrinks to nothing together with this number, or nothing once it is zero.
+    pub fn grows<T>(self, thing: impl FnOnce() -> Option<T>) -> Option<T> {
+        #[cfg(test)]
+        takes(Fork::Grows, (self.0 > 0.0).into());
+        if self.0 > 0.0 { thing() } else { None }
+    }
     /// The least of some numbers, whose it is, and by how much it is the least.
-    /// Two of them may be equal, and then this last number is zero. So whatever is done for the first one has to fade with it.
+    /// Two of them may be equal, and then this last number is zero. So whatever is done for the first one has to shrink to nothing with it.
     pub fn first<T>(numbers: impl IntoIterator<Item = (Real, T)>) -> (Real, T, Real) {
+        #[cfg(test)]
+        let numbers = {
+            let numbers: Vec<_> = numbers.into_iter().collect();
+            takes(Fork::First, (1..numbers.len()).fold(0, |best, n| if numbers[n].0.0 < numbers[best].0.0 { n } else { best }));
+            numbers
+        };
         let mut numbers = numbers.into_iter();
         let (least, whose) = numbers.next().unwrap();
         numbers.fold((least, whose, Real(f64::MAX)), |(least, whose, ahead), (number, other)| {
@@ -102,7 +122,7 @@ impl Real {
     pub fn passes(self, wall: Wall) -> bool {
         let passes = self.0 > 0.0;
         #[cfg(test)]
-        DECIDED.with_borrow_mut(|decided| decided.push((wall, passes)));
+        takes(Fork::At(wall), passes.into());
         let _ = wall;
         passes
     }
@@ -203,6 +223,8 @@ pub struct Weighted<T>(Vec<(T, Real)>);
 
 impl<T> FromIterator<(T, Real)> for Weighted<T> {
     fn from_iter<I: IntoIterator<Item = (T, Real)>>(all: I) -> Self {
+        #[cfg(test)]
+        let all = all.into_iter().inspect(|(_, weight)| takes(Fork::Counts, (weight.0 > 0.0).into()));
         Weighted(all.into_iter().filter(|(_, weight)| weight.0 > 0.0).collect())
     }
 }
@@ -236,6 +258,8 @@ impl Path {
     /// A detour that leads `long` away from the way and back. With a length of zero all of its places would lie on the way,
     /// so then it is left out.
     pub fn detour<const N: usize>(&mut self, long: Real, places: impl FnOnce() -> [Spot; N]) {
+        #[cfg(test)]
+        takes(Fork::Detour, (long.0 > 0.0).into());
         if long.0 > 0.0 {
             self.0.extend(places());
         }
