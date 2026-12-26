@@ -14,6 +14,8 @@ pub struct Stroke {
     pub x: Real,
     pub foot: Real,
     pub hangs: bool,
+    /// Whether the way goes against the row.
+    pub back: bool,
     pub long: Real,
 }
 
@@ -106,23 +108,25 @@ struct Stood {
 }
 
 impl Stroke {
+    /// Where it is so far from its foot.
+    fn up(&self, far: Real) -> Real {
+        self.foot + if self.hangs { -far } else { far }
+    }
+
     fn around(&self) -> [Spot; 6] {
-        if self.hangs {
-            let mut places = self.row.stroke(self.x, self.foot, self.foot - self.long);
+        let mut places = self.row.stroke(self.x, self.foot, self.up(self.long));
+        if self.back {
             places.reverse();
-            places
-        } else {
-            self.row.stroke(self.x, self.foot, self.foot + self.long)
         }
+        places
     }
 
     fn stood(&self, at: usize, from: Spot, way: Real) -> Stood {
         let wide = self.row.pitch * 0.25;
         let side = Spot::ZERO.go(self.row.run, wide);
         let place = |high: Real| self.row.place(self.x + self.row.sway(high), high);
-        let up = |far: Real| self.foot + if self.hangs { -far } else { far };
         let pieces = [Real::ZERO, self.long.min(FREE)].map(|from| {
-            let [low, high] = [up(from), up(self.long)];
+            let [low, high] = [self.up(from), self.up(self.long)];
             let knee = self.row.knee_between(low, high);
             [Piece::new(place(low), place(knee), side), Piece::new(place(knee), place(high), side)]
         });

@@ -45,6 +45,32 @@ struct Crossing {
     /// How far the corner opposite to that end is from the line of the edge.
     off: Real,
     along: Spot,
+    /// How far from there the channel along the edge behind goes, towards that end and away from it.
+    wide: [Real; 2],
+    behind: Edge,
+    /// Zero while it is about to be another edge.
+    sure: Real,
+}
+
+/// Where the channel along an edge in front is closed.
+pub struct Closed {
+    /// As a way from one end of the edge.
+    pub at: Real,
+    /// How much further this is on the left and on the right wall.
+    pub slant: [Real; 2],
+    /// How far from there the channels end, the one from that end and the one from the other end.
+    pub gap: [Real; 2],
+    /// The edge behind that passes there, and how surely the channels end along the sides of its channel.
+    pub behind: Edge,
+    pub sure: Real,
+}
+
+impl Closed {
+    /// The same as a way from the other end of an edge that is so `long`.
+    fn from_other_end(self, long: Real) -> Closed {
+        let Closed { at, slant, gap, .. } = self;
+        Closed { at: long - at, slant: [-slant[1], -slant[0]], gap: [gap[1], gap[0]], ..self }
+    }
 }
 
 pub fn face(v: usize, axis: usize) -> usize {
@@ -201,13 +227,20 @@ impl Frame {
         // Right at the corner both cross in the same place, and an edge ends right there only where a face is too thin for a channel.
         let end = run.cross(self.at[far ^ 1 << j] - self.at[v]);
         let second = (off * end * (1.0 / (10.0 * THIN))).ramp();
-        let [(one, one_along), (two, two_along)] = [j, k].map(|axis| {
+        let [(one, one_along, one_wide), (two, two_along, two_wide)] = [j, k].map(|axis| {
             let arm = self.edge(far, axis);
             let fall = run.cross(arm);
             let share = (-(off * fall)).over(fall * fall, 1e-6).ramp();
-            (run.dot(from.go(arm, share)), arm.unit())
+            let along = arm.unit();
+            let steep = run.cross(along);
+            // Whether its left side is the one towards `v`.
+            let is_left = (steep * 4.0 + 0.5).ramp();
+            let [left, right] = self.wide(Edge { v: far, axis }, Kind::Back).map(|wide| wide.over(steep.abs(), 0.3));
+            (run.dot(from.go(arm, share)), along, [right.mix(left, is_left), left.mix(right, is_left)])
         });
-        Crossing { at: one.mix(two, second), off, along: one_along.mix(two_along, second) }
+        let (_, axis, ahead) = Real::first([(second, j), (-second + 1.0, k)]);
+        let wide = [0, 1].map(|end| one_wide[end].mix(two_wide[end], second));
+        Crossing { at: one.mix(two, second), off, along: one_along.mix(two_along, second), wide, behind: Edge { v: far, axis }, sure: ahead }
     }
 
     /// How far the channel along an edge in front has grown.
@@ -234,35 +267,41 @@ impl Frame {
         (crossing.at * (Real::new(1.0) - shut.max(turns))).max(self.hub(v, Kind::Front) - PLUG / 2.0)
     }
 
-    /// Where the channel along an edge in front is closed, as a way from `v`,
-    /// and how much further this is on the left and on the right wall.
-    pub fn closed(&self, v: usize, axis: usize) -> (Real, [Real; 2]) {
+    /// Where the channel along an edge in front is closed, as a way from `v`.
+    pub fn closed(&self, v: usize, axis: usize) -> Closed {
         let low = v & !(1 << axis);
         let long = self.edge(v, axis).norm();
         // How much is told by the low end.
         let share = Real::new(1.0) - (self.seen[2 * axis + 1] * (1.0 / 20.0) + 1.0).ramp();
-        let [(one, one_slant), (two, two_slant)] = [low, low | 1 << axis].map(|v| {
+        let [one, two] = [low, low | 1 << axis].map(|v| {
             let crossing = self.crossing(v, axis);
-            let closed = self.closed_near(v, axis, &crossing);
-            (closed, self.slant_near(v, axis, &crossing, closed))
+            let at = self.closed_near(v, axis, &crossing);
+            // Whether it passes there steeply and away from the ends.
+            let passes = ((self.edge(v, axis).unit().cross(crossing.along).abs() - 0.35) * 5.0).ramp()
+                * ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft()
+                * ((crossing.at.min(at) - self.hub(v, Kind::Front)) * (1.0 / 20.0)).soft();
+            let gap = crossing.wide.map(|wide| Real::new(PLUG / 2.0).mix(wide, passes));
+            Closed { at, slant: self.slant_near(v, axis, &crossing).map(|slant| slant * passes), gap, behind: crossing.behind, sure: passes * crossing.sure }
         });
-        let from_low = (long - two).mix(one, share);
-        let slant = [(-two_slant[1]).mix(one_slant[0], share), (-two_slant[0]).mix(one_slant[1], share)];
-        if v == low { (from_low, slant) } else { (long - from_low, [-slant[1], -slant[0]]) }
+        let two = two.from_other_end(long);
+        let (_, (behind, sure), ahead) = Real::first([(share, (two.behind, two.sure)), (-share + 1.0, (one.behind, one.sure))]);
+        let [slant, gap] = [(one.slant, two.slant), (one.gap, two.gap)].map(|(one, two)| [0, 1].map(|n| two[n].mix(one[n], share)));
+        let closed = Closed { at: two.at.mix(one.at, share), slant, gap, behind, sure: sure * ahead };
+        if v == low { closed } else { closed.from_other_end(long) }
     }
 
     /// The closing leans with the edge behind, so that on both walls it lies below the end of the channel there.
-    fn slant_near(&self, v: usize, axis: usize, crossing: &Crossing, closed: Real) -> [Real; 2] {
+    fn slant_near(&self, v: usize, axis: usize, crossing: &Crossing) -> [Real; 2] {
         let run = self.edge(v, axis).unit();
-        let steep = ((run.cross(crossing.along).abs() - 0.35) * 5.0).ramp();
-        let apart = ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft() * ((crossing.at.min(closed) - self.hub(v, Kind::Front)) * (1.0 / 20.0)).soft();
         let edge = Edge { v, axis };
         [(1.0, run, edge), (-1.0, -run, edge.back())].map(|(side, run, edge)| {
             let wide = self.wide(edge, Kind::Front)[0];
             let row = Row::new(self, self.at[v].go(run.left(), wide), run, Kind::Front, edge, Real::new(1.0), wide);
             let fall = crossing.along.dot(row.normal);
-            let ahead = (crossing.along.dot(run) * fall).over(fall * fall, 0.09) * (wide + row.high()) - row.sway(Real::new(row.high()));
-            (ahead * side).clamp(-SLANT, SLANT) * steep * apart
+            let steep = (crossing.along.dot(run) * fall).over(fall * fall, 0.09);
+            // The strokes of the row lean another way, but a small difference does not matter.
+            let more = steep * row.high() - row.sway(Real::new(row.high()));
+            ((steep * wide + more - more.clamp(-SLIGHT, SLIGHT)) * side).clamp(-SLANT, SLANT)
         })
     }
 

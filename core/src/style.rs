@@ -51,6 +51,8 @@ pub const BESIDE: f64 = 14.12;
 pub const TIP: f64 = 4.75;
 /// How far a closing may lean.
 pub const SLANT: f64 = 11.83;
+/// How far aside a closing may be from where the strokes of the row lead.
+pub const SLIGHT: f64 = 3.0;
 
 /// How much longer a stroke gets when it has one more unit of room.
 pub const STEEP: f64 = 8.0;
@@ -97,3 +99,6 @@ pub const CLEAR: f64 = 2.3;
 pub const FREE: f64 = 3.0;
 /// With less of the way than this between them, two strands are next to each other.
 pub const NEXT: f64 = 8.0;
+/// How many strokes share the way across a channel at most, and how far from its walls that way may go aside.
+pub const SHARED: usize = 5;
+pub const TURN: [f64; 2] = [2.0, 6.5];

@@ -37,13 +37,20 @@ impl Row {
         Row { foot, run, normal, leans, base, knee: Real::new(if kind == Kind::Rim { 0.0 } else { WIDE } + tall * KNEE), pitch: low.max(high) * PITCH, tall }
     }
 
-    /// A row from `from` to `to`, on the right of this way, whose strokes run along `up`.
-    pub fn across(from: Spot, to: Spot, up: Spot) -> Self {
-        let run = (to - from).unit();
-        let normal = -run.left();
-        let lean = up.dot(run).over(up.dot(normal), 0.3);
-        let pitch = Spot { x: Real::new(1.0), y: lean }.norm() * PITCH;
-        Row { foot: from.go(run, -from.dot(run)), run, normal, leans: [lean; 2], base: Real::ZERO, knee: Real::ZERO, pitch, tall: TALL[Kind::Front as usize] }
+    /// Which of its strokes the way from `p` along another direction meets at some height.
+    pub fn meets(&self, p: Spot, along: Spot, high: Real) -> Real {
+        let steep = self.run.cross(along);
+        ((p - self.foot.go(self.normal, high)).cross(along) * steep).over(steep * steep, 0.09) - self.sway(high)
+    }
+
+    /// Where strokes stand that share a piece of it, so `long`, evenly, and how surely each of them is there.
+    pub fn shared(&self, long: Real) -> [(Real, Real); SHARED] {
+        let is_there = |count: usize| ((long.over(self.pitch, PITCH) - count as f64 + 0.4) * 5.0).ramp();
+        std::array::from_fn(|n| {
+            let first = (n as f64 + 0.5) / (n as f64 + 1.0);
+            let share = (n + 2..=SHARED).fold(Real::new(first), |share, count| share.mix((n as f64 + 0.5) / count as f64, is_there(count)));
+            (long * share, if n == 0 { Real::new(1.0) } else { (is_there(n + 1) * 5.0 - 4.0).ramp() })
+        })
     }
 
     /// Where a channel behind ends that reaches for this row.

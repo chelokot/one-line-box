@@ -1,5 +1,5 @@
 //! The channels that are cut into the box from outside, along its edges.
-use crate::frame::{Edge, Frame, Rim, begins, face, late, others};
+use crate::frame::{Closed, Edge, Frame, Rim, begins, face, late, others};
 use crate::real::{Real, Spot};
 use crate::row::{Kind, Row};
 use crate::style::*;
@@ -111,7 +111,7 @@ pub struct Branch {
     pub way: Way,
 }
 
-/// The edge in front that stops a channel behind it.
+/// The edge in front that stops a channel behind it, or the edge behind along which a channel in front is closed.
 #[derive(Clone, Copy)]
 pub struct Cap {
     pub edge: Edge,
@@ -283,20 +283,23 @@ pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize, axis: usize) -> Option<
     let alone = Real::new(1.0) - goes_on;
     let others = others(axis).map(|axis| (axis, frame.closed(v, axis)));
     // While all channels are closed next to the corner, none of them goes on there.
-    let open = goes_on * ((others[0].1.0.max(others[1].1.0) - (hub - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
+    let open = goes_on * ((others[0].1.at.max(others[1].1.at) - (hub - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
     let most = grown.min(grown * STEEP).max(-ROOM).min(far + AWAY);
-    let branches = others.map(|(axis, (closed, slant))| {
+    // A channel that has not grown up to there yet is closed straight across.
+    let cap = |closed: &Closed, rest: Real| Some(Cap { edge: closed.behind, sure: closed.sure * (rest * (1.0 / 12.0)).ramp() });
+    let branches = others.map(|(axis, closing)| {
         let grown = frame.grown(v, axis);
-        let closed = closed - PLUG / 2.0;
+        let closed = closing.at - closing.gap[0];
         let long = closed.min(grown).min((most - far) * STEEP) - alone * FAR;
-        Branch { along: frame.edge(v, axis).unit(), long, closed, slant: slant.map(|slant| slant.min((grown - long).max(0.0))), way: way(axis) }
+        let slant = closing.slant.map(|slant| slant.min((grown - long).max(0.0)));
+        Branch { along: frame.edge(v, axis).unit(), long, closed, slant, way: Way { cap: cap(&closing, grown - long), ..way(axis) } }
     });
-    let (end, slant) = frame.closed(v, axis);
-    let long = (-end + whole - PLUG / 2.0).min(grown).min((grown - (far - whole)) * STEEP);
-    let slant = [slant[1], slant[0]].map(|slant| (-slant).min((grown - long).max(0.0)) * alone);
+    let closing = frame.closed(v, axis);
+    let long = (-closing.at + whole - closing.gap[1]).min(grown).min((grown - (far - whole)) * STEEP);
+    let slant = [closing.slant[1], closing.slant[0]].map(|slant| (-slant).min((grown - long).max(0.0)) * alone);
     let short = (whole - long).mix((far - most).max((Real::new(1.0) - open) * hub), goes_on);
     let inward = way(axis);
-    let trunk = Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], ..inward };
+    let trunk = Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], cap: cap(&closing, (grown - long) * alone), ..inward };
     let tree = Tree { kind: Kind::Front, joint: frame.at[v], out, reach, short, half: Real::ZERO, sure: Real::ZERO, trunk, slant, branches };
     let long = long.mix(tree.long(far), goes_on);
     tree.grow(long)

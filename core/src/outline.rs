@@ -57,8 +57,8 @@ enum Grows {
     Channel(Kind, Way),
     /// The strokes of rows in front that hang here. No two of them do at once.
     Hems(Vec<usize>),
-    /// One stroke back into the channel that ends here and leads along this way for some length.
-    Closing(Spot, Real),
+    /// The strokes of an edge behind, back into the channel in front that ends here and leads along this way for some length.
+    Closing(Spot, Real, Cap),
 }
 
 /// The end of a channel. Its walls may reach further than the channel, up to the row of strokes in front that stops it.
@@ -258,7 +258,7 @@ impl Pencil {
         let base = tree.tip();
         self.stems[trunk].slant = [(s[0], 0), (e[1], 1)].map(|(p, side)| ((p - self.stems[trunk].from).dot(self.stems[trunk].run) - self.stems[trunk].long).max(tree.slant[side].min(0.0)));
         // Without branches the trunk ends here, and otherwise it does not reach any further.
-        let ending = self.hem(s[0], e[1], -out, tree.trunk.cap);
+        let ending = self.hem(tree.kind, s[0], e[1], -out, tree.trunk.cap);
         let (s, e) = (s.map(|p| p.go(ending.from - s[0], 1.0)), e.map(|p| p.go(ending.to - e[1], 1.0)));
         let ending = self.sew(ending, tree, -out, tree.trunk);
         // Between the branches. One of them alone takes all of the way from `s` to `e`.
@@ -281,7 +281,7 @@ impl Pencil {
             let own = &mut self.stems[stem];
             *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
             let ahead = |p: Spot, slant: Real| p.go(branch.along, (long + slant - (p - base).dot(branch.along)).max(0.0).min(long * STEEP));
-            let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
+            let hem = self.hem(tree.kind, ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
             let ends = [bends, Real::new(1.0)];
             let (left, right) = (inward(from, hem.from, ends, branch.way), outward(hem.to, to, ends, branch.way));
             let (from, to) = (hem.from, hem.to);
@@ -289,7 +289,13 @@ impl Pencil {
             // The last closing is that of the trunk while there is no branch.
             let is_branch = (long * (1.0 / EASE)).ramp();
             let (way, far) = ((-out).mix(branch.along, is_branch), (reach - short).mix(long, is_branch));
-            let grows = if tree.kind == Kind::Front { Grows::Closing(way.unit(), far) } else { Grows::Hems(hems) };
+            let grows = match (tree.kind, branch.way.cap, tree.trunk.cap) {
+                (Kind::Front, Some(own), Some(trunk)) => {
+                    let (_, edge, sure) = Real::first([(-own.sure * is_branch, own.edge), (-trunk.sure * (-is_branch + 1.0), trunk.edge)]);
+                    Grows::Closing(way.unit(), far, Cap { edge, sure })
+                }
+                _ => Grows::Hems(hems),
+            };
             sides.extend([bare(at, left.from), left, Side { grows, ..bare(from, to) }, right]);
             at = sides[sides.len() - 1].to;
         }
@@ -298,8 +304,8 @@ impl Pencil {
     }
 
     /// The end of a channel from its left to its right corner. Behind a row of strokes in front, its walls reach up to them.
-    fn hem(&self, from: Spot, to: Spot, along: Spot, cap: Option<Cap>) -> Hem {
-        let Some(Cap { edge, sure }) = cap else {
+    fn hem(&self, kind: Kind, from: Spot, to: Spot, along: Spot, cap: Option<Cap>) -> Hem {
+        let (Kind::Back, Some(Cap { edge, sure })) = (kind, cap) else {
             return Hem { from, to, more: [Real::ZERO; 2], row: None };
         };
         let ends = [edge, edge.back()].map(|edge| self.frame.at[edge.v]);
@@ -351,7 +357,7 @@ impl Pencil {
         match side.grows {
             Grows::Nothing => {}
             Grows::Hems(ref hems) => hems.iter().for_each(|&n| self.hang(n)),
-            Grows::Closing(along, long) => self.close(side, along, long),
+            Grows::Closing(along, long, cap) => self.close(side, along, long, cap),
             Grows::Rim(n) => {
                 let Rim { ends: [v, _], axis, .. } = self.rims[n];
                 self.strokes(side, run.unit(), Kind::Rim, Way { edge: Edge { v, axis }, along: Real::new(1.0), rank: Real::new(1.0), wide: [Real::ZERO; 2], cap: None }, n);
@@ -361,20 +367,38 @@ impl Pencil {
         self.line.push(Step::Go(side.to));
     }
 
-    /// The stroke in the end of a channel in front. It stands for the bars of an edge behind that pass there.
-    fn close(&mut self, side: &Side, along: Spot, long: Real) {
-        let row = Row::across(side.from, side.to, -along);
-        let x = side.from.mix(side.to, 0.5).dot(row.run);
+    /// The end of a channel in front where an edge behind passes. It runs along the side of the channel there,
+    /// and its strokes are those of the edge behind, so that the row behind goes on through the channel in front.
+    fn close(&mut self, side: &Side, along: Spot, long: Real, Cap { edge, sure }: Cap) {
         let wide = (side.to - side.from).cross(along).abs();
-        let most = (long * 0.5).min(row.tall) * ((wide - PITCH) * (1.0 / WHITE_ASIDE)).ramp();
-        // It ends where the last bar does, on the way back from where there is none.
-        let far = Real::new(row.tall * 1.5);
-        let away = |back: Real| {
-            let high = far - back;
-            Bar::away(&self.bars, row.place(x + row.sway(high), high), along.left(), Kind::Front) - 1.0
+        let sure = sure * ((wide - PITCH) * (1.0 / WHITE_ASIDE)).ramp();
+        // The strokes are on the left of their row and go back into the channel.
+        let faces = |edge: Edge| {
+            let run = (self.frame.at[edge.back().v] - self.frame.at[edge.v]).unit();
+            (run.left().dot(along), (edge, run))
         };
-        let long = most.min(far - free(far, 12, far, away));
-        self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, long }))));
+        let (_, (edge, run), _) = Real::first([faces(edge), faces(edge.back())]);
+        let base = self.frame.wide(edge, Kind::Back)[0];
+        let row = Row::new(&self.frame, self.frame.at[edge.v].go(run.left(), base), run, Kind::Back, edge, Real::new(1.0), base);
+        let [end, begin] = [side.from, side.to].map(|p| row.meets(p, along, Real::ZERO));
+        let middle = row.meets(side.to, along, Real::new(row.tall * 0.5));
+        let whole = (end - begin).max(0.0);
+        // The rows in front lean, so next to them it goes aside to where there is place between their strokes.
+        // Where it goes into the channel, that leaves more place for the strokes.
+        let turn = |p: Spot, x: Real| {
+            let aside = (p - row.place(x, Real::ZERO)).dot(along) * 0.7;
+            ((-aside).max(0.0).min(TURN[0]) + aside.max(0.0).min(TURN[1])).min(whole * 0.4)
+        };
+        let (last, first) = (end - turn(side.from, end), begin + turn(side.to, begin));
+        let is_along = (sure * 1.25).ramp();
+        let corner = |x: Real| side.from.mix(side.to, (end - x).over(whole, 1.0)).mix(row.place(x, Real::ZERO), is_along);
+        self.line.push(Step::Go(corner(last)));
+        let grown = (sure * 5.0 - 4.0).ramp() * (long * 0.5).min(row.tall);
+        for (at, is_there) in row.shared(whole).into_iter().rev() {
+            let x = (middle + at).min(last - row.pitch * 0.25).max(first + row.pitch * 0.25);
+            self.line.extend((grown * is_there).grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: true, long: grown * is_there }))));
+        }
+        self.line.push(Step::Go(corner(first)));
     }
 
     /// The strokes that hang from the end of a channel into the row in front of it.
@@ -384,7 +408,7 @@ impl Pencil {
         for k in (-MOST..=MOST).rev() {
             let x = row.at(k);
             let (long, high) = (hem.long(*edge, x), Real::new(row.high()));
-            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x: hem.moved(row, x), foot: high, hangs: true, long }))));
+            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x: hem.moved(row, x), foot: high, hangs: true, back: true, long }))));
         }
     }
 
@@ -486,7 +510,7 @@ impl Pencil {
                     most.least(1, |_| clear(most, stem), |_| free(tall, parts, most, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall)))
                 })
             });
-            strokes.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, long }))));
+            strokes.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: false, long }))));
         }
         self.line.extend(strokes);
     }
