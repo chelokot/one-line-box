@@ -12,7 +12,7 @@ pub const TALL: [f64; 3] = [22.74, 17.26, 14.65];
 /// Where a stroke bends, as a part of its length.
 pub const KNEE: f64 = 0.66;
 /// How much each half of a stroke leans with the edges that it follows, in front, on the silhouette and behind.
-pub const LEAN: [[f64; 2]; 3] = [[0.9, 0.84], [1.28, 0.86], [0.84, 0.84]];
+pub const LEAN: [[f64; 2]; 3] = [[1.45, 1.35], [1.45, 1.35], [1.35, 1.35]];
 pub const SOFT: f64 = 0.29;
 /// Which of two rows wins the corner where they meet, by the axis of its edge. The silhouette counts as one.
 pub const RANK: [f64; 3] = [4.0, 5.5, 2.5];
