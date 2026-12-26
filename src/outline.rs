@@ -378,7 +378,10 @@ impl Pencil {
                         match (kind, stem.kind) {
                             (Kind::Back, Kind::Front) => stem.beside(place(high), Real::new(TALL[Kind::Front as usize] + OVER)) - slack,
                             // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
-                            (Kind::Front, Kind::Back) => (stem.beside(place(high), Real::new(TALL[Kind::Back as usize])) - slack).max(-high + row.tall),
+                            (Kind::Front, Kind::Back) => {
+                                let [channel, strokes] = [0.0, TALL[Kind::Back as usize]].map(|tall| stem.beside(place(high), Real::new(tall)) - slack);
+                                strokes.max(channel.min(-high + row.tall))
+                            }
                             _ => stem.beside(place(high), taken(high, stem.kind, stem.rank)) - slack,
                         }
                     };

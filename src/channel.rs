@@ -324,7 +324,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     }
     let half = frame.widest(w, Kind::Back);
     let (least, most) = (deep[0].min(deep[1]), deep[0].max(deep[1]));
-    let grown = (least - SUNK).max(inside - half - (TALL[Kind::Front as usize] + OVER)).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW;
+    let grown = (least - SUNK).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW;
     if !(grown + ROOM).passes(Wall::Grown) {
         return None;
     }
@@ -332,12 +332,13 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
     let [reach, far] = [0.0, HAIR].map(|inside| exit(rims, at[w], out, inside));
-    let front = half + (TALL[Kind::Front as usize] + OVER);
+    // Beside a channel in front there has to be less room than where it is in the way.
+    let front = |along: Spot, stem: &Stem| half + Real::new(TALL[Kind::Front as usize] + OVER).mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
     // How far a channel can go before the first edge in front, and which edge that is.
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });
         fronts.iter().fold(nothing, |(least, cap), stem| {
-            let far = free(long, 24, Real::new(4.0 * FAR), |far| stem.away(from.go(along, far)) - front);
+            let far = free(long, 24, Real::new(4.0 * FAR), |far| stem.away(from.go(along, far)) - front(along, stem));
             let lead = ((far - least).abs() * (1.0 / 12.0)).ramp();
             if (least - far).passes(Wall::Blocker) { (far, Cap { edge: stem.edge, sure: stem.sure * lead }) } else { (least, Cap { sure: cap.sure.min(lead), ..cap }) }
         })

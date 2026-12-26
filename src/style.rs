@@ -39,6 +39,8 @@ pub const WHITE: f64 = 1.0;
 pub const LIP: f64 = 4.5;
 /// From the strokes in front to the end of a channel behind them.
 pub const OVER: f64 = 4.6;
+/// From the wall of a channel in front to a channel behind that runs beside it.
+pub const BESIDE: f64 = 12.0;
 /// From a stroke that hangs to the other side of its row.
 pub const TIP: f64 = 4.5;
 /// How far a closing may lean.
