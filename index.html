@@ -69,7 +69,7 @@ const line = () => {
   points = new Float32Array(2 * count)
   points.set(raw.subarray(2 * top))
   points.set(raw.subarray(0, 2 * top), 2 * (count - top))
-  facts.textContent = `1 line, drawn in ${spent.toFixed(0)} ms.`
+  facts.textContent = `1 line, drawn in ${spent.toFixed(1)} ms.`
 }
 
 const paint = () => {
