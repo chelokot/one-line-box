@@ -2,6 +2,8 @@ mod channel;
 #[cfg(target_arch = "x86_64")]
 pub mod film;
 mod frame;
+#[cfg(target_arch = "x86_64")]
+pub mod goal;
 pub mod measure;
 mod outline;
 #[cfg(target_arch = "x86_64")]

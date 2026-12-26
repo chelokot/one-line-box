@@ -1,5 +1,5 @@
 //! The channels that are cut into the box from outside, along its edges.
-use crate::frame::{Edge, Frame, Rim, face, others};
+use crate::frame::{Edge, Frame, Rim, begins, face, others};
 use crate::real::{Real, Spot, Wall};
 use crate::row::{Kind, Row};
 use crate::style::*;
@@ -15,6 +15,8 @@ pub struct Stem {
     /// How far from its beginning the strokes on its left and on its right side may stand.
     pub begin: [Real; 2],
     pub half: Real,
+    /// How wide it is on its left and on its right side.
+    pub wide: [Real; 2],
     /// Below one the channel is not there yet, but the strokes make room for it.
     pub sure: Real,
     pub kind: Kind,
@@ -28,15 +30,16 @@ impl Stem {
     pub fn beside(&self, p: Spot, tall: Real) -> Real {
         let from = p - self.from;
         let high = self.run.cross(from);
-        let side = (high * (0.5 / WIDE) + 0.5).ramp();
-        let sway = |row: &Row, high: Real| row.sway((high - self.half).max(0.0).min(tall));
-        let along = from.dot(self.run) - sway(&self.rows[0], high) + sway(&self.rows[1], -high);
+        let side = (high + self.wide[1]).over(self.wide[0] + self.wide[1], 1.0).ramp();
+        let sway = |row: &Row, high: Real| row.sway(high.max(0.0).min(tall));
+        let along = from.dot(self.run) - sway(&self.rows[0], high - self.wide[0]) + sway(&self.rows[1], -high - self.wide[1]);
         let end = self.long + self.slant[1].mix(self.slant[0], side);
-        let outside = |begin: Real, half: Real| {
-            let (beyond, aside) = ((begin - along).max(along - end), high.abs() - half);
+        let aside = (high - self.wide[0]).max(-high - self.wide[1]);
+        let outside = |begin: Real, tall: Real| {
+            let (beyond, aside) = ((begin - along).max(along - end), aside - tall);
             Spot { x: beyond.max(0.0), y: aside.max(0.0) }.norm() + beyond.max(aside).min(0.0)
         };
-        outside(Real::ZERO, self.half).min(outside(self.begin[1].mix(self.begin[0], side), self.half + tall))
+        outside(Real::ZERO, Real::ZERO).min(outside(self.begin[1].mix(self.begin[0], side), tall))
     }
 
     /// How far a place is from the channel, and farther while it is not there yet.
@@ -44,11 +47,24 @@ impl Stem {
         self.beside(p, Real::ZERO) + (Real::new(1.0) - self.sure) * AWAY
     }
 
-    /// One if this channel goes on along the line through a place in some direction.
-    pub fn goes_on(&self, p: Spot, run: Spot) -> Real {
+    /// One if this channel goes on along the line through a place on its axis in some direction, and is not wider there than `wide`.
+    pub fn goes_on(&self, p: Spot, run: Spot, wide: Real) -> Real {
+        let own = self.wide[1].mix(self.wide[0], (self.run.dot(run) * 0.5 + 0.5).ramp());
+        let step = ((own - wide) * 0.5).ramp();
         let bend = (self.run.cross(run).abs() * 16.0).ramp();
-        let aside = ((self.run.cross(p - self.from).abs() - self.half).abs() * 0.5).ramp();
-        (Real::new(1.0) - bend) * (Real::new(1.0) - aside)
+        let aside = (self.run.cross(p - self.from).abs() * 0.5).ramp();
+        (Real::new(1.0) - bend) * (Real::new(1.0) - aside) * (Real::new(1.0) - step)
+    }
+}
+
+/// Whether the way around a tree that opens to `out` meets the branch along `one` before the one along `two`.
+fn comes_first(out: Spot, one: Spot, two: Spot) -> bool {
+    // On the way around one turns to the right of the opening first.
+    let is_right = |along: Spot| (-out.cross(along)).passes(Wall::Turn);
+    match (is_right(one), is_right(two)) {
+        (true, false) => true,
+        (false, true) => false,
+        _ => two.cross(one).passes(Wall::Turn),
     }
 }
 
@@ -65,6 +81,7 @@ pub struct Tree {
     pub half: Real,
     pub sure: Real,
     pub trunk: Way,
+    /// In the order in which the way around the tree meets them.
     pub branches: [Branch; 2],
 }
 
@@ -75,6 +92,8 @@ pub struct Way {
     /// One if it really runs along this edge, and less if it only turns to it.
     pub along: Real,
     pub rank: Real,
+    /// How wide the channel is on both sides once it has grown.
+    pub wide: [Real; 2],
     pub cap: Option<Cap>,
 }
 
@@ -120,6 +139,7 @@ impl Tree {
             let long = (branch.long - short).min(left);
             Branch { long, closed: branch.closed - short, slant: branch.slant.map(|slant| slant.max(long.max(0.0) * -0.5)), ..branch }
         });
+        let branches = if comes_first(self.out, branches[1].along, branches[0].along) { [branches[1], branches[0]] } else { branches };
         // Where a branch goes straight on, the trunk is a piece of it.
         let rank = branches.iter().fold(self.trunk.rank, |rank, branch| {
             rank.max(self.trunk.rank.mix(branch.way.rank, branch.straight(self.out) * (branch.long * (1.0 / EASE)).ramp()))
@@ -140,27 +160,34 @@ impl Tree {
         let into = |branch: &Branch| branch.long.max(0.0).min(PAST) * branch.straight(self.out);
         let long = (self.reach - self.short).max(0.0) + into(&self.branches[0]).max(into(&self.branches[1])) + PAST;
         let trunk = Stem { from: root, run: -self.out, long, ..self.stem(frame, root, -self.out, self.trunk) };
-        let branch = |Branch { along, long, closed, slant, way }: Branch, other: Branch| {
+        let branch = |n: usize| {
+            let (Branch { along, long, closed, slant, way }, other) = (self.branches[n], self.branches[1 - n]);
             let sure = (long * (1.0 / ROOM) + 1.0).ramp().min((closed * (1.0 / PLUG) + 1.0).ramp()).min(self.sure);
             let has_other = (other.long * (1.0 / (3.0 * EASE))).ramp();
-            // It begins a bit before the end of the trunk, where the outer corner of the bend is, unless the other branch is there.
-            let before = self.half * self.out.cross(along).abs().over(-self.out.dot(along) + 1.0, 0.8) * (Real::new(1.0) - has_other);
+            let [own, trunk, beside] = [way, self.trunk, other.way].map(|way| self.wide(way));
+            // The other branch is on one of its sides, and the trunk on the other one, or on both.
+            let corners = [0, 1].map(|side| {
+                let corner = begins(along, self.out, side, own, [trunk[1], trunk[0]]);
+                if side == n { corner } else { corner.mix(begins(along, other.along, side, own, beside), has_other) }
+            });
+            let before = -corners[0].min(corners[1]).min(0.0);
             // On the inner side of a bend no stroke stands before the corner.
-            let corner = |next: Spot, side: f64| {
-                let steep = (along.cross(next) * side).max(0.0);
-                (self.half * (along.dot(next) + 1.0) * steep).over(steep * steep + 0.04, 0.04)
-            };
-            let begin = [1.0, -1.0].map(|side| corner(self.out, side).max(corner(other.along, side) * has_other));
+            let begin = corners.map(|corner| corner.max(0.0) + before);
             Stem { long: long.max(0.0) + before, slant, begin, sure, ..self.stem(frame, self.tip().go(along, -before), along, way) }
         };
-        let [one, two] = self.branches;
-        [trunk, branch(one, two), branch(two, one)]
+        [trunk, branch(0), branch(1)]
+    }
+
+    /// How wide a channel of this tree is already.
+    pub fn wide(&self, way: Way) -> [Real; 2] {
+        way.wide.map(|wide| (wide.max(WIDE) * self.half * (1.0 / WIDE)).min(wide))
     }
 
     /// A channel of this tree without length.
     pub fn stem(&self, frame: &Frame, from: Spot, run: Spot, way: Way) -> Stem {
-        let rows = [(run, way.edge), (-run, way.edge.back())].map(|(run, edge)| Row::new(frame, from.go(run.left(), self.half), run, self.kind, edge, way.along));
-        Stem { from, run, long: Real::ZERO, slant: [Real::ZERO; 2], begin: [Real::ZERO; 2], half: self.half, sure: self.sure, kind: self.kind, rank: way.rank, edge: way.edge, rows }
+        let wide = self.wide(way);
+        let rows = [(run, way.edge, wide[0]), (-run, way.edge.back(), wide[1])].map(|(run, edge, wide)| Row::new(frame, from.go(run.left(), wide), run, self.kind, edge, way.along, wide));
+        Stem { from, run, long: Real::ZERO, slant: [Real::ZERO; 2], begin: [Real::ZERO; 2], half: self.half, wide, sure: self.sure, kind: self.kind, rank: way.rank, edge: way.edge, rows }
     }
 }
 
@@ -206,8 +233,9 @@ pub fn fronts(frame: &Frame) -> Vec<Stem> {
         sure.passes(Wall::Grown).then(|| {
             let (from, way) = (frame.at[v], frame.edge(v, axis));
             let (run, edge) = (way.unit(), Edge { v, axis });
-            let rows = [(run, edge), (-run, edge.back())].map(|(run, edge)| Row::new(frame, from.go(run.left(), WIDE), run, Kind::Front, edge, Real::new(1.0)));
-            Stem { from, run, long: way.norm(), slant: [Real::ZERO; 2], begin: [Real::ZERO; 2], half: Real::new(WIDE), sure, kind: Kind::Front, rank: Real::new(RANK[axis]), edge, rows }
+            let wide = frame.wide(edge, Kind::Front);
+            let rows = [(run, edge, wide[0]), (-run, edge.back(), wide[1])].map(|(run, edge, wide)| Row::new(frame, from.go(run.left(), wide), run, Kind::Front, edge, Real::new(1.0), wide));
+            Stem { from, run, long: way.norm(), slant: [Real::ZERO; 2], begin: [Real::ZERO; 2], half: Real::new(WIDE), wide, sure, kind: Kind::Front, rank: Real::new(RANK[axis]), edge, rows }
         })
     };
     edges.filter_map(stem).collect()
@@ -234,7 +262,8 @@ pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize) -> Option<Tree> {
     let along_trunk = Spot::ZERO.go(runs[trunk], seen.into_iter().fold(Real::new(1.0), |all, seen| all * slid(seen)));
     let out = (0..3).fold(along_trunk, |out, axis| out.go(runs[axis], slid(seen[axis]) - 1.0)).unit();
     let [reach, far] = [0.0, HAIR].map(|inside| exit(rims, frame.at[v], out, inside));
-    let way = |axis: usize, rank: Real| Way { edge: Edge { v, axis }, along: Real::new(1.0), rank, cap: None };
+    let hub = frame.hub(v, Kind::Front);
+    let way = |axis: usize, rank: Real| Way { edge: Edge { v, axis }, along: Real::new(1.0), rank, wide: frame.wide(Edge { v, axis }, Kind::Front), cap: None };
     let branch = |axis: usize, most: Real| {
         let (closed, slant) = frame.closed(v, axis);
         let closed = closed - PLUG / 2.0;
@@ -247,18 +276,19 @@ pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize) -> Option<Tree> {
         let closed = arms.map(|axis| frame.closed(v, axis).0);
         // While all channels are closed next to the corner, any of them could be the trunk,
         // so then it is no longer than it would be as a branch, and makes room for itself no earlier.
-        let shut = Real::new(1.0) - ((closed[0].max(closed[1]) - (HUB - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
+        let shut = Real::new(1.0) - ((closed[0].max(closed[1]) - (hub - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
         let most = most.min(far + AWAY).mix(grown[trunk].min(grown[trunk] * STEEP).max(-ROOM).min(far + AWAY), shut);
         (most, shut, arms.map(|axis| branch(axis, most)))
     } else {
         let alone = branch(trunk, most);
         (most, Real::ZERO, [alone, Branch { along: runs[arms[0]], long: Real::new(-FAR), ..alone }])
     };
-    let short = (far - most).max(shut * HUB);
+    let short = (far - most).max(shut * hub);
     // The same from both ends of an edge.
     let along = (0..3).fold(Real::new(1.0), |all, axis| all * slid(frame.seen[2 * axis].max(frame.seen[2 * axis + 1])));
-    let inward = Way { along, ..way(trunk, Real::new(1.0).mix(RANK[trunk], along)) };
-    let trunk = if is_near { Way { edge: inward.edge.back(), ..inward } } else { inward };
+    let own = way(trunk, Real::new(1.0).mix(RANK[trunk], along));
+    let inward = Way { along, wide: own.wide.map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), ..own };
+    let trunk = if is_near { Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], ..inward } } else { inward };
     Tree { kind: Kind::Front, joint: frame.at[v], out, reach, short, half: Real::ZERO, sure: Real::ZERO, trunk, branches }.grow(far)
 }
 
@@ -278,14 +308,16 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
             let a = u & !(1 << axis) | side << axis;
             let run = frame.edge(a, along).unit();
             let is_around = (a >> along & 1 == 0) == (side == usize::from(along != (p + 1) % 3));
-            let normal = if is_around == (f % 2 == 1) { run.left() } else { -run.left() };
+            let is_left = is_around == (f % 2 == 1);
+            let normal = if is_left { run.left() } else { -run.left() };
+            let wide = frame.wide(Edge { v: a, axis: along }, Kind::Front)[usize::from(!is_left)];
             let blocks = ((seen[2 * axis + side] - THIN) * (1.0 / THIN)).ramp();
-            inside = inside.min(normal.dot(at[w] - at[a]) + (Real::new(1.0) - blocks) * FAR);
+            inside = inside.min(normal.dot(at[w] - at[a]) - wide + (Real::new(1.0) - blocks) * FAR);
         }
     }
-    let band = 2.0 * WIDE + TALL[Kind::Front as usize] + OVER;
+    let half = frame.widest(w, Kind::Back);
     let (least, most) = (deep[0].min(deep[1]), deep[0].max(deep[1]));
-    let grown = (least - SUNK).max(inside - band).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW;
+    let grown = (least - SUNK).max(inside - half - (TALL[Kind::Front as usize] + OVER)).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW;
     if !(grown + ROOM).passes(Wall::Grown) {
         return None;
     }
@@ -293,7 +325,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
     let [reach, far] = [0.0, HAIR].map(|inside| exit(rims, at[w], out, inside));
-    let front = TALL[Kind::Front as usize] + OVER + WIDE;
+    let front = half + (TALL[Kind::Front as usize] + OVER);
     // How far a channel can go before the first edge in front, and which edge that is.
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });
@@ -311,19 +343,19 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         let axis = across[n];
         let edge = frame.edge(w, axis);
         let (along, long) = (edge.unit(), edge.norm());
-        let near = Real::new(HUB - PLUG / 2.0);
+        let near = frame.hub(w | 1 << axis, Kind::Back) - PLUG / 2.0;
         let half_way = if w >> axis & 1 == 0 { long - near } else { near };
         let cut = Real::new(-PLUG).mix((long + PLUG).mix(half_way, rooted(face(w ^ 1 << axis, axis))), rooted(face(w, axis)));
         let sound = deep[1 - n].min(-seen[face(w, p)]);
         let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, 0.0) - PLUG);
         let rest = closed.min((sound - SUNK) * GROW).min((trunk - reach) * STEEP);
         let blocked = blocked(at[w], along, long);
-        let way = Way { edge: Edge { v: w, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), cap: Some(capped(blocked, rest)) };
+        let way = Way { edge: Edge { v: w, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: frame.wide(Edge { v: w, axis }, Kind::Back), cap: Some(capped(blocked, rest)) };
         Branch { along, long: rest.min(blocked.0), closed: closed.min(blocked.0), slant: [Real::ZERO; 2], way }
     });
     let cap = capped(trunk_blocked, grown.min(reach + 12.0));
     let alone = (branches[0].long.max(branches[1].long) * (-1.0 / 12.0)).ramp();
     let along = glide(deep[0]) * glide(deep[1]);
-    let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
+    let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), wide: frame.wide(Edge { v: u, axis: p }, Kind::Back).map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
     Tree { kind: Kind::Back, joint: at[w], out, reach, short: reach - trunk, half: Real::ZERO, sure: Real::ZERO, trunk: way, branches }.grow(far)
 }

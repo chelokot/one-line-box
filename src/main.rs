@@ -1,5 +1,5 @@
 use one_line_box::studio::{STAGES, Studio};
-use one_line_box::{film, measure, vector, view};
+use one_line_box::{film, goal, measure, vector, view};
 use std::time::Duration;
 
 const REPEATS: usize = 7;
@@ -13,13 +13,12 @@ fn seen_from(view: &str) -> vector::Matrix {
     view::orient(angles[0], angles[1], angles.get(2).copied().unwrap_or(0.0))
 }
 
-fn sheet(output: &str, columns: usize, size: usize, views: &[&str]) {
-    let mut studio = Studio::new(size, 1.0);
+/// Pictures next to each other, each of them drawn in red, green and blue.
+fn sheet(output: &str, columns: usize, size: usize, views: &[&str], mut draw: impl FnMut(vector::Matrix) -> Vec<u8>) {
     let rows = views.len().div_ceil(columns);
     let mut sheet = vec![255; rows * columns * size * size * 3];
     for (n, view) in views.iter().enumerate() {
-        studio.draw(seen_from(view));
-        for (y, row) in studio.picture.rgb().chunks_exact(size * 3).enumerate() {
+        for (y, row) in draw(seen_from(view)).chunks_exact(size * 3).enumerate() {
             let to = ((n / columns * size + y) * columns + n % columns) * size * 3;
             sheet[to..][..size * 3].copy_from_slice(row);
         }
@@ -53,12 +52,29 @@ fn check(first: usize, count: usize) {
     }
 }
 
+fn fit(first: usize, count: usize) {
+    let mut fits: Vec<(goal::Fit, usize)> = measure::on_all_processors(count, |n| (goal::fit(&measure::random_view(first + n)), first + n));
+    fits.sort_by(|a, b| a.0.share.total_cmp(&b.0.share));
+    for share in [0.0, 0.001, 0.01, 0.1, 0.5, 0.9] {
+        let (fit, n) = fits[(share * count as f64) as usize];
+        println!("fit with the figure, all but {:.1}% have more: {:.3} in view {n}, filled up to {}", share * 100.0, fit.share, fit.long);
+    }
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words[..] {
         ["film", output, path, seconds, rate, size] => film::film(output, path, seconds.parse().unwrap(), rate.parse().unwrap(), size.parse().unwrap()),
-        ["sheet", output, columns, size, ref views @ ..] => sheet(output, columns.parse().unwrap(), size.parse().unwrap(), views),
+        ["sheet", output, columns, size, ref views @ ..] => {
+            let size = size.parse().unwrap();
+            let mut studio = Studio::new(size, 1.0);
+            sheet(output, columns.parse().unwrap(), size, views, |m| {
+                studio.draw(m);
+                studio.picture.rgb().to_vec()
+            });
+        }
+        ["compare", output, columns, ref views @ ..] => sheet(output, columns.parse().unwrap(), goal::PAGE, views, |m| goal::compared(&m)),
         ["svg", output, view] => {
             let mut studio = Studio::new(1080, 1.0);
             studio.draw(seen_from(view));
@@ -66,8 +82,10 @@ fn main() {
         }
         ["time", path] => time(path),
         ["check", first, count] => check(first.parse().unwrap(), count.parse().unwrap()),
+        ["fit", first, count] => fit(first.parse().unwrap(), count.parse().unwrap()),
         _ => {
-            eprintln!("film out.mp4 PATH SECONDS RATE SIZE | sheet out.ppm COLUMNS SIZE VIEW... | svg out.svg VIEW | time PATH | check FIRST COUNT");
+            eprintln!("film out.mp4 PATH SECONDS RATE SIZE | sheet out.ppm COLUMNS SIZE VIEW... | compare out.ppm COLUMNS VIEW...");
+            eprintln!("svg out.svg VIEW | time PATH | check FIRST COUNT | fit FIRST COUNT");
             eprintln!("PATH is turn, tumble or roll. VIEW is yaw,pitch[,roll] in degrees, or PATH@0.25. FIRST is the number of the first random view");
             std::process::exit(2);
         }

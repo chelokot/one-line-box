@@ -1,6 +1,6 @@
 //! The line itself: once around the silhouette, and in and out of every channel on the way.
 use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts, side_at};
-use crate::frame::{Edge, Frame, Rim, face, mitre};
+use crate::frame::{Bar, Edge, Frame, Rim, begins, face};
 use crate::real::{Real, Spot, Wall, points};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
@@ -24,7 +24,8 @@ pub fn sharp(m: &Matrix) -> Vec<Point> {
     let joints = (0..rims.len()).map(|own| joints(&rims, own)).collect();
     let mut bent = [Real::ZERO; 8];
     (0..rims.len()).for_each(|n| bent[rims[n].ends[0]] = bend(&rims[(n + rims.len() - 1) % rims.len()], &rims[n]));
-    let mut pencil = Pencil { frame, rims, joints, bent, stems, hems: Vec::new(), line: Vec::new() };
+    let bars = frame.bars();
+    let mut pencil = Pencil { frame, bars, fronts, rims, joints, bent, stems, hems: Vec::new(), line: Vec::new() };
     let mut mouths = Vec::new();
     for (n, tree) in trees.iter().enumerate() {
         mouths.extend(pencil.around(tree, 3 * n));
@@ -87,6 +88,9 @@ struct Mouth {
 
 struct Pencil {
     frame: Frame,
+    bars: Vec<Bar>,
+    /// The edges in front, as channels over their full length.
+    fronts: Vec<Stem>,
     rims: Vec<Rim>,
     /// For every side of the silhouette, where it meets the others.
     joints: Vec<Vec<Joint>>,
@@ -135,19 +139,21 @@ impl Pencil {
         if !half.passes(Wall::Grown) {
             return None;
         }
-        let [mut one, mut two] = tree.branches;
-        let mut stems = [trunk + 1, trunk + 2];
-        if self.comes_first(out, two.along, one.along) {
-            (one, two) = (two, one);
-            stems.reverse();
-        }
-        let corner = |a: Spot, b: Spot| mitre(joint, -a.left(), b.left(), half);
+        let [one, two] = tree.branches;
+        // The trunk is told by the way in, so on the way out its sides change places.
+        let [[left_wide, right_wide], wide_one, wide_two] = [tree.trunk, one.way, two.way].map(|way| tree.wide(way));
+        let outside = (out, [right_wide, left_wide]);
+        let (first_way, second_way) = ((one.along, wide_one), (two.along, wide_two));
+        let corner = |(a, one): (Spot, [Real; 2]), (b, two): (Spot, [Real; 2])| {
+            let on = |along: Spot, normal: Spot, wide: Real, far: Real| joint.go(normal, wide).go(along, far);
+            [on(a, -a.left(), one[1], begins(a, b, 1, one, two)), on(b, b.left(), two[0], begins(b, a, 0, two, one))]
+        };
         let (a, b) = ((one.long * (1.0 / 16.0)).soft(), (two.long * (1.0 / 16.0)).soft());
-        let blend = |none: Spot, first: Spot, second: Spot, both: Spot| none.mix(first, a).mix(second.mix(both, a), b);
-        let left = joint.go(out.left(), -half);
-        let right = joint.go(out.left(), half);
-        let s = blend(left, corner(out, one.along), corner(out, two.along), corner(out, one.along));
-        let e = blend(right, corner(one.along, out), corner(two.along, out), corner(two.along, out));
+        let blend = |none: Spot, first: [Spot; 2], second: [Spot; 2], both: [Spot; 2]| [0, 1].map(|n| none.mix(first[n], a).mix(second[n].mix(both[n], a), b));
+        let left = joint.go(out.left(), -left_wide);
+        let right = joint.go(out.left(), right_wide);
+        let s = blend(left, corner(outside, first_way), corner(outside, second_way), corner(outside, first_way));
+        let e = blend(right, corner(first_way, outside), corner(second_way, outside), corner(second_way, outside));
         // Next to the outside there is no room for a trunk, and the walls of the branches go on to the outside.
         let slid = (one.long.max(two.long) * (1.0 / EASE)).ramp() * ((-reach + 24.0) * (1.0 / 12.0)).ramp();
         let opens = |first: &Branch, second: &Branch| {
@@ -163,31 +169,44 @@ impl Pencil {
             let place = beside.go(out, next);
             (own.min(next), place, side_at(&self.rims, place))
         };
-        let (far_s, begin, rim) = lips(s, out_s, -out_s.left());
-        let (far_e, end, end_rim) = lips(e, out_e, out_e.left());
-        let (s_out, e_out) = (s.go(out_s, far_s), e.go(out_e, far_e));
+        let [open_s, open_e] = [s[0].mix(s[1], slid), e[1].mix(e[0], slid)];
+        let (far_s, begin, rim) = lips(open_s, out_s, -out_s.left());
+        let (far_e, end, end_rim) = lips(open_e, out_e, out_e.left());
+        let (s_out, e_out) = (open_s.go(out_s, far_s), open_e.go(out_e, far_e));
         let pull = |p: Spot, far: Real| p.go(out, short.min(far).max(far.min(0.0)));
-        let (s, e) = (pull(s, far_s).mix(s_out, slid), pull(e, far_e).mix(e_out, slid));
+        // The wall of a branch begins on its own line.
+        let back = |p: Spot, wall: Spot, along: Spot, share: Real| p.mix(wall.go(along, (p - wall).dot(along)), share);
+        let [ends_s, ends_e] = [s.map(|s| pull(s, far_s).mix(s_out, slid)), e.map(|e| pull(e, far_e).mix(e_out, slid))];
+        let s = [ends_s[0], back(back(ends_s[1], s[1], two.along, b), s[1], one.along, a)];
+        let e = [back(back(ends_e[0], e[0], one.along, a), e[0], two.along, b), ends_e[1]];
         let base = tree.tip();
         // Between the branches. One of them alone takes all of the way from `s` to `e`.
         let [is_one, is_two] = [one, two].map(|branch| branch.long.max(0.0));
-        let m = s.mix(e, is_one.over(is_one + is_two, 1e-9)).mix(corner(one.along, two.along), a * b);
-        let inward = |from: Spot, to: Spot, way: Way| Side { from, to, grows: Grows::Channel(tree.kind, way) };
-        let outward = |from: Spot, to: Spot, way: Way| inward(from, to, Way { edge: way.edge.back(), ..way });
+        let m = corner(first_way, second_way).map(|corner| s[1].mix(e[0], is_one.over(is_one + is_two, 1e-9)).mix(corner, a * b));
+        let inward = |from: Spot, to: Spot, way: Way| Side { from, to, grows: Grows::Channel(tree.kind, Way { wide: tree.wide(way), ..way }) };
+        let outward = |from: Spot, to: Spot, way: Way| inward(from, to, Way { edge: way.edge.back(), wide: [way.wide[1], way.wide[0]], ..way });
         let bare = |from: Spot, to: Spot| Side { from, to, grows: Grows::Nothing };
         let (has_one, has_two) = (one.long.passes(Wall::Grown), two.long.passes(Wall::Grown));
         let mut sides = vec![bare(begin, s_out)];
         if has_one || has_two {
-            sides.push(inward(s_out, s, tree.trunk));
-            for (is_there, branch, stem, from, to) in [(has_one, one, stems[0], s, m), (has_two, two, stems[1], m, e)] {
+            sides.push(inward(s_out, s[0], tree.trunk));
+            sides.push(bare(s[0], s[1]));
+            let stem = &mut self.stems[trunk];
+            stem.slant = [s[0], e[1]].map(|p| ((p - stem.from).dot(stem.run) - stem.long).max(0.0));
+            let mut at = s[1];
+            for (is_there, branch, stem, from, to) in [(has_one, one, trunk + 1, s[1], m[0]), (has_two, two, trunk + 2, m[1], e[0])] {
                 if !is_there {
-                    sides.push(bare(from, to));
                     continue;
                 }
+                sides.push(bare(at, from));
+                at = to;
                 // A wall does not end before it begins, and the strokes around have to know.
                 let least = [from, to].map(|p| ((p - base).dot(branch.along) - branch.long).min(0.0));
                 let slant = [0, 1].map(|side| branch.slant[side].max(least[side]));
-                self.stems[stem].slant = slant;
+                // Without a trunk its walls go on to the outside.
+                let more = slid * far_s.max(far_e).max(0.0);
+                let own = &mut self.stems[stem];
+                *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
                 let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP));
                 let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
                 let (left, right) = (inward(from, hem.from, branch.way), outward(hem.to, to, branch.way));
@@ -195,9 +214,10 @@ impl Pencil {
                 sides.push(self.sew(hem, tree, branch.along, branch.way));
                 sides.push(right);
             }
-            sides.push(outward(e, e_out, tree.trunk));
+            sides.push(bare(at, e[1]));
+            sides.push(outward(e[1], e_out, tree.trunk));
         } else {
-            let hem = self.hem(s, e, -out, tree.trunk.cap);
+            let hem = self.hem(s[0], e[1], -out, tree.trunk.cap);
             let (left, right) = (inward(s_out, hem.from, tree.trunk), outward(hem.to, e_out, tree.trunk));
             sides.push(left);
             sides.push(self.sew(hem, tree, -out, tree.trunk));
@@ -208,17 +228,6 @@ impl Pencil {
         Some(Mouth { rim, along, begin, sides, end, end_rim })
     }
 
-    /// Whether the way around a tree that opens to `out` meets the branch along `one` before the one along `two`.
-    fn comes_first(&self, out: Spot, one: Spot, two: Spot) -> bool {
-        // On the way around one turns to the right of the opening first.
-        let is_right = |along: Spot| (-out.cross(along)).passes(Wall::Turn);
-        match (is_right(one), is_right(two)) {
-            (true, false) => true,
-            (false, true) => false,
-            _ => two.cross(one).passes(Wall::Turn),
-        }
-    }
-
     /// The end of a channel from its left to its right corner. Behind a row of strokes in front, its walls reach up to them.
     fn hem(&self, from: Spot, to: Spot, along: Spot, cap: Option<Cap>) -> Hem {
         let Some(Cap { edge, sure }) = cap else {
@@ -227,7 +236,8 @@ impl Pencil {
         let ends = [edge, edge.back()].map(|edge| self.frame.at[edge.v]);
         let run = (ends[1] - ends[0]).unit();
         let (run, edge) = if run.cross(from - ends[0]).passes(Wall::RowSide) { (run, edge) } else { (-run, edge.back()) };
-        let row = Row::new(&self.frame, ends[0].go(run.left(), WIDE), run, Kind::Front, edge, Real::new(1.0));
+        let wide = self.frame.wide(edge, Kind::Front)[0];
+        let row = Row::new(&self.frame, ends[0].go(run.left(), wide), run, Kind::Front, edge, Real::new(1.0), wide);
         let steep = -along.dot(row.normal);
         let reach = |p: Spot| p.go(along, (row.above(p) - row.high()).over(steep, 0.3));
         let clear = |p: Spot| {
@@ -252,8 +262,9 @@ impl Pencil {
         let Some(sure) = row else {
             return Side { from, to, grows: Grows::Nothing };
         };
-        let middle = from.mix(to, 0.5).go(along, -((more[0] + more[1]) * 0.5) - 1.0);
-        let stem = tree.stem(&self.frame, middle, along, Way { rank: Real::new(1.0), ..way });
+        let left = way.wide[0].over(way.wide[0] + way.wide[1], 1.0);
+        let middle = from.mix(to, left).go(along, -more[0].mix(more[1], left) - 1.0);
+        let stem = tree.stem(&self.frame, middle, along, way);
         self.stems.push(Stem { long: Real::new(1.0), slant: more, sure: tree.sure * (sure * 8.0).ramp(), ..stem });
         Side { from, to, grows: Grows::Hem(self.hems.len() - 1) }
     }
@@ -269,7 +280,7 @@ impl Pencil {
             Grows::Hem(n) => self.hang(n),
             Grows::Rim(n) => {
                 let Rim { ends: [v, _], axis, .. } = self.rims[n];
-                self.strokes(side, run.unit(), Kind::Rim, Way { edge: Edge { v, axis }, along: Real::new(1.0), rank: Real::new(1.0), cap: None }, n);
+                self.strokes(side, run.unit(), Kind::Rim, Way { edge: Edge { v, axis }, along: Real::new(1.0), rank: Real::new(1.0), wide: [Real::ZERO; 2], cap: None }, n);
             }
             Grows::Channel(kind, way) => self.strokes(side, run.unit(), kind, way, usize::MAX),
         }
@@ -281,7 +292,7 @@ impl Pencil {
         let hem = &self.hems[n];
         let Some((row, edge, _)) = &hem.row else { return };
         for k in (-MOST..=MOST).rev() {
-            let x = row.pitch * k as f64;
+            let x = row.at(k);
             let long = hem.long(*edge, row.run, x);
             if long.passes(Wall::Stroke) {
                 let high = Real::new(row.high());
@@ -291,28 +302,31 @@ impl Pencil {
     }
 
     fn strokes(&mut self, side: &Side, run: Spot, kind: Kind, way: Way, rim: usize) {
-        let row = Row::new(&self.frame, side.from, run, kind, way.edge, way.along);
+        let row = Row::new(&self.frame, side.from, run, kind, way.edge, way.along, way.wide[0]);
+        let axis = side.from.go(row.normal, -way.wide[0]);
         let slack = row.pitch * 0.25 + SLIP;
         // Two rows that meet share the place between them, and the one of higher rank keeps nearly all of it.
         let taken = |high: Real, other: Kind, rank: Real| {
             let lead = ((way.rank - rank) * 0.6).clamp(-0.9, 0.9);
-            (high * (Real::new(1.0) - lead.max(0.0))).over(Real::new(1.0) + lead.min(0.0), 0.1).min(TALL[other as usize])
+            let shared = (high * (Real::new(1.0) - lead.max(0.0))).over(Real::new(1.0) + lead.min(0.0), 0.1).min(TALL[other as usize]);
+            // What is longer than the strokes of a row are without need gives way to all others.
+            shared.max(((high - row.tall + 1.0) * LONG).min(high.max(TALL[other as usize])))
         };
         // The channels in the way, and how much they already are there. The one from whose side the strokes grow is not in the way.
-        let in_the_way = self.stems.iter().filter(|stem| !(kind == Kind::Front && stem.kind == Kind::Back)).filter_map(|stem| {
-            let sure = if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(side.from, run)) } else { stem.sure };
+        let in_the_way = self.stems.iter().filter_map(|stem| {
+            let sure = if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way.wide[0])) } else { stem.sure };
             sure.passes(Wall::Weight).then_some((stem, sure))
         });
         let in_the_way: Vec<(&Stem, Real)> = in_the_way.collect();
-        let tall = Real::new(row.tall);
+        let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 24) } else { (Real::new(row.tall), 8) };
         let mut strokes = Vec::new();
         for k in -MOST..=MOST {
-            let x = row.pitch * k as f64;
+            let x = row.at(k);
             let within = (x - side.from.dot(run)).min(side.to.dot(run) - x) - row.pitch * 0.25 - WHITE;
             if within.passes(Wall::Stroke) {
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let hung = self.hems.iter().map(|hem| hem.long(way.edge, run, x)).fold(Real::ZERO, Real::max);
-                let inside = free(tall, 8, |high| {
+                let inside = free(tall, parts, |high| {
                     let p = place(high);
                     let rims = self.rims.iter().enumerate().map(|(n, other)| match kind {
                         Kind::Rim => self.room_at_rim(&row, p, high, rim, n),
@@ -320,16 +334,32 @@ impl Pencil {
                     });
                     rims.fold(Real::new(FAR), Real::min) - slack
                 });
-                let long = in_the_way.iter().fold(inside.min(tall).min(within * STEEP).min(-hung + row.high() - TIP), |long, (stem, sure)| {
+                let inside = if kind != Kind::Back {
+                    let away = |p: Spot| self.bars.iter().map(|bar| bar.away(p)).fold(Real::new(FAR), Real::min);
+                    inside.min(free(tall, parts, |high| -away(place(high)) + SPAN) - SPAN)
+                } else {
+                    inside
+                };
+                let long = in_the_way.iter().fold(inside.min(tall).min(within * STEEP).min((-hung + row.high() - TIP).max((-hung + 1.0) * FAR)), |long, (stem, sure)| {
                     // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
                     let room = |high: Real| {
-                        let taken = if (kind, stem.kind) == (Kind::Back, Kind::Front) { Real::new(TALL[Kind::Front as usize] + OVER) } else { taken(high, stem.kind, stem.rank) };
-                        stem.beside(place(high), taken) - slack
+                        match (kind, stem.kind) {
+                            (Kind::Back, Kind::Front) => stem.beside(place(high), Real::new(TALL[Kind::Front as usize] + OVER)) - slack,
+                            // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
+                            (Kind::Front, Kind::Back) => (stem.beside(place(high), Real::new(TALL[Kind::Back as usize])) - slack).max(-high + row.tall),
+                            _ => stem.beside(place(high), taken(high, stem.kind, stem.rank)) - slack,
+                        }
                     };
-                    let foot = tall * 0.25;
+                    let foot = Real::new(row.tall * 0.25);
                     let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
-                    let beside = free(tall, 8, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0));
+                    let beside = free(tall, parts, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0));
                     long.min(tall.mix(beside.min(tall), *sure))
+                });
+                // Where a channel in front is closed, strokes from a channel behind may hang.
+                let long = self.fronts.iter().filter(|_| kind != Kind::Back).fold(long, |long, stem| {
+                    let sure = stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way.wide[0]));
+                    let beside = free(tall, parts, |high| (stem.beside(place(high), Real::new(TALL[Kind::Front as usize] + OVER)) - slack).max(-high + row.tall));
+                    long.min(tall.mix(beside.min(tall), sure))
                 });
                 if long.passes(Wall::Stroke) {
                     strokes.extend(row.stroke(x, Real::ZERO, long));
@@ -346,7 +376,8 @@ impl Pencil {
             return self.room_at_corners(rim, p);
         }
         let apart = (rim.normal.dot(p - rim.from) - high).over((rim.normal - row.normal).norm(), 0.05);
-        self.joints[own].iter().filter(|joint| joint.other == other).fold(apart, |room, joint| room.mix(self.room_at_joint(row, p, own, joint), joint.sure))
+        let deep = apart.max(-high + row.tall);
+        self.joints[own].iter().filter(|joint| joint.other == other).fold(apart, |room, joint| room.mix(self.room_at_joint(row, p, own, joint).min(deep), joint.sure))
     }
 
     /// A corner of the box that lies on a side of the silhouette is about to become a corner of the silhouette, so no stroke is there.

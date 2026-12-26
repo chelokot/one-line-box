@@ -12,6 +12,23 @@ pub struct Frame {
     axes: [[Real; 3]; 3],
 }
 
+/// A bar of the figure that the line draws, as the eye sees it.
+pub struct Bar {
+    from: Spot,
+    run: Spot,
+    long: Real,
+    half: Real,
+}
+
+impl Bar {
+    /// How far a place is from the bar.
+    pub fn away(&self, p: Spot) -> Real {
+        let from = p - self.from;
+        let along = from.dot(self.run);
+        Spot { x: (-along).max(along - self.long).max(0.0), y: (self.run.cross(from).abs() - self.half).max(0.0) }.norm()
+    }
+}
+
 /// Where an edge in front is crossed by an edge behind it, as a way from one of its ends.
 struct Crossing {
     at: Real,
@@ -71,6 +88,41 @@ impl Frame {
         Frame { at, seen, shows: seen.map(|seen| seen.passes(Wall::Face)), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]) }
     }
 
+    fn put(&self, p: [Real; 3]) -> Spot {
+        let [x, y, z] = std::array::from_fn(|row| (0..3).map(|i| self.axes[i][row] * p[i]).sum::<Real>());
+        let zoom = Real::new(CAMERA).over(-z + CAMERA, 1.0);
+        Spot { x: x * zoom, y: y * zoom }
+    }
+
+    /// How far from their edge the bars of two faces begin.
+    fn gap(&self, one: usize, two: usize) -> Real {
+        let [one, two] = [one, two].map(|f| self.seen[f]);
+        (one.min(two).max(-one.max(two)).max(0.0) * (1.0 / AJAR)).soft() * GAP
+    }
+
+    /// The figure: on every face four bars along its edges.
+    pub fn bars(&self) -> Vec<Bar> {
+        let sign = |f: usize| if f % 2 == 1 { 1.0 } else { -1.0 };
+        let pairs = (0..6).flat_map(|f| (0..6).filter(move |to| to / 2 != f / 2).map(move |to| (f, to)));
+        let bar = |(f, to): (usize, usize)| {
+            let axis = 3 - f / 2 - to / 2;
+            let begin = self.gap(f, to);
+            let place = |along: Real, deep: f64, thick: f64| {
+                let mut p = [Real::ZERO; 3];
+                p[axis] = along;
+                p[to / 2] = (-begin - deep + HALF[to / 2]) * sign(to);
+                p[f / 2] = Real::new((HALF[f / 2] + thick) * sign(f));
+                self.put(p)
+            };
+            let ends = [2 * axis, 2 * axis + 1].map(|end| (-self.gap(f, end).max(self.gap(to, end)) + HALF[axis]) * sign(end));
+            let [from, end] = ends.map(|along| place(along, BAR / 2.0, 0.0));
+            let run = (end - from).unit();
+            let wide = |deep: f64, thick: f64| run.cross(place(Real::ZERO, BAR / 2.0 + deep, thick) - place(Real::ZERO, BAR / 2.0, 0.0)).abs();
+            Bar { from, run, long: (end - from).norm(), half: wide(BAR / 2.0, 0.0) + wide(0.0, BAR / 2.0) }
+        };
+        pairs.map(bar).collect()
+    }
+
     pub fn edge(&self, v: usize, axis: usize) -> Spot {
         self.at[v ^ 1 << axis] - self.at[v]
     }
@@ -96,6 +148,32 @@ impl Frame {
         let firm = self.firm(edge) * along;
         let halves = [behind, 3 - behind - edge.axis];
         std::array::from_fn(|half| both.mix(each[halves[half]], firm) * LEAN[kind as usize][half])
+    }
+
+    /// How wide a channel along an edge is on its left and on its right side: up to the bars of the figure there.
+    pub fn wide(&self, edge: Edge, kind: Kind) -> [Real; 2] {
+        let Edge { v, axis } = edge;
+        let run = self.edge(v, axis).unit();
+        let foot = self.at[v].go(run, -self.at[v].dot(run));
+        let across = self.axes.map(|[x, y, z]| run.cross(Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) }).abs());
+        let [one, two] = others(axis).map(|i| face(v, i));
+        let left = if kind == Kind::Back { edge.back().left() } else { edge.left() };
+        let gap = self.gap(one, two);
+        [left, one + two - left].map(|f| (gap * across[3 - axis - f / 2] - across[f / 2] * (BAR / 2.0)).max(NARROW))
+    }
+
+    /// How wide the channels at a corner are at most, on one side.
+    pub fn widest(&self, v: usize, kind: Kind) -> Real {
+        (0..3).flat_map(|axis| self.wide(Edge { v, axis }, kind)).fold(Real::new(WIDE), Real::max)
+    }
+
+    /// How far from a corner the channels end while all of them are closed there.
+    pub fn hub(&self, v: usize, kind: Kind) -> Real {
+        let runs = [0, 1, 2].map(|axis| self.edge(v, axis).unit());
+        let wide = [0, 1, 2].map(|axis| self.wide(Edge { v, axis }, kind));
+        let ways = (0..3).flat_map(|axis| others(axis).map(|next| (axis, next)));
+        let bends = ways.flat_map(|(axis, next)| [0, 1].map(|side| begins(runs[axis], runs[next], side, wide[axis], wide[next])));
+        bends.fold(Real::new(HUB - PLUG), Real::max).min(FARTHEST) + PLUG
     }
 
     /// Zero when one of the two faces at an edge is seen from its own edge.
@@ -136,7 +214,7 @@ impl Frame {
         }
         let least = (0..3).map(|i| self.seen[face(v, i)]).fold(Real::new(FAR), Real::min);
         let shut = ((least - 8.0) * 0.1).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft());
-        (crossing.at * (Real::new(1.0) - shut)).max(HUB - PLUG / 2.0)
+        (crossing.at * (Real::new(1.0) - shut)).max(self.hub(v, Kind::Front) - PLUG / 2.0)
     }
 
     /// Where the channel along an edge in front is closed, as a way from `v`,
@@ -160,12 +238,13 @@ impl Frame {
     fn slant_near(&self, v: usize, axis: usize, crossing: &Crossing, closed: Real) -> [Real; 2] {
         let run = self.edge(v, axis).unit();
         let steep = ((run.cross(crossing.along).abs() - 0.35) * 5.0).ramp();
-        let apart = ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft() * ((crossing.at.min(closed) - HUB) * (1.0 / 20.0)).soft();
+        let apart = ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft() * ((crossing.at.min(closed) - self.hub(v, Kind::Front)) * (1.0 / 20.0)).soft();
         let edge = Edge { v, axis };
         [(1.0, run, edge), (-1.0, -run, edge.back())].map(|(side, run, edge)| {
-            let row = Row::new(self, self.at[v].go(run.left(), WIDE), run, Kind::Front, edge, Real::new(1.0));
+            let wide = self.wide(edge, Kind::Front)[0];
+            let row = Row::new(self, self.at[v].go(run.left(), wide), run, Kind::Front, edge, Real::new(1.0), wide);
             let fall = crossing.along.dot(row.normal);
-            let ahead = (crossing.along.dot(run) * fall).over(fall * fall, 0.09) * (WIDE + row.high()) - row.sway(Real::new(row.high()));
+            let ahead = (crossing.along.dot(run) * fall).over(fall * fall, 0.09) * (wide + row.high()) - row.sway(Real::new(row.high()));
             (ahead * side).clamp(-SLANT, SLANT) * steep * apart
         })
     }
@@ -210,6 +289,19 @@ pub struct Rim {
     pub to: Spot,
     pub run: Spot,
     pub normal: Spot,
+}
+
+/// How far along one way its wall begins, where the wall of the next way ends. Both ways start at the same place.
+/// `side` is zero for the wall on the left and one for the wall on the right.
+///
+/// On the inner side of a bend this is where the two walls cross. On the outer side it is no later than where the ways start,
+/// so when the walls are not equally far from there, a step leads from one to the other.
+pub fn begins(along: Spot, next: Spot, side: usize, own: [Real; 2], beside: [Real; 2]) -> Real {
+    let steep = along.cross(next) * [1.0, -1.0][side];
+    let (own, beside, turn) = (own[side], beside[1 - side], along.dot(next));
+    let (both, apart) = (((own + beside) * 0.5).over(-turn + 1.0, 0.12), ((beside - own) * 0.5).over(turn + 1.0, 0.03));
+    let [inside, outside] = [steep.max(0.0), steep.min(0.0)];
+    (both + apart) * inside + ((both + apart) * outside + ((both - apart) * outside).max(0.0) * STEEP).min(0.0)
 }
 
 /// Where the two lines meet that lie `wide` away from a place along two unit normals.
