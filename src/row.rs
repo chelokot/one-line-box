@@ -47,6 +47,11 @@ impl Row {
         self.aside(self.base + high) - self.aside(self.base)
     }
 
+    /// How far a stroke moves along the row at most while it gets one unit higher.
+    pub fn steepest(&self) -> Real {
+        self.leans[0].abs().max(self.leans[1].abs())
+    }
+
     /// Where a stroke stands. All rows of one edge have the same strokes, no matter how far from the edge they begin.
     pub fn at(&self, k: i32) -> Real {
         self.pitch * k as f64 + self.aside(self.base)

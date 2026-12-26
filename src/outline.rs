@@ -375,6 +375,12 @@ impl Pencil {
                     };
                     least - slack
                 });
+                // Nearly all channels are too far away to matter, and this tells most of them without a closer look.
+                let tallest = TALL[Kind::Front as usize] + OVER;
+                let clear = |long: Real, stem: &Stem| {
+                    let radius = long * 0.5 * (row.steepest() + 1.0);
+                    (stem.least_beside(place(long * 0.5), radius, long.max(tallest)) - slack) * STEEP
+                };
                 let long = in_the_way.iter().fold(long, |long, (stem, sure)| {
                     // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
                     let room = |high: Real| {
@@ -388,14 +394,17 @@ impl Pencil {
                             _ => stem.beside(place(high), taken(high, stem.kind, stem.rank)) - slack,
                         }
                     };
-                    let foot = Real::new(row.tall * 0.25);
-                    let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
-                    long.mix(free(tall, parts, long, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0)), *sure)
+                    let ends = |_| {
+                        let foot = Real::new(row.tall * 0.25);
+                        let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
+                        free(tall, parts, long, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0))
+                    };
+                    long.mix(long.least(1, |_| clear(long, stem), ends), *sure)
                 });
                 let long = self.hangs.iter().filter(|_| kind != Kind::Back).fold(long, |long, stem| {
                     let sure = stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way));
                     let band = Real::new(TALL[Kind::Front as usize] + OVER);
-                    long.mix(free(tall, parts, long, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall)), sure)
+                    long.mix(long.least(1, |_| clear(long, stem), |_| free(tall, parts, long, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall))), sure)
                 });
                 if long.passes(Wall::Stroke) {
                     strokes.extend(row.stroke(x, Real::ZERO, long));

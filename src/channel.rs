@@ -42,6 +42,17 @@ impl Stem {
         outside(Real::ZERO, Real::ZERO).min(outside(self.begin[1].mix(self.begin[0], side), tall))
     }
 
+    /// Nothing within `radius` of a place is nearer to the channel than this, together with strokes up to some length.
+    pub fn least_beside(&self, p: Spot, radius: Real, tall: Real) -> Real {
+        let from = p - self.from;
+        let high = self.run.cross(from);
+        let aside = (high - self.wide[0]).max(-high - self.wide[1]) - tall;
+        let along = from.dot(self.run);
+        let end = self.long + self.slant[0].max(self.slant[1]).max(0.0);
+        let beyond = (-along).max(along - end) - tall * self.rows[0].steepest().max(self.rows[1].steepest());
+        aside.max(beyond) - radius
+    }
+
     /// How far a place is from the channel, and farther while it is not there yet.
     pub fn away(&self, p: Spot) -> Real {
         self.beside(p, Real::ZERO) + (Real::new(1.0) - self.sure) * AWAY
