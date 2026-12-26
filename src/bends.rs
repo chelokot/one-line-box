@@ -195,6 +195,11 @@ pub fn drift(edge: &Edge, x: f64, voice: f64) -> f64 {
     ((place / 13.0 + phase).sin() + (place / 31.0 + 1.7 * phase).sin() + (place / 7.3 - phase).sin()) / 3.0
 }
 
+pub fn tremor(edge: &Edge, x: f64, voice: f64) -> f64 {
+    let place = edge.heading * (2.0 * x / edge.length - 1.0) * HALF[edge.i];
+    ((place / 1.9 + voice).sin() + (place / 3.1 - 2.0 * voice).sin()) / 2.0
+}
+
 impl Flank {
     pub fn bend(&self, edge: &Edge, x: f64) -> [f64; 2] {
         let fade = |n: usize| {

@@ -97,13 +97,13 @@ impl Picture {
         self.cover.iter().flat_map(|&cover| tones.each_ref().map(|tone| tone.at(i32::from(cover)))).collect()
     }
 
-    pub fn yuv(&self, out: &mut Vec<u8>) {
+    pub fn yuv(&self) -> Vec<u8> {
         let shade = |[r, g, b]: [f32; 3]| {
             [16.0 + (65.481 * r + 128.553 * g + 24.966 * b) / 255.0, 128.0 + (-37.797 * r - 74.203 * g + 112.0 * b) / 255.0, 128.0 + (112.0 * r - 93.786 * g - 18.214 * b) / 255.0]
         };
         let (ink, paper) = (shade(INK), shade(PAPER));
         let [light, blue, red] = std::array::from_fn(|n| Tone::new(paper[n], ink[n]));
-        out.clear();
+        let mut out = Vec::with_capacity(self.cover.len() * 3 / 2);
         out.extend(self.cover.iter().map(|&cover| light.at(i32::from(cover))));
         for tone in [blue, red] {
             for rows in self.cover.chunks_exact(2 * self.size) {
@@ -112,5 +112,6 @@ impl Picture {
                 out.extend(upper.chunks_exact(2).zip(lower.chunks_exact(2)).map(|(p, q)| tone.at((sum(p) + sum(q)) / 4)));
             }
         }
+        out
     }
 }

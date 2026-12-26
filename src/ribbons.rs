@@ -1,4 +1,4 @@
-use crate::bends::Bends;
+use crate::bends::{Bends, tremor};
 use crate::frame::*;
 use crate::links::*;
 use crate::style::*;
@@ -211,6 +211,14 @@ fn hang_knots(at: usize, ribbon: &mut Ribbon, web: &mut Web) {
     }
 }
 
+fn lay_shaken(first: f64, last: f64, place: impl Fn(f64) -> Point, radius: f64, add: &mut Vec<Capsule>) {
+    let pieces = ((last - first).abs() / SHAKEN_PIECE).ceil().max(1.0);
+    let at = |n: f64| place(mix(first, last, n / pieces));
+    for n in 0..pieces as usize {
+        add.push(Capsule { from: at(n as f64), to: at((n + 1) as f64), start: radius, end: radius });
+    }
+}
+
 fn lay_corridor(outside: &Outside, edge: &Edge, piece: &Piece, links: &[Link], add: &mut Vec<Capsule>) {
     let rounding = (edge.width - edge.cap).max(0.0);
     let front = edge.kind == Kind::Front;
@@ -231,7 +239,12 @@ fn lay_corridor(outside: &Outside, edge: &Edge, piece: &Piece, links: &[Link], a
         if piece.from == 0.0 { start } else { end.min(start + rounding) },
         if piece.to == edge.length { end } else { start.max(end - rounding) },
     ];
-    add.push(Capsule { from: edge.along(core[0].min(core[1])), to: edge.along(core[0].max(core[1])), start: radius, end: radius });
+    let [first, last] = [core[0].min(core[1]), core[0].max(core[1])];
+    if front {
+        add.push(Capsule { from: edge.along(first), to: edge.along(last), start: radius, end: radius });
+    } else {
+        lay_shaken(first, last, |x| edge.beside(1.0, x, TREMOR / 2.0 * tremor(edge, x, 0.0)), radius, add);
+    }
     for (flat, tip) in [(piece.from > 0.0 || (front && closed == 0.0), start), (piece.to < edge.length || (front && shut == 0.0), end)] {
         if flat {
             let [from, to] = SIDES.map(|side| edge.beside(side, tip, rounding));
@@ -335,9 +348,10 @@ impl Ribbons {
             for knot in &of[at].knots {
                 for (lid, side) in knot.lids.iter().zip(SIDES) {
                     if lid.weight > 0.0 {
-                        let [from, to] = lid.span.map(|x| edges[at].beside(side, x, lidded(&edges[at])));
+                        let edge = &edges[at];
                         let radius = born(LID, lid.weight);
-                        add.push(Capsule { from, to, start: radius, end: radius });
+                        let [first, last] = lid.span;
+                        lay_shaken(first, last, |x| edge.beside(side, x, lidded(edge) + TREMOR * tremor(edge, x, side)), radius, add);
                     }
                 }
             }

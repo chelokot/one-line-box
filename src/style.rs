@@ -32,3 +32,5 @@ pub const NICK: f64 = 3.6;
 pub const NICK_ROOM: f64 = 12.0;
 pub const NICK_DRIFT: f64 = 0.5;
 pub const SWELL: f64 = 2.0;
+pub const TREMOR: f64 = 1.6;
+pub const SHAKEN_PIECE: f64 = 3.0;
