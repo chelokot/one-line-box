@@ -16,16 +16,16 @@ impl Picture {
         Picture { size, zoom: size as f32 / (SIDE as f32 * margin), cover: vec![0.0; size * size] }
     }
 
-    pub fn draw(&mut self, points: &[[u16; 2]]) {
+    pub fn draw(&mut self, points: impl ExactSizeIterator<Item = [u32; 2]>) {
         self.cover.fill(0.0);
         let shift = self.size as f32 / 2.0 - self.zoom * (SIDE as f32 / 2.0 - 0.5);
-        let on_paper = |p: [u16; 2]| p.map(|v| f32::from(v) / PARTS * self.zoom + shift);
+        let on_paper = |p: [u32; 2]| p.map(|v| v as f32 / PARTS * self.zoom + shift);
         let half = HALF_WIDTH * self.zoom;
         let reach = half + 0.5;
-        let Some(last) = points.last() else { return };
-        let mut a = on_paper(*last);
-        for point in points {
-            let b = on_paper(*point);
+        let mut points = points.map(on_paper);
+        let Some(first) = points.next() else { return };
+        let mut a = first;
+        for b in points.chain([first]) {
             let d = [b[0] - a[0], b[1] - a[1]];
             let scale = 1.0 / (d[0] * d[0] + d[1] * d[1]).max(1e-12);
             let low = |n: usize| (a[n].min(b[n]) - reach - 0.5).ceil().max(0.0) as usize;

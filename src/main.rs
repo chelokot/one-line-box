@@ -35,8 +35,8 @@ fn main() {
                 let (frame, capsules) = strokes::scene_at(matrix);
                 field.draw(&frame.outside, &capsules);
                 order.plan(&mut field.ink);
-                line.trace(&order.cells, &order.levels);
-                picture.draw(&line.points);
+                line.draw(&order.cells, &order.levels);
+                picture.draw(line.points());
                 let rgb = picture.rgb();
                 for y in 0..size {
                     let to = ((n / columns * size + y) * columns * size + n % columns * size) * 3;
@@ -62,11 +62,11 @@ fn main() {
                 let laid = Instant::now();
                 order.plan(&mut field.ink);
                 let planned = Instant::now();
-                line.trace(&order.cells, &order.levels);
+                line.draw(&order.cells, &order.levels);
                 let traced = Instant::now();
-                picture.draw(&line.points);
+                picture.draw(line.points());
                 let yuv = picture.yuv();
-                points += line.points.len() + yuv.len() % 2;
+                points += line.points().len() + yuv.len() % 2;
                 let done = Instant::now();
                 for (sum, span) in spent.iter_mut().zip([drawn - begun, laid - drawn, planned - laid, traced - planned, done - traced]) {
                     *sum += span;

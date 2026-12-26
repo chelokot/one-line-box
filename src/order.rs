@@ -8,7 +8,7 @@ const OPENED: f32 = 0.7;
 
 pub struct Order {
     pub cells: Vec<u32>,
-    pub levels: Vec<u8>,
+    pub levels: Box<[u8; CELLS]>,
     seen: Vec<bool>,
     came: Vec<u32>,
     waiting: Vec<Vec<u32>>,
@@ -20,7 +20,7 @@ fn level_of(ink: f32) -> usize {
 
 impl Order {
     pub fn new() -> Self {
-        Order { cells: Vec::new(), levels: vec![0; CELLS], seen: vec![false; CELLS], came: vec![0; CELLS], waiting: vec![Vec::new(); LEVELS] }
+        Order { cells: Vec::new(), levels: Box::new([0; CELLS]), seen: vec![false; CELLS], came: vec![0; CELLS], waiting: vec![Vec::new(); LEVELS] }
     }
 
     pub fn plan(&mut self, ink: &mut [f32]) {

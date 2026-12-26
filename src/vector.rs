@@ -34,13 +34,6 @@ pub fn norm(p: Point) -> f64 {
     dot(p, p).sqrt()
 }
 
-pub fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
-    let d = minus(b, a);
-    let squared = dot(d, d);
-    let t = if squared > 0.0 { clamp(dot(minus(p, a), d) / squared, 0.0, 1.0) } else { 0.0 };
-    norm(minus(p, mix_point(a, b, t)))
-}
-
 pub fn compose(m: Matrix, n: Matrix) -> Matrix {
     std::array::from_fn(|at| (0..3).map(|k| m[at / 3 * 3 + k] * n[k * 3 + at % 3]).sum())
 }

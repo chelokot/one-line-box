@@ -276,5 +276,6 @@ fn main() -> u8 {
     let mut xs = [0; 1638400];
     let mut ys = [0; 1638400];
     let count = draw(&[205120, 205121], &[0; 409600], &mut ink, &mut edges, &mut xs, &mut ys);
-    if count == 6 { 0 } else { 1 }
+    let again = draw(&[205120], &[0; 409600], &mut ink, &mut edges, &mut xs, &mut ys);
+    if count == 6 && again == 4 { 0 } else { 1 }
 }
