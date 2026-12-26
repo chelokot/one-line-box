@@ -37,6 +37,15 @@ impl Row {
         Row { foot, run, normal, leans, base, knee: Real::new(if kind == Kind::Rim { 0.0 } else { WIDE } + tall * KNEE), pitch: low.max(high) * PITCH, tall }
     }
 
+    /// A row from `from` to `to`, on the right of this way, whose strokes run along `up`.
+    pub fn across(from: Spot, to: Spot, up: Spot) -> Self {
+        let run = (to - from).unit();
+        let normal = -run.left();
+        let lean = up.dot(run).over(up.dot(normal), 0.3);
+        let pitch = Spot { x: Real::new(1.0), y: lean }.norm() * PITCH;
+        Row { foot: from.go(run, -from.dot(run)), run, normal, leans: [lean; 2], base: Real::ZERO, knee: Real::ZERO, pitch, tall: TALL[Kind::Front as usize] }
+    }
+
     /// Where a channel behind ends that reaches for this row.
     pub fn high(&self) -> f64 {
         self.tall + OVER

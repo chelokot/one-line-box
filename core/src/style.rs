@@ -38,6 +38,8 @@ pub const BACK: f64 = 1.5;
 pub const LATE: f64 = 1.1;
 /// How much more room than it needs the last stroke of a row has, so that it can be long.
 pub const EASY: f64 = 2.0;
+/// From where on a channel is wide enough for a stroke in it, until that is as long as it can be.
+pub const WHITE_ASIDE: f64 = 4.0;
 /// How much wider than the channel its opening is, on each side.
 pub const LIP: f64 = 4.67;
 /// From the strokes in front to the end of a channel behind them.
