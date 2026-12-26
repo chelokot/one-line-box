@@ -53,7 +53,7 @@ pub fn others(axis: usize) -> [usize; 2] {
 }
 
 /// An edge of the box in one of its two directions, from the corner `v` along an axis.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Edge {
     pub v: usize,
     pub axis: usize,

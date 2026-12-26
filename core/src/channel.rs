@@ -352,11 +352,12 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     // How far a channel can go before the first edge in front, and which edge that is.
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });
-        fronts.iter().fold(nothing, |(least, cap), stem| {
+        let stops = fronts.iter().map(|stem| {
             let far = free(long, 24, Real::new(4.0 * FAR), |far| stem.away(from.go(along, far)) - front(along, stem));
-            let lead = ((far - least).abs() * (1.0 / 12.0)).ramp();
-            if (least - far).passes(Wall::Blocker) { (far, Cap { edge: stem.edge, sure: stem.sure * lead }) } else { (least, Cap { sure: cap.sure.min(lead), ..cap }) }
-        })
+            (far, Cap { edge: stem.edge, sure: stem.sure })
+        });
+        let (far, cap, ahead) = Real::first(std::iter::once(nothing).chain(stops));
+        (far, Cap { sure: cap.sure * (ahead * (1.0 / 12.0)).ramp(), ..cap })
     };
     let capped = |(long, cap): (Real, Cap), rest: Real| Cap { sure: cap.sure * ((rest - long) * (1.0 / 12.0)).ramp() * (long * (1.0 / 12.0)).ramp(), ..cap };
     let trunk_blocked = blocked(at[w].go(out, reach), -out, reach.max(0.0));

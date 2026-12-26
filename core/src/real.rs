@@ -22,24 +22,12 @@ pub enum Wall {
     Exit,
     /// A ray leaves through a corner of the silhouette.
     ExitSide,
-    /// Something that had a weight of zero begins to count.
-    Weight,
     /// A channel starts to grow.
     Grown,
     /// Which of two branches comes first on the way around.
     Turn,
     /// Which mouth comes first on the way around.
     Mouth,
-    /// A side of a channel shrinks to a point.
-    Side,
-    /// A stroke is born on its side.
-    Stroke,
-    /// Two edges in front stop a channel behind them equally early.
-    Blocker,
-    /// A channel behind starts to reach for the row of strokes that stops it.
-    Hem,
-    /// A channel behind comes to the other side of an edge in front.
-    RowSide,
 }
 
 #[cfg(test)]
@@ -96,6 +84,19 @@ impl Real {
             least = least.min(next(n));
         }
         least
+    }
+    /// This or less, as `less` says, but nothing below zero. Without that short cut for a number that is not above zero it is the same.
+    pub fn up_to(self, less: impl FnOnce(Real) -> Real) -> Self {
+        if self.0 > 0.0 { less(self).max(0.0).min(self) } else { Real::ZERO }
+    }
+    /// The least of some numbers, whose it is, and by how much it is the least.
+    /// Two of them may be equal, and then this last number is zero. So whatever is done for the first one has to fade with it.
+    pub fn first<T>(numbers: impl IntoIterator<Item = (Real, T)>) -> (Real, T, Real) {
+        let mut numbers = numbers.into_iter();
+        let (least, whose) = numbers.next().unwrap();
+        numbers.fold((least, whose, Real(f64::MAX)), |(least, whose, ahead), (number, other)| {
+            if number.0 < least.0 { (number, other, least - number) } else { (least, whose, ahead.min(number - least)) }
+        })
     }
     /// The only decision. It is not continuous, so it names the place where it happens.
     pub fn passes(self, wall: Wall) -> bool {
@@ -196,7 +197,54 @@ impl Neg for Spot {
     }
 }
 
-/// The finished line, as plain numbers. Nothing goes back from here.
-pub fn points(line: &[Spot]) -> Vec<vector::Point> {
-    line.iter().map(|spot| [spot.x.0, spot.y.0]).collect()
+/// Things that count only so much. What does not count at all is left out,
+/// and that is a short cut and nothing else, because whatever they say is mixed in by how much they count.
+pub struct Weighted<T>(Vec<(T, Real)>);
+
+impl<T> FromIterator<(T, Real)> for Weighted<T> {
+    fn from_iter<I: IntoIterator<Item = (T, Real)>>(all: I) -> Self {
+        Weighted(all.into_iter().filter(|(_, weight)| weight.0 > 0.0).collect())
+    }
+}
+
+impl<T> Weighted<T> {
+    /// A number that one after the other changes to what `next` makes of it.
+    pub fn change(&self, number: Real, next: impl Fn(Real, &T) -> Real) -> Real {
+        self.0.iter().fold(number, |now, (one, weight)| now.mix(next(now, one), *weight))
+    }
+
+    /// Everyone changes the same number to something less, and the least of all that counts. So saying something twice changes nothing.
+    /// `less` is told what the least answer is that can still matter, and never says more than that.
+    pub fn least(&self, number: Real, less: impl Fn(Real, &T) -> Real) -> Real {
+        self.0.iter().fold(number, |least, (one, weight)| {
+            let most = number + (least - number).over(*weight, 1e-9);
+            least.min(number.mix(less(most, one), *weight))
+        })
+    }
+}
+
+/// A way from place to place.
+pub struct Path(Vec<Spot>);
+
+impl Path {
+    pub fn new() -> Self {
+        Path(Vec::new())
+    }
+    pub fn go(&mut self, to: Spot) {
+        self.0.push(to);
+    }
+    /// A detour that leads `long` away from the way and back. With a length of zero all of its places would lie on the way,
+    /// so then it is left out.
+    pub fn detour<const N: usize>(&mut self, long: Real, places: impl FnOnce() -> [Spot; N]) {
+        if long.0 > 0.0 {
+            self.0.extend(places());
+        }
+    }
+    pub fn append(&mut self, mut other: Path) {
+        self.0.append(&mut other.0);
+    }
+    /// The finished line, as plain numbers. Nothing goes back from here.
+    pub fn points(&self) -> Vec<vector::Point> {
+        self.0.iter().map(|spot| [spot.x.0, spot.y.0]).collect()
+    }
 }
