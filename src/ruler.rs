@@ -4,7 +4,7 @@ use crate::style::*;
 use crate::vector::*;
 
 const SLICES: usize = 60;
-const HIDDEN: f64 = 0.3;
+const ROOM: [f64; 2] = [0.8, 1.3];
 const STICKY: [f64; 2] = [0.3, 0.7];
 
 /// Where the strokes of one row stand, counted from the end where its edge starts.
@@ -25,8 +25,8 @@ impl Ruler {
             let after = flank.bend(edge, from + (n + 1) as f64 * slice);
             let density: f64 = (0..2)
                 .map(|half| clamp(1.0 + SPREAD * edge.beam * (after[half] - before[half]) / slice, 0.4, 2.0) / 1f64.hypot(LEAN * (before[half] + after[half]) / 2.0))
-                .sum();
-            passed[n + 1] = passed[n] + slice * density / (2.0 * edge.pitch);
+                .fold(f64::MAX, f64::min);
+            passed[n + 1] = passed[n] + slice * density / edge.pitch;
             before = after;
         }
         Ruler { from, slice, passed, forward: edge.heading > 0.0 }
@@ -49,17 +49,14 @@ impl Ruler {
         let count = self.count_at(x) - phase;
         self.place_of(count.floor() + smoothstep(STICKY[0], STICKY[1], count - count.floor()) + phase)
     }
-    pub fn spread(&self, ends: [(f64, f64); 2], mut pen: impl FnMut(f64, f64)) {
-        let mut ends = ends.map(|(x, held)| (self.count_at(x), held));
-        if ends[0].0 > ends[1].0 {
-            ends.swap(0, 1);
-        }
-        let [low, high] = ends;
-        let mut n = (low.0 - 1e-6).ceil();
-        while n <= (high.0 + 1e-6).floor() {
-            let (early, late) = (n - low.0, high.0 - n);
-            let grown = |far: f64, held: f64| mix(far.min(1.0), smoothstep(0.0, HIDDEN, far), held);
-            pen(self.place_of(n), grown(early, low.1) * grown(late, high.1));
+    /// All strokes between two that are fixed. A new one grows once there is room for a gap next to the fixed one.
+    pub fn spread(&self, ends: [f64; 2], mut pen: impl FnMut(f64, f64)) {
+        let [a, b] = ends.map(|x| self.count_at(x));
+        let (low, high) = (a.min(b), a.max(b));
+        let grown = |far: f64| smoothstep(ROOM[0], ROOM[1], far);
+        let mut n = low.ceil();
+        while n <= high {
+            pen(self.place_of(n), grown(n - low) * grown(high - n));
             n += 1.0;
         }
     }

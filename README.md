@@ -23,8 +23,13 @@ What the proof says about `draw` in [`kernel/src/main.rt`](kernel/src/main.rt), 
 3. **It never touches itself.** If two places on the line are the same point of the page, they are the same place of the line. This is about the final smoothed points, for every point on every piece between them.
 4. **Any two drawings are connected by a film without a cut.** Between any two pictures this program can draw, so between any two angles, there is a way to change one into the other cell by cell where every single stop is again one line.
 
+The proof is about a line without thickness. A pen has one, so two strands that do not touch on paper-thin terms can still smear into one. That is a separate rule, in `gaps.rs`: ink and paper are both at least four cells thick everywhere, and a joint that would be thinner is widened to that. The line is 1.56 units thick. **On 4,800 random angles the closest two strands ever came was 2.03 units from centre to centre, and on nine angles out of ten it was 2.8 or more**, so there is always white between them. This is measured and tested, not proven.
+
+![Two strands smearing into one, and the same place with true gaps](images/13-true-gaps.png)
+
 What is not proven:
 
+- That strands keep their distance, see above.
 - That the picture looks like a box. The layout in Rust only suggests which cells to ink. If it were wrong, the result would be an ugly line, but still one line.
 - That neighbouring angles give nearly the same picture. This is measured, see below.
 - The few lines of Rust that hand memory to the proven code. These are tested, with random garbage and with 200 views.
@@ -32,13 +37,13 @@ What is not proven:
 
 Eight mistakes were planted in the kernel on purpose, and the proof refused all eight. It was checked by running Rattle's own steps by hand and not through Bazel, so [`kernel/BUILD.bazel`](kernel/BUILD.bazel) is there for convenience and has not been run. After a build, `python kernel/extract.py PROGRAM src/draw.bin` cuts the machine code out of the executable.
 
-## It is about 70 times faster
+## It is about 50 times faster
 
 | | JavaScript | Rust |
 |---|---|---|
-| One 1080p frame, one core | 490 ms | 6 to 7.5 ms |
+| One 1080p frame, one core | 490 ms | 10 ms |
 
-A film of 1000 frames takes about 6 seconds with encoding on a laptop.
+It was 70 times before the rule about true gaps. A film of 1000 frames takes about 15 seconds with encoding on a busy laptop.
 
 ## Can the drawing be a continuous function of the rotation?
 
@@ -62,18 +67,21 @@ Foust never cuts a passage through a beam. He joins faces only where a hidden be
 
 With honest joints a face can only be attached at a crossing. When the box turns far enough, it has to change from one crossing to another, and there is nothing to slide along in between. This is an argument and not a formal proof. The program picks that moment so that both gaps are just touching, which makes the picture almost the same before and after, although the line runs through it in a different order. The strokes on an edge also swap at one instant when a side turns edge-on.
 
-| 48 steps of 0.3° around the turn | JavaScript | first Rust version | now |
-|---|---|---|---|
-| One line | checked on 1500 angles | proven | proven |
-| Steps with a jump above 2 units | 26 | 45 | 34 |
-| Steps with a jump above 5 units | 11 | 41 | 11 |
-| Steps with a jump above 10 units | 2 | 9 | 4 |
-| Largest jump | 20.9 units | 22.3 units | 21.2 units |
-| Trained critic, lower is better | 0.67 | 0.67 | 0.68 |
+| 48 steps of 0.3° around the turn | JavaScript | first Rust version | before true gaps | now |
+|---|---|---|---|---|
+| One line | checked on 1500 angles | proven | proven | proven |
+| Strands never smear together | no | no | no | measured on 4,800 angles |
+| Steps with a jump above 2 units | 26 | 45 | 34 | 48 |
+| Steps with a jump above 5 units | 11 | 41 | 11 | 48 |
+| Steps with a jump above 10 units | 2 | 9 | 4 | 28 |
+| Largest jump | 20.9 units | 22.3 units | 21.2 units | 30.4 units |
+| Trained critic, lower is better | 0.67 | 0.67 | 0.68 | not measured yet |
+
+True gaps have a price: a stroke can no longer begin as a hairline and widen, so it appears with its full width and only grows in length, and at a crossing it sometimes has to be there or not. This is the weakest point of the current version.
 
 A jump is what is left when the step is halved twelve times and the line still moves. The box is about 500 units wide. An earlier version of this page claimed 4 jumps in 420 steps. That check was too loose, and [`critic/jumps.py`](critic/jumps.py) replaces it.
 
-In the 24 steps looked at one by one, what is left above 3 units is the line changing its route at a crossing, or strokes swapping when a side turns edge-on. The smaller ones are the grid: the end of a thin gap moves by a whole cell. In the tumbling film one such swap is visible as a flash of a single frame.
+In 24 steps of the version before that, looked at one by one, what was left above 3 units was the line changing its route at a crossing, or strokes swapping when a side turns edge-on. The smaller ones were the grid: the end of a thin gap moves by a whole cell.
 
 ## Is it as good as Foust?
 
@@ -88,8 +96,8 @@ What still gives it away, in the judge's words: visible passages that only join 
 
 ## How it works
 
-1. **Lay out.** `frame.rs` projects the box. `bends.rs` leans the strokes: at a corner the nearer beam wins and marches its chevrons right to the tip, the other one gives way. `ribbons.rs` and `links.rs` lay the beams and decide which gaps are open at the crossings. `strokes.rs` draws the strokes, and shakes bare edges a little, as a hand does.
-2. **Suggest.** `field.rs` turns this into areas of ink and paper, `pockets.rs` lets cut-off patches grow and shrink instead of popping, and `order.rs` lists the ink cells, the surest first.
+1. **Lay out.** `frame.rs` projects the box. `bends.rs` leans the strokes: each is two short halves that run along the box's other two directions, away from the corner nearest to the eye. At a corner the nearer beam wins, its last stroke is the outline there, and the other one gives way. `ribbons.rs` and `links.rs` lay the beams and decide which gaps are open at the crossings. `strokes.rs` draws the strokes, and shakes bare edges a little, as a hand does.
+2. **Suggest.** `field.rs` turns this into areas of ink and paper, `pockets.rs` lets cut-off patches grow and shrink instead of popping, `gaps.rs` leaves nothing too thin for the pen, and `order.rs` lists the ink cells as they spread from the deepest one.
 3. **Draw.** The proven kernel, `src/draw.bin`, takes that list and returns the line. Its source and proof are in `kernel/`.
 4. **Paint.** `paint.rs`, `film.rs`.
 
@@ -106,7 +114,7 @@ Needs Rust, an x86-64 processor with AVX2, and ffmpeg with `libopenh264` for fil
 
 ## How it was done
 
-One afternoon, evening and night of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and eighteen messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon, evening and night of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and twenty-two messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -287,3 +295,31 @@ One afternoon, evening and night of [Claude Code](https://claude.com/claude-code
 > can this quickly be embodied into the webpage or a small native app where I can have sliders and rotate it realtime  
 
 *Claude builds [the page](https://chelokot.github.io/one-line-box/).*
+
+### 02:51
+
+> Oh my god. This is actually so cool. Coolest shit ever. I can't wait to finish it and show to Tfoust  
+
+### 02:55
+
+> Okay some feedback. I think I should get a bit more into the loop, especially since we can iterate way faster now, and try to get an improvements for some specific things `[image 1]` let's start from this state and focus on this area `[image 2]` then I rotate into this direction. so far good. it looks nice. it's IN THE FRONT. so it's not expected to visually change much! because nothing is in front of it. let's keep rotating `[image 3]` huh! it looks VERY different in the place where there is another edge BEHIND it! doesn't make sense, no? that intersection should be so radical. like it should get into that behind edge very cleverly and sneakily like you know? not very visible like it's almost the same, but you look closer and line actually gets away at one side and returns from another before being the same  
+>
+> you see that? any ideas how to improve algorithm here?  
+
+![The three screenshots](images/feedback-crossing.png)
+
+*Claude zooms into Foust's crossings. His front rows never lose their rhythm. At four places the line leaves along the edge behind, and in the next stroke another one comes back. Top row before, bottom row after this and the next two messages:*
+
+![Crossings before and after](images/12-crossings.png)
+
+### 03:02
+
+> now that I think about it, our is VERY different from Tfoust reference even for the same angle no? cant we just iterate until its super mega close to the way he's doing it for that angle (but keeping it general and proven well)? we can iterate VERY fast now no? you can have some kind of loss and just hill climb the hell out of it  
+
+*Claude finds the camera of his drawing, compares which way the lines run and how densely at every place of the page, and lets an evolution strategy turn some fifty style numbers. The numbers alone stall. What helps each time is a rule read off his drawing: one direction for all strokes, a winning row whose last stroke is the outline, a back edge that keeps its own strokes behind the front one. The distance to his drawing falls from 0.98 to 0.45, where his own drawing shifted by three units scores 0.07 and an empty page 3.0.*
+
+### 03:22
+
+> I really dislike places where it's like "ehhh technically not crossing because there is like 0.0000001mm gap if you look closer" but the look touching OR WORSE where the line actually DOES touch because it has THICKNESS and proof is probably only for line without thickness??? like the first one. clearly the line overlays itself here??? and makes it look VERY weird, very non-single-line-ish, no? can we make that a bit stricter? to have true gaps?  
+
+*Correct, the proof was about a line without thickness. Claude makes both colours at least four cells thick, see the top of this page.*

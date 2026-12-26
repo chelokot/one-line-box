@@ -76,12 +76,17 @@ impl Line {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::field::SIDE;
+    use crate::field::{Field, SIDE};
+    use crate::strokes::scene_at;
     use crate::studio::Studio;
     use crate::view::orient;
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::HashMap;
 
     type Spot = [i64; 2];
+
+    const THICK: f64 = 1.56;
+    const WHITE: f64 = 0.4;
+    const WANTED: f64 = 3.0;
 
     fn side_of(a: Spot, b: Spot, p: Spot) -> i64 {
         ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])).signum()
@@ -148,19 +153,50 @@ mod tests {
         assert_one_line(&line);
     }
 
+    /// The least distance between two places of the line that are not next to each other along it.
+    fn narrowest(line: &Line) -> (f64, [f64; 2]) {
+        let points: Vec<[f64; 2]> = line.points().map(|p| p.map(|v| f64::from(v) / 64.0)).collect();
+        let count = points.len();
+        let far = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+        let mut passed = vec![0.0; count + 1];
+        for n in 0..count {
+            passed[n + 1] = passed[n] + far(points[n], points[(n + 1) % count]);
+        }
+        let square = |p: [f64; 2]| p.map(|v| (v / WANTED) as i32);
+        let mut squares: HashMap<[i32; 2], Vec<usize>> = HashMap::new();
+        for (n, &p) in points.iter().enumerate() {
+            squares.entry(square(p)).or_default().push(n);
+        }
+        let mut least = (WANTED, [0.0; 2]);
+        for (n, &p) in points.iter().enumerate() {
+            let [x, y] = square(p);
+            for near in (x - 1..=x + 1).flat_map(|x| (y - 1..=y + 1).map(move |y| [x, y])).filter_map(|at| squares.get(&at)).flatten() {
+                let way = (passed[n] - passed[*near]).abs();
+                if way.min(passed[count] - way) > 3.0 * WANTED && far(p, points[*near]) < least.0 {
+                    least = (far(p, points[*near]), p);
+                }
+            }
+        }
+        least
+    }
+
     #[test]
-    fn every_view_is_one_line_that_keeps_the_whole_box() {
+    fn every_view_is_one_line_with_true_gaps_that_keeps_the_whole_box() {
         let mut studio = Studio::new(64, 1.0);
-        let mut worst = BTreeMap::new();
+        let mut field = Field::new();
         for n in 0..200 {
             let [yaw, pitch, roll] = [n as f64 * 2.399, n as f64 * 0.7, n as f64 * 1.13];
-            studio.draw(orient(yaw, pitch.sin() * 1.5, roll));
+            let matrix = orient(yaw, pitch.sin() * 1.5, roll);
+            studio.draw(matrix);
             assert_one_line(&studio.line);
             assert_source_agrees(&studio.line, &studio.order.cells, &studio.order.levels);
-            let inked = studio.line.ink.iter().filter(|&&is_ink| is_ink).count();
-            worst.insert(studio.order.cells.len() - inked, n);
+
+            let (between, [x, y]) = narrowest(&studio.line);
+            assert!(between > THICK + WHITE, "view {n} has strands {between:.2} apart at {x:.0}, {y:.0}");
+
+            field.lay(&scene_at(matrix));
+            let changed = field.ink.iter().zip(studio.line.ink.iter()).filter(|&(&was, &is_ink)| (was > 0.0) != is_ink).count();
+            assert!(changed < 6000, "view {n} differs from the box in {changed} cells");
         }
-        let (&lost, view) = worst.last_key_value().unwrap();
-        assert!(lost < 400, "view {view} loses {lost} cells");
     }
 }

@@ -1,6 +1,8 @@
 use crate::frame::Outside;
+use crate::gaps::Gaps;
 use crate::pockets::Pockets;
 use crate::ribbons::Capsule;
+use crate::strokes::Scene;
 use crate::style::SWELL;
 
 pub const SIDE: usize = 640;
@@ -11,7 +13,9 @@ const BLEND: f32 = 2.4;
 
 pub struct Field {
     pub ink: Box<[f32; CELLS]>,
+    pub deepest: usize,
     pockets: Pockets,
+    gaps: Gaps,
 }
 
 pub fn place(n: usize) -> f64 {
@@ -29,15 +33,20 @@ fn smaller(a: f32, b: f32) -> f32 {
 
 impl Field {
     pub fn new() -> Self {
-        Field { ink: Box::new([0.0; CELLS]), pockets: Pockets::new() }
+        Field { ink: Box::new([0.0; CELLS]), deepest: 0, pockets: Pockets::new(), gaps: Gaps::new() }
     }
 
-    pub fn draw(&mut self, outside: &Outside, capsules: &[Capsule]) {
-        self.lay_box(outside);
-        for capsule in capsules {
+    pub fn draw(&mut self, scene: &Scene) {
+        self.lay(scene);
+        self.pockets.close(&mut self.ink);
+        self.deepest = self.gaps.widen(&mut self.ink, &scene.crossings);
+    }
+
+    pub fn lay(&mut self, scene: &Scene) {
+        self.lay_box(&scene.outside);
+        for capsule in &scene.capsules {
             self.stamp(capsule);
         }
-        self.pockets.close(&mut self.ink);
     }
 
     fn lay_box(&mut self, outside: &Outside) {

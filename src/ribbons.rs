@@ -10,7 +10,8 @@ const SEA: usize = 0;
 const CORNERS: usize = 8;
 const TIGHT: f64 = 1.5;
 const UNBORN: f64 = -3.0;
-const SLANT: f64 = 0.5;
+const SLANT: f64 = 0.8;
+const LEDGES: usize = 4;
 
 #[derive(Clone, Copy)]
 pub struct Capsule {
@@ -48,11 +49,12 @@ pub struct Lid {
 pub struct Turn {
     pub at: f64,
     pub through: f64,
+    foot: f64,
 }
 
 impl Turn {
     fn edge(&self, cap: f64, way: f64) -> f64 {
-        self.at + way * self.through * cap
+        self.at + self.foot + way * self.through * cap
     }
 }
 
@@ -123,7 +125,7 @@ fn split(edges: &[Edge], edge: &Edge, nodes: &mut usize) -> Ribbon {
             to: pieces.get(n).map_or(edge.length, |piece| piece.from),
             before: n.checked_sub(1),
             after: (n < pieces.len()).then_some(n),
-            lids: [0, 1].map(|_| Lid { node: fresh(), weight: 0.0, stops: [f64::MAX, f64::MIN], links: [None; 2], span: [0.0; 2], turns: [Turn { at: 0.0, through: -1.0 }; 2] }),
+            lids: [0, 1].map(|_| Lid { node: fresh(), weight: 0.0, stops: [f64::MAX, f64::MIN], links: [None; 2], span: [0.0; 2], turns: [Turn { at: 0.0, through: -1.0, foot: 0.0 }; 2] }),
             grown: 0.0,
         })
         .filter(|knot| knot.to > knot.from)
@@ -288,8 +290,9 @@ fn turn_rows(at: usize, front: &Edge, bends: &Bends, ribbon: &mut Ribbon, links:
             for (way, (x, piece)) in [(knot.from, knot.before), (knot.to, knot.after)].into_iter().enumerate() {
                 let through = lid.links[way].map_or(-1.0, |link| -clamp(gap_of(&links[link]) / 4.0, -1.0, 1.0));
                 let beyond = if way == 0 { -FAR } else { FAR };
-                let shown = mix(shut, x, lid.weight) + slant;
-                lid.turns[way] = Turn { at: if piece.is_some() { ruler.snap(shown, 0.25 * (1.0 - through)) } else { beyond }, through };
+                let foot = front.beam * inner;
+                let shown = mix(shut, x, lid.weight) + slant - foot;
+                lid.turns[way] = Turn { at: if piece.is_some() { ruler.snap(shown, 0.25 * (1.0 - through)) } else { beyond }, through, foot };
             }
         }
     }
@@ -310,8 +313,10 @@ fn lay_ledges(front: &Edge, ribbon: &Ribbon, add: &mut Vec<Capsule>) {
         for (way, piece) in [knot.before, knot.after].into_iter().enumerate() {
             let Some(piece) = piece.map(|n| &ribbon.pieces[n]) else { continue };
             let sign = if way == 0 { 1.0 } else { -1.0 };
-            for (lid, side) in knot.lids.iter().zip(SIDES) {
-                let [from, to] = [piece.tips[1 - way], lid.turns[way].edge(front.cap, sign)].map(|x| front.beside(side, x - sign * radius, front.width - radius));
+            let ends = knot.lids.each_ref().map(|lid| lid.turns[way].edge(front.cap, sign));
+            for n in 0..=LEDGES {
+                let share = n as f64 / LEDGES as f64;
+                let [from, to] = [piece.tips[1 - way], mix(ends[0], ends[1], share)].map(|x| front.beside(1.0, x - sign * radius, (front.width - radius) * (1.0 - 2.0 * share)));
                 add.push(Capsule { from, to, start: radius, end: radius });
             }
         }

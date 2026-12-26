@@ -7,6 +7,7 @@ use crate::vector::*;
 
 const LEAD: f64 = 3.0 + SWELL;
 const ROOMY: f64 = 60.0;
+const BUD: f64 = 3.0;
 const HANDOVER: [f64; 2] = [0.04, 0.05];
 
 struct Chevron {
@@ -55,7 +56,7 @@ impl Hand<'_> {
             return apart;
         }
         let won = dominance(&self.frame.faces, edge, other, at);
-        let tips = 6.0 * (free - 2.0 - 2.0 * other.beam);
+        let tips = 6.0 * (free + GAP - FIT - 2.0 * other.beam);
         let level = tips.max(3.0 * (free + GAP + 2.0 - 11.0 * sharp - own));
         let taken = if won > 0.0 { mix(level, 6.0 * (free + 1.5 - 7.0 * sharp), won) } else { mix(level, tips.max((WOBBLE - own).min(free)), -won) };
         mix(apart, past + taken, face.open)
@@ -65,7 +66,7 @@ impl Hand<'_> {
         if other.kind == Kind::Front {
             let foot = other.along(other.share(p));
             let behind = (-self.flank.side * dot(minus(foot, self.edge.tail), self.edge.normal)).max(0.0);
-            return norm(minus(p, foot)) - lidded(other) - GAP + behind;
+            return norm(minus(p, foot)) - lidded(other) - SNUG + behind;
         }
         let along = dot(minus(p, other.tail), other.direction);
         self.ribbons.of[at]
@@ -216,7 +217,26 @@ impl Hand<'_> {
         let [closed, opened] = self.turned(x);
         let left = (self.reach(&shape).min(shape.tip - self.lowered(x)) - start - edge.cap) * shown * rooted;
         let end = mix(start + left, shape.tip + shape.spans[3] / 2.0, opened);
-        self.draw(&shape, closed * (shape.base + edge.cap), end, shown * mix(clamp(left / 6.0, 0.0, 1.0), 1.0, opened), add);
+        let root = mix(end, closed * (shape.base + edge.cap), mix(1.0, shown, opened));
+        self.draw(&shape, root, end, clamp(mix(left, end - root, opened) / BUD, 0.0, 1.0), add);
+    }
+
+    /// Behind the corridor of a front edge the row of a back edge goes on, and its strokes open into that corridor.
+    fn peek(&self, x: f64, front: &Edge, add: &mut Vec<Capsule>) {
+        let shape = self.chevron(x);
+        let [root, tip] = [shape.base + self.edge.cap, shape.tip + shape.spans[3] / 2.0];
+        let room = |n: usize| front.width + PEEK - front.distance(self.point(&shape, shape.knots[n]));
+        let [low, bent, high] = [room(1), room(2), room(3)];
+        let cut = |from: f64, to: f64| clamp(-from / (to - from), 0.0, 1.0);
+        let root = if bent < 0.0 {
+            shape.base + shape.spans[1] + shape.spans[2] * cut(bent, high)
+        } else if low < 0.0 {
+            root.max(shape.base + shape.spans[1] * cut(low, bent))
+        } else {
+            root
+        };
+        let long = (tip - root) * self.opened * self.edge.firm * front.firm * smoothstep(0.0, 4.0, high);
+        self.draw(&shape, tip - long, tip, clamp(long / BUD, 0.0, 1.0), add);
     }
 
     fn nick(&self, x: f64, add: &mut Vec<Capsule>) {
@@ -228,10 +248,23 @@ impl Hand<'_> {
         self.draw(&self.chevron(x), 0.0, LEAD - SWELL + depth - edge.cap, shown, add);
     }
 
+    /// The last stroke of a row that wins its corner is the outline there: what lies beyond it is cut off.
+    fn trim(&self, add: &mut Vec<Capsule>) {
+        let edge = self.edge;
+        for (end, first) in self.flank.ends.iter().zip([true, false]) {
+            let mut x = end.trim - edge.cap;
+            while x > -2.0 * edge.beam {
+                let shape = self.chevron(if first { x } else { edge.length - x });
+                self.draw(&shape, 0.0, shape.tip + shape.spans[3], self.opened, add);
+                x -= 1.5 * edge.cap;
+            }
+        }
+    }
+
     fn lay_piece(&self, ruler: &Ruler, from: f64, to: f64, add: &mut Vec<Capsule>) {
         let Edge { kind, length, pitch, firm, cap, .. } = *self.edge;
         let Flank { span: [first, last], ends: [near, far], .. } = *self.flank;
-        let inset = LID + GAP + cap;
+        let inset = LID + SNUG + cap;
         let grown = smoothstep(2.0, 14.0, last.min(to) - first.max(from));
         if grown == 0.0 {
             return;
@@ -244,7 +277,7 @@ impl Hand<'_> {
         for (x, held) in [(a, start.1), (b, end.1)] {
             self.stroke(x, grown * held, add);
         }
-        ruler.spread([(a, start.1), (b, end.1)], |x, weight| self.stroke(x, grown * weight, add));
+        ruler.spread([a, b], |x, weight| self.stroke(x, grown * weight, add));
         if kind == Kind::Rim {
             return;
         }
@@ -275,25 +308,37 @@ pub fn lay_strokes(frame: &Frame, bends: &Bends, ribbons: &Ribbons, add: &mut Ve
             }
             let ruler = Ruler::new(edge, flank);
             let hand = Hand { frame, bends, ribbons, at, edge, flank, opened };
+            hand.trim(add);
             if edge.kind == Kind::Back {
                 for piece in &ribbons.of[at].pieces {
                     hand.lay_piece(&ruler, piece.from, piece.to, add);
+                }
+                for front in frame.edges.iter().filter(|other| other.kind == Kind::Front && other.i != edge.i) {
+                    ruler.spread([first, last], |x, _| hand.peek(x, front, add));
                 }
                 continue;
             }
             hand.lay_piece(&ruler, 0.0, edge.length, add);
             if edge.kind == Kind::Rim {
-                ruler.spread([(0.0, 1.0), (edge.length, 1.0)], |x, _| hand.nick(x, add));
+                ruler.spread([0.0, edge.length], |x, _| hand.nick(x, add));
             }
         }
     }
 }
 
-pub fn scene_at(matrix: Matrix) -> (Frame, Vec<Capsule>) {
-    let mut add = Vec::with_capacity(1200);
+pub struct Scene {
+    pub outside: Outside,
+    pub capsules: Vec<Capsule>,
+    pub crossings: Vec<Point>,
+}
+
+pub fn scene_at(matrix: Matrix) -> Scene {
+    let mut capsules = Vec::with_capacity(1200);
     let frame = frame_at(matrix);
     let bends = Bends::new(&frame);
-    let ribbons = Ribbons::new(&frame, &bends, &mut add);
-    lay_strokes(&frame, &bends, &ribbons, &mut add);
-    (frame, add)
+    let ribbons = Ribbons::new(&frame, &bends, &mut capsules);
+    lay_strokes(&frame, &bends, &ribbons, &mut capsules);
+    let crossings = frame.edges.iter().zip(&ribbons.of).filter(|(edge, _)| edge.kind == Kind::Front);
+    let crossings = crossings.flat_map(|(edge, ribbon)| ribbon.knots.iter().map(|knot| edge.along((knot.from + knot.to) / 2.0))).collect();
+    Scene { outside: frame.outside, capsules, crossings }
 }

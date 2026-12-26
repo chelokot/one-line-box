@@ -29,7 +29,7 @@ pub enum Kind {
 
 pub struct Camera {
     matrix: Matrix,
-    eye: [f64; 3],
+    pub eye: [f64; 3],
 }
 
 impl Camera {
@@ -328,6 +328,7 @@ pub fn frame_at(matrix: Matrix) -> Frame {
                 let middle = spot(i, 0.0, j, tj, k, tk);
                 let toward: f64 = (0..3).map(|n| eye[n] * middle[n] * HALF[n]).sum();
                 let size = 1.0 + DEPTH * toward / HALF[j].hypot(HALF[k]);
+                let bold = if kind == Kind::Back { BACK_BEAM } else { 1.0 };
                 let pitch = PITCH * mix(1.0, size, STRETCH);
                 edges.push(Edge {
                     i,
@@ -347,7 +348,7 @@ pub fn frame_at(matrix: Matrix) -> Frame {
                     shut: if kind == Kind::Rim { shut(&faces[fj]).max(shut(&faces[fk])) } else { 0.0 },
                     firm: smoothstep(CLOSED, 15.0, slimmest),
                     cut: smoothstep(CLOSED, OPEN, slimmest),
-                    beam: BEAM * size,
+                    beam: BEAM * bold * size,
                     pitch,
                     width: if kind == Kind::Rim { 0.0 } else { size * mix(HAIRLINE * smoothstep(0.0, CLOSED, slimmest), CORRIDOR, smoothstep(CLOSED, THIN, slimmest)) },
                     cap: pitch / 4.0,

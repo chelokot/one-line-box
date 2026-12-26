@@ -22,9 +22,8 @@ thread_local! {
 #[unsafe(no_mangle)]
 pub extern "C" fn draw(yaw: f64, pitch: f64, roll: f64) -> usize {
     SKETCH.with_borrow_mut(|Sketch { field, order, line, points }| {
-        let (frame, capsules) = scene_at(orient(yaw, pitch, roll));
-        field.draw(&frame.outside, &capsules);
-        order.plan(&field.ink);
+        field.draw(&scene_at(orient(yaw, pitch, roll)));
+        order.plan(&field.ink, field.deepest);
         line.draw(&order.cells, &order.levels);
         points.clear();
         points.extend(line.points().map(|point| point.map(|v| v as f32 / PARTS)));

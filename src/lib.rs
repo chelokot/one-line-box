@@ -3,6 +3,7 @@ mod field;
 #[cfg(target_arch = "x86_64")]
 pub mod film;
 mod frame;
+mod gaps;
 mod lanes;
 mod line;
 mod links;

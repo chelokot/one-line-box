@@ -22,11 +22,11 @@ impl Studio {
 
     pub fn draw(&mut self, matrix: Matrix) -> [Duration; STAGES.len()] {
         let begun = Instant::now();
-        let (frame, capsules) = scene_at(matrix);
+        let scene = scene_at(matrix);
         let laid_out = Instant::now();
-        self.field.draw(&frame.outside, &capsules);
+        self.field.draw(&scene);
         let filled = Instant::now();
-        self.order.plan(&self.field.ink);
+        self.order.plan(&self.field.ink, self.field.deepest);
         let planned = Instant::now();
         self.line.draw(&self.order.cells, &self.order.levels);
         let traced = Instant::now();

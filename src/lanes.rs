@@ -1,5 +1,11 @@
 pub const LANES: usize = 8;
 
+/// One bit for each value above zero.
+pub fn above_zero(values: [f32; LANES]) -> u8 {
+    let bytes = values.map(|value| u8::from(value > 0.0));
+    (u64::from_le_bytes(bytes).wrapping_mul(0x0102_0408_1020_4080) >> 56) as u8
+}
+
 #[cfg(target_arch = "x86_64")]
 pub fn rounded(values: std::arch::x86_64::__m256) -> [u8; LANES] {
     use std::arch::x86_64::*;
