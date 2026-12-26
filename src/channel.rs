@@ -1,5 +1,5 @@
 //! The channels that are cut into the box from outside, along its edges.
-use crate::frame::{Edge, Frame, Rim, begins, face, others};
+use crate::frame::{Edge, Frame, Rim, begins, face, late, others};
 use crate::real::{Real, Spot, Wall};
 use crate::row::{Kind, Row};
 use crate::style::*;
@@ -47,12 +47,14 @@ impl Stem {
         self.beside(p, Real::ZERO) + (Real::new(1.0) - self.sure) * AWAY
     }
 
-    /// One if this channel goes on along the line through a place on its axis in some direction, and is not wider there than `wide`.
-    pub fn goes_on(&self, p: Spot, run: Spot, wide: Real) -> Real {
+    /// One if this channel goes on along the line through a place on its axis in some direction, and is not wider there.
+    pub fn goes_on(&self, p: Spot, run: Spot, way: Way) -> Real {
         let own = self.wide[1].mix(self.wide[0], (self.run.dot(run) * 0.5 + 0.5).ramp());
-        let step = ((own - wide) * 0.5).ramp();
+        let step = ((own - way.wide[0]) * 0.5).ramp();
         let bend = (self.run.cross(run).abs() * 16.0).ramp();
-        let aside = (self.run.cross(p - self.from).abs() * 0.5).ramp();
+        // While another branch of its tree is born, a wall is not quite where it will be.
+        let near = if self.edge.is_same(way.edge) { 2.5 } else { 0.0 };
+        let aside = ((self.run.cross(p - self.from).abs() - near) * 0.5).ramp();
         (Real::new(1.0) - bend) * (Real::new(1.0) - aside) * (Real::new(1.0) - step)
     }
 }
@@ -167,7 +169,7 @@ impl Tree {
             let [own, trunk, beside] = [way, self.trunk, other.way].map(|way| self.wide(way));
             // The other branch is on one of its sides, and the trunk on the other one, or on both.
             let corners = [0, 1].map(|side| {
-                let corner = begins(along, self.out, side, own, [trunk[1], trunk[0]]);
+                let corner = begins(along, self.out, side, own, [trunk[1], trunk[0]]) + late(self.out, along, trunk[side] - own[side]);
                 if side == n { corner } else { corner.mix(begins(along, other.along, side, own, beside), has_other) }
             });
             let before = -corners[0].min(corners[1]).min(0.0);

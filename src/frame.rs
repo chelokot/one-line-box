@@ -312,6 +312,12 @@ pub fn begins(along: Spot, next: Spot, side: usize, own: [Real; 2], beside: [Rea
     (both + apart) * inside + ((both + apart) * outside + ((both - apart) * outside).max(0.0) * STEEP).min(0.0)
 }
 
+/// How far beyond the end of one way its wall goes on, when the next way runs nearly straight on and its wall is `closer`.
+/// The other wall may step aside in the same direction, and this keeps the two steps apart.
+pub fn late(out: Spot, along: Spot, closer: Real) -> Real {
+    closer.max(0.0) * ((-out.dot(along) - 0.7) * 4.0).ramp()
+}
+
 /// Where the two lines meet that lie `wide` away from a place along two unit normals.
 pub fn mitre(p: Spot, one: Spot, two: Spot, wide: Real) -> Spot {
     let share = wide.over(one.dot(two) + 1.0, 0.12);

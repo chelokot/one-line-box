@@ -1,6 +1,6 @@
 //! The line itself: once around the silhouette, and in and out of every channel on the way.
 use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts, side_at};
-use crate::frame::{Bar, Edge, Frame, Rim, begins, face};
+use crate::frame::{Bar, Edge, Frame, Rim, begins, face, late};
 use crate::real::{Real, Spot, Wall, points};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
@@ -169,12 +169,19 @@ impl Pencil {
             let on = |along: Spot, normal: Spot, wide: Real, far: Real| joint.go(normal, wide).go(along, far);
             [on(a, -a.left(), one[1], begins(a, b, 1, one, two)), on(b, b.left(), two[0], begins(b, a, 0, two, one))]
         };
+        let shift = |[trunk, branch]: [Spot; 2], along: Spot, far: Real| [trunk.go(out, -far), branch.go(along, far)];
+        let enters = |way: (Spot, [Real; 2])| shift(corner(outside, way), way.0, late(out, way.0, left_wide - way.1[0]));
+        let leaves = |way: (Spot, [Real; 2])| {
+            let [branch, trunk] = corner(way, outside);
+            let [trunk, branch] = shift([trunk, branch], way.0, late(out, way.0, right_wide - way.1[1]));
+            [branch, trunk]
+        };
         let (a, b) = ((one.long * (1.0 / 16.0)).soft(), (two.long * (1.0 / 16.0)).soft());
         let blend = |none: Spot, first: [Spot; 2], second: [Spot; 2], both: [Spot; 2]| [0, 1].map(|n| none.mix(first[n], a).mix(second[n].mix(both[n], a), b));
         let left = joint.go(out.left(), -left_wide);
         let right = joint.go(out.left(), right_wide);
-        let s = blend(left, corner(outside, first_way), corner(outside, second_way), corner(outside, first_way));
-        let e = blend(right, corner(first_way, outside), corner(second_way, outside), corner(second_way, outside));
+        let s = blend(left, enters(first_way), enters(second_way), enters(first_way));
+        let e = blend(right, leaves(first_way), leaves(second_way), leaves(second_way));
         // Next to the outside there is no room for a trunk, and the walls of the branches go on to the outside.
         let slid = (one.long.max(two.long) * (1.0 / EASE)).ramp() * ((-reach + 24.0) * (1.0 / 12.0)).ramp();
         let opens = |first: &Branch, second: &Branch| {
@@ -337,7 +344,7 @@ impl Pencil {
         };
         // The channels in the way, and how much they already are there. The one from whose side the strokes grow is not in the way.
         let in_the_way = self.stems.iter().filter_map(|stem| {
-            let sure = if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way.wide[0])) } else { stem.sure };
+            let sure = if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way)) } else { stem.sure };
             sure.passes(Wall::Weight).then_some((stem, sure))
         });
         let in_the_way: Vec<(&Stem, Real)> = in_the_way.collect();
@@ -380,7 +387,7 @@ impl Pencil {
                     long.mix(free(tall, parts, long, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0)), *sure)
                 });
                 let long = self.hangs.iter().filter(|_| kind != Kind::Back).fold(long, |long, stem| {
-                    let sure = stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way.wide[0]));
+                    let sure = stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way));
                     let band = Real::new(TALL[Kind::Front as usize] + OVER);
                     long.mix(free(tall, parts, long, |high| (stem.beside(place(high), band) - slack).max(-high + row.tall)), sure)
                 });
