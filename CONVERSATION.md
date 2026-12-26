@@ -685,3 +685,17 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude, 23:51:** all red places are gone and the green ones are filled.
 
 ![The same angle afterwards](images/14-filled.png)
+
+## 23:55
+
+> SO much better! let's keep improving this angle (other angles have lot of their own issues, but lets make this one good first and we'll extend principles later)
+> let's focus entirely on intersection now. Specifically on one thing
+> we've got vertical edge. it's got zigzags above and below the intersection that are consistent. And then, there is one between, inside the intersection segment. And those zigzags are wider, no? they start more in the middle AND they go more to the sides, they don't really feel as part of the same zigzag pattern, you set that?
+
+![Where the zigzags of the vertical edge should go on, and where they do not](images/feedback-intersection.png)
+
+**Claude, 00:10:** yes, and now the zigzag inside is a part of the same column: same width, same start line, same direction.
+
+![The crossing before and after](images/15-crossing-before-after.png)
+
+![The same angle afterwards](images/15-crossing.png)
