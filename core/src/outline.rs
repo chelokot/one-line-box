@@ -133,8 +133,6 @@ struct Mouth {
     /// How much of the sides of the silhouette around that corner comes before the mouth, and how much before its end.
     begin: [Real; AROUND],
     end: [Real; AROUND],
-    /// How far it is open.
-    open: Real,
     sides: Vec<Side>,
 }
 
@@ -162,7 +160,7 @@ impl Pencil {
         mouths.sort_by_key(|mouth| mouth.corner);
         let count = self.rims.len();
         if mouths.is_empty() {
-            (0..count).fold(self.rims[0].from, |at, n| self.rim(at, n, [Real::ZERO, Real::new(1.0)], [Real::ZERO; 2]));
+            (0..count).fold(self.rims[0].from, |at, n| self.rim(at, n, Real::ZERO, Real::new(1.0)));
         }
         for (n, mouth) in mouths.iter().enumerate() {
             mouth.sides.iter().for_each(|side| self.side(side));
@@ -172,21 +170,17 @@ impl Pencil {
             for step in 0..apart + AROUND {
                 let from = if step < AROUND { mouth.end[step] } else { Real::ZERO };
                 let to = if step < apart { Real::new(1.0) } else { next.begin[step - apart] };
-                at = self.rim(at, (mouth.corner + count - AROUND / 2 + step) % count, [from, to], [mouth.open, next.open]);
+                at = self.rim(at, (mouth.corner + count - AROUND / 2 + step) % count, from, to);
             }
         }
     }
 
     /// Goes on from a place along a side of the silhouette, over the part of it that lies between two others.
-    /// It ends at a mouth as far as that is `open`, or at a corner.
-    fn rim(&mut self, at: Spot, n: usize, [from, to]: [Real; 2], open: [Real; 2]) -> Spot {
+    fn rim(&mut self, at: Spot, n: usize, from: Real, to: Real) -> Spot {
         let part = (to - from).max(0.0);
-        let rim = &self.rims[n];
-        let whole = rim.to - rim.from;
-        let mouths = [from, -to + 1.0].map(|before| (before * whole.norm() * (1.0 / PITCH)).ramp());
-        let ends = [0, 1].map(|end| self.bent[rim.ends[end]].max(mouths[end] * open[end]));
-        let to = at.go(whole, part);
-        part.grows(|| Some(())).into_iter().for_each(|()| self.side(&Side { from: at, to, ends, grows: Grows::Rim(n) }));
+        let to = at.go(self.rims[n].to - self.rims[n].from, part);
+        // A mouth may be born anywhere on it, so it never tells its strokes where it ends.
+        part.grows(|| Some(())).into_iter().for_each(|()| self.side(&Side { from: at, to, ends: [Real::ZERO; 2], grows: Grows::Rim(n) }));
         to
     }
 
@@ -300,7 +294,7 @@ impl Pencil {
             at = sides[sides.len() - 1].to;
         }
         sides.extend([bare(at, e[1]), outward(e[1], e_out, [open, bends], tree.trunk), bare(e_out, end)]);
-        Some(Mouth { corner: opening, begin: before, end: before_end, open, sides })
+        Some(Mouth { corner: opening, begin: before, end: before_end, sides })
     }
 
     /// The end of a channel from its left to its right corner. Behind a row of strokes in front, its walls reach up to them.
@@ -431,19 +425,20 @@ impl Pencil {
         let margins = [0, 1].map(|n| {
             let (edge, inward) = edges[n];
             let room = |far: Real| {
-                let near = |stem: &Stem| {
-                    let [foot, low, high] = [0.0, 0.25, 0.75].map(|high| {
-                        let high = Real::new(row.tall * high);
-                        beside(stem, row.place(edge + (ahead - far) * inward + row.sway(high), high), high)
-                    });
-                    let closer = (low - foot).max(0.0).min(stem.half * (FOOT / WIDE));
-                    (foot + closer).min(low).min(high) + (Real::new(1.0) - counts(stem)) * AWAY
-                };
-                let hung = self.hems.iter().map(|hem| hem.beside(way.edge, edge + (ahead - far) * inward)).fold(Real::new(FAR), Real::min);
-                self.stems.iter().map(near).fold(hung - slack + EASY, Real::min) - EASY
+                let x = edge + (ahead - far) * inward;
+                let place = |high: Real| row.place(x + row.sway(high), high);
+                let half = Real::new(row.tall * 0.5);
+                let clear = |stem: &Stem| stem.least_beside(place(half), half * (row.steepest() + 1.0), Real::new(TALL[Kind::Front as usize])) - slack;
+                let hung = self.hems.iter().map(|hem| hem.beside(way.edge, x)).fold(Real::new(FAR), Real::min) - slack + EASY;
+                in_the_way.least(hung, |most, stem| {
+                    most.least(1, |_| clear(stem), |_| {
+                        let [foot, low, high] = [0.0, 0.25, 0.75].map(|high| Real::new(row.tall * high)).map(|high| beside(stem, place(high), high));
+                        let closer = (low - foot).max(0.0).min(stem.half * (FOOT / WIDE));
+                        (foot + closer).min(low).min(high)
+                    })
+                }) - EASY
             };
-            let more = ends[n].grows(|| (kind != Kind::Rim).then(|| ends[n] * (ahead - free(ahead, 9, ahead, room) - least).max(0.0)));
-            least + more.unwrap_or(Real::ZERO)
+            least + ends[n].grows(|| Some(ends[n] * (ahead - free(ahead, 9, ahead, room) - least).max(0.0))).unwrap_or(Real::ZERO)
         });
         let mut strokes = Vec::new();
         for k in -MOST..=MOST {
