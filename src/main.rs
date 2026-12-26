@@ -1,6 +1,7 @@
 mod bends;
 mod field;
 mod frame;
+mod lanes;
 mod line;
 mod links;
 mod order;
@@ -34,7 +35,7 @@ fn main() {
                 };
                 let (frame, capsules) = strokes::scene_at(matrix);
                 field.draw(&frame.outside, &capsules);
-                order.plan(&mut field.ink);
+                order.plan(&field.ink);
                 line.draw(&order.cells, &order.levels);
                 picture.draw(line.points());
                 let rgb = picture.rgb();
@@ -47,32 +48,33 @@ fn main() {
             std::fs::write(&arguments[1], [header.as_bytes(), &sheet].concat()).unwrap();
         }
         "time" => {
-            let count = 200;
+            let (count, repeats) = (100, 7);
             let mut spent = [Duration::ZERO; 5];
             let mut field = field::Field::new();
             let mut order = order::Order::new();
             let mut line = line::Line::new();
             let mut picture = paint::Picture::new(1080, 0.92);
-            let mut points = 0;
+            let mut yuv = Vec::new();
             for n in 0..count {
-                let begun = Instant::now();
-                let (frame, capsules) = strokes::scene_at(view::path(&arguments[1], n as f64 / count as f64));
-                let drawn = Instant::now();
-                field.draw(&frame.outside, &capsules);
-                let laid = Instant::now();
-                order.plan(&mut field.ink);
-                let planned = Instant::now();
-                line.draw(&order.cells, &order.levels);
-                let traced = Instant::now();
-                picture.draw(line.points());
-                let yuv = picture.yuv();
-                points += line.points().len() + yuv.len() % 2;
-                let done = Instant::now();
-                for (sum, span) in spent.iter_mut().zip([drawn - begun, laid - drawn, planned - laid, traced - planned, done - traced]) {
-                    *sum += span;
+                let mut best = [Duration::MAX; 5];
+                for _ in 0..repeats {
+                    let mut marks = [Instant::now(); 6];
+                    let (frame, capsules) = strokes::scene_at(view::path(&arguments[1], n as f64 / count as f64));
+                    marks[1] = Instant::now();
+                    field.draw(&frame.outside, &capsules);
+                    marks[2] = Instant::now();
+                    order.plan(&field.ink);
+                    marks[3] = Instant::now();
+                    line.draw(&order.cells, &order.levels);
+                    marks[4] = Instant::now();
+                    picture.draw(line.points());
+                    picture.yuv(&mut yuv);
+                    marks[5] = Instant::now();
+                    best = std::array::from_fn(|n| best[n].min(marks[n + 1] - marks[n]));
                 }
+                spent = std::array::from_fn(|n| spent[n] + best[n]);
             }
-            println!("scene, field, order, line, paint: {:?}, total {:?}, {} points", spent.map(|sum| sum / count), spent.iter().sum::<Duration>() / count, points / count as usize);
+            println!("scene, field, order, line, paint: {:?}, total {:?}", spent.map(|sum| sum / count), spent.iter().sum::<Duration>() / count);
         }
         other => panic!("unknown command {other}"),
     }

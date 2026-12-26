@@ -11,7 +11,7 @@ const CRUMB: u32 = 600;
 const FILLED: f32 = 0.6;
 
 pub struct Field {
-    pub ink: Vec<f32>,
+    pub ink: Box<[f32; CELLS]>,
     runs: Vec<Run>,
     rows: Vec<u32>,
 }
@@ -47,7 +47,7 @@ fn join(runs: &mut [Run], a: u32, b: u32) {
 
 impl Field {
     pub fn new() -> Self {
-        Field { ink: vec![0.0; CELLS], runs: Vec::new(), rows: Vec::new() }
+        Field { ink: Box::new([0.0; CELLS]), runs: Vec::new(), rows: Vec::new() }
     }
 
     pub fn draw(&mut self, outside: &Outside, capsules: &[Capsule]) {
@@ -88,19 +88,24 @@ impl Field {
         }
         let (dx, dy) = (bx - ax, by - ay);
         let squared = (dx * dx + dy * dy).max(1e-12);
+        let inverse = 1.0 / squared;
         let share = (squared.sqrt() / BLEND).min(1.0) / (4.0 * BLEND);
         let low = |a: f32, b: f32| (a.min(b) - reach).ceil().max(0.0) as usize;
         let high = |a: f32, b: f32| ((a.max(b) + reach).floor() as usize + 1).min(SIDE);
         let (left, right) = (low(ax, bx), high(ax, bx));
         for y in low(ay, by)..high(ay, by) {
             let py = y as f32 - ay;
-            for (n, value) in self.ink[y * SIDE + left..y * SIDE + right].iter_mut().enumerate() {
-                let px = (left + n) as f32 - ax;
-                let t = ((px * dx + py * dy) / squared).clamp(0.0, 1.0);
-                let (ex, ey) = (px - dx * t, py - dy * t);
-                let d = (ex * ex + ey * ey).sqrt() - start - (end - start) * t;
-                let blend = (BLEND - (d - *value).abs()).max(0.0);
-                *value = value.min(d) - share * blend * blend;
+            for x in (left..right).step_by(BLOCK) {
+                let x = x.min(SIDE - BLOCK);
+                let values: &mut [f32; BLOCK] = (&mut self.ink[y * SIDE + x..][..BLOCK]).try_into().unwrap();
+                *values = std::array::from_fn(|n| {
+                    let px = x as f32 + n as f32 - ax;
+                    let t = ((px * dx + py * dy) * inverse).max(0.0).min(1.0);
+                    let (ex, ey) = (px - dx * t, py - dy * t);
+                    let d = (ex * ex + ey * ey).sqrt() - start - (end - start) * t;
+                    let blend = (BLEND - (d - values[n]).abs()).max(0.0);
+                    values[n].min(d) - share * blend * blend
+                });
             }
         }
     }
