@@ -18,17 +18,19 @@ pub struct Bar {
     run: Spot,
     long: Real,
     half: Real,
+    /// One if it lies on the silhouette.
+    outer: Real,
 }
 
 impl Bar {
-    /// How far a place is from the nearest of these bars.
-    pub fn away(bars: &[Bar], p: Spot) -> Real {
+    /// How far a place is from the nearest of these bars. The strokes of the silhouette take care of its own bars, so the others count them as far.
+    pub fn away(bars: &[Bar], p: Spot, kind: Kind) -> Real {
         let squares = |n: usize| {
             let bar = &bars[n];
             let from = p - bar.from;
             let along = from.dot(bar.run);
             let (beyond, aside) = ((-along).max(along - bar.long).max(0.0), (bar.run.cross(from).abs() - bar.half).max(0.0));
-            beyond * beyond + aside * aside
+            beyond * beyond + aside * aside + if kind == Kind::Rim { Real::ZERO } else { bar.outer * bar.outer * (4.0 * SPAN * SPAN) }
         };
         Real::new(FAR * FAR).least(bars.len(), |_| Real::ZERO, squares).root()
     }
@@ -123,7 +125,9 @@ impl Frame {
             let [from, end] = ends.map(|along| place(along, BAR / 2.0, 0.0));
             let run = (end - from).unit();
             let wide = |deep: f64, thick: f64| run.cross(place(Real::ZERO, BAR / 2.0 + deep, thick) - place(Real::ZERO, BAR / 2.0, 0.0)).abs();
-            Bar { from, run, long: (end - from).norm(), half: wide(BAR / 2.0, 0.0) + wide(0.0, BAR / 2.0) }
+            let [low, high] = [self.seen[f].min(self.seen[to]), self.seen[f].max(self.seen[to])];
+            let outer = (high.min(-low) * (1.0 / THIN)).ramp();
+            Bar { outer, from, run, long: (end - from).norm(), half: wide(BAR / 2.0, 0.0) + wide(0.0, BAR / 2.0) }
         };
         pairs.map(bar).collect()
     }

@@ -235,8 +235,10 @@ impl Pencil {
                 let more = slid * far_s.max(far_e).max(0.0);
                 let own = &mut self.stems[stem];
                 *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
-                let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP));
-                let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap, half);
+                // While it opens it is not much longer than wide.
+                let most = (to - from).cross(branch.along).abs() * 1.5 + (branch.long - EASE).max(0.0) * STEEP;
+                let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP).min(most));
+                let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
                 let (left, right) = (inward(from, hem.from, branch.way), outward(hem.to, to, branch.way));
                 sides.push(left);
                 sides.push(self.sew(hem, tree, branch.along, branch.way));
@@ -245,7 +247,7 @@ impl Pencil {
             sides.push(bare(at, e[1]));
             sides.push(outward(e[1], e_out, tree.trunk));
         } else {
-            let hem = self.hem(s[0], e[1], -out, tree.trunk.cap, half);
+            let hem = self.hem(s[0], e[1], -out, tree.trunk.cap);
             let (left, right) = (inward(s_out, hem.from, tree.trunk), outward(hem.to, e_out, tree.trunk));
             sides.push(left);
             sides.push(self.sew(hem, tree, -out, tree.trunk));
@@ -257,7 +259,7 @@ impl Pencil {
     }
 
     /// The end of a channel from its left to its right corner. Behind a row of strokes in front, its walls reach up to them.
-    fn hem(&self, from: Spot, to: Spot, along: Spot, cap: Option<Cap>, half: Real) -> Hem {
+    fn hem(&self, from: Spot, to: Spot, along: Spot, cap: Option<Cap>) -> Hem {
         let Some(Cap { edge, sure }) = cap else {
             return Hem { from, to, more: [Real::ZERO; 2], row: None };
         };
@@ -278,7 +280,7 @@ impl Pencil {
             free.min(inside).min(row.above(p) - row.tall).min(deep - WIDE - LIP)
         };
         // A narrow channel does not reach far.
-        let sure = sure * half * (1.0 / WIDE) * ((steep - 0.35) * 5.0).ramp() * (clear(from).min(clear(to)) * (1.0 / 8.0) + 1.0).ramp();
+        let sure = sure * ((to - from).norm() * (1.0 / NARROW) - 1.0).ramp() * ((steep - 0.35) * 5.0).ramp() * (clear(from).min(clear(to)) * (1.0 / 8.0) + 1.0).ramp();
         let [new_from, new_to] = [from, to].map(|p| p.mix(reach(p), (sure * 1.5).ramp()));
         let more = [(new_from - from).dot(along), (new_to - to).dot(along)];
         Hem { from: new_from, to: new_to, more, row: sure.passes(Wall::Hem).then_some((row, edge, sure)) }
@@ -363,7 +365,7 @@ impl Pencil {
                 let long = if kind == Kind::Back {
                     long
                 } else {
-                    free(tall, parts, long + SPAN, |high| -Bar::away(&self.bars, place(high)) + SPAN) - SPAN
+                    free(tall, parts, long + SPAN, |high| -Bar::away(&self.bars, place(high), kind) + SPAN) - SPAN
                 };
                 let long = free(tall, parts, long, |high| {
                     let p = place(high);
@@ -411,7 +413,8 @@ impl Pencil {
         let neighbour = |(other, rim): (usize, &Rim)| {
             let seams = self.joints[own].iter().filter(|joint| joint.other == other).map(|joint| {
                 let middle = Spot::ZERO.go(Spot::ZERO.go(rim.run, 1.0).go(row.run, 1.0).unit(), if joint.is_before { 1.0 } else { -1.0 });
-                let turn = (rim.run.cross(row.run).abs() * 1.5).ramp() * rim.firm.min(own_rim.firm) * 0.8;
+                let bend = (rim.run.cross(row.run).abs() * 1.5).ramp();
+                let turn = bend * rim.firm.min(own_rim.firm) * 0.72;
                 let wins = RANK[own_rim.axis] > RANK[rim.axis];
                 Seam {
                     at: joint.at,
@@ -419,7 +422,7 @@ impl Pencil {
                     border: middle.mix(if wins { rim.normal } else { -row.normal }, turn).unit(),
                     behind: if wins { Real::new(FAR) } else { (-turn + 0.4).max(0.0) * (2.0 * AWAY) + TALL[Kind::Rim as usize] },
                     // What is longer than the strokes are without need stays on its own side, but only where there is a bend.
-                    straight: (Real::new(1.0) - (turn * 5.0).ramp()) * LONG,
+                    straight: (Real::new(1.0) - (bend * 5.0).ramp()) * LONG,
                 }
             });
             Neighbour { normal: rim.normal, from: rim.from, turn: (rim.normal - row.normal).norm(), seams: seams.collect() }
