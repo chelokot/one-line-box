@@ -671,3 +671,17 @@ Rattle proved the final version: there is no undefined behaviour in the formula,
 It's long mostly because of me: the line with all the fixes has been ready since 22:10, but I don't publish it without the long check, and along the way I started this check five times, because I kept changing the code. The server itself is packed with other people's tasks: the last run stood in the queue for 7 minutes and has been computing for 40 minutes already.
 
 And it was worth waiting: it **just found one more jump, by 1.55 units** (the box is about 500). The rest is clean: 250,000 rotations without crossings, on 40,000 rotations the fit is not below 76.7%. I'm fixing the jump right now. After that I recheck only what is affected, not everything from zero, and publish.
+
+## 23:29
+
+> Okay, we were in the shit territory for so long with wrong connections that I'm surprised that we are actually getting pretty good
+> I want now to focus on improvements based on my feedback for this angle specifically
+> I used green where I feel like a bit of filling is missing. For different reasons. But almost everywhere, in this angle, I see intuitevely reasonable method how to fill it by extending and wobbling the line nearby
+> and I used red for place where I don't understand why but line fills something it shouldn't (and it should be fixed by making wobble shorter etc)
+> how hard would it be to improve algorithm for this? let's switch to iterating like this for now. no super long checks for now
+
+![Green where filling is missing, red where there is too much](images/feedback-filling.png)
+
+**Claude, 23:51:** all red places are gone and the green ones are filled.
+
+![The same angle afterwards](images/14-filled.png)
