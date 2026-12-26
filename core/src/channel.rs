@@ -1,5 +1,5 @@
 //! The channels that are cut into the box from outside, along its edges.
-use crate::frame::{Closed, Edge, Frame, Rim, begins, face, late, others};
+use crate::frame::{Closed, Edge, Frame, Rim, begins, face, is_there, late, others};
 use crate::real::{Real, Spot};
 use crate::row::{Kind, Row};
 use crate::style::*;
@@ -286,20 +286,20 @@ pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize, axis: usize) -> Option<
     let open = goes_on * ((others[0].1.at.max(others[1].1.at) - (hub - PLUG / 2.0)) * (1.0 / (3.0 * HUB))).ramp();
     let most = grown.min(grown * STEEP).max(-ROOM).min(far + AWAY);
     // A channel that has not grown up to there yet is closed straight across.
-    let cap = |closed: &Closed, rest: Real| Some(Cap { edge: closed.behind, sure: closed.sure * (rest * (1.0 / 12.0)).ramp() });
+    let cap = |closed: &Closed, rest: Real| Some(Cap { edge: closed.behind, sure: closed.sure * is_there(rest) });
     let branches = others.map(|(axis, closing)| {
         let grown = frame.grown(v, axis);
         let closed = closing.at - closing.gap[0];
         let long = closed.min(grown).min((most - far) * STEEP) - alone * FAR;
         let slant = closing.slant.map(|slant| slant.min((grown - long).max(0.0)));
-        Branch { along: frame.edge(v, axis).unit(), long, closed, slant, way: Way { cap: cap(&closing, grown - long), ..way(axis) } }
+        Branch { along: frame.edge(v, axis).unit(), long, closed, slant, way: Way { cap: cap(&closing, closed - long), ..way(axis) } }
     });
     let closing = frame.closed(v, axis);
     let long = (-closing.at + whole - closing.gap[1]).min(grown).min((grown - (far - whole)) * STEEP);
     let slant = [closing.slant[1], closing.slant[0]].map(|slant| (-slant).min((grown - long).max(0.0)) * alone);
     let short = (whole - long).mix((far - most).max((Real::new(1.0) - open) * hub), goes_on);
     let inward = way(axis);
-    let trunk = Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], cap: cap(&closing, (grown - long) * alone), ..inward };
+    let trunk = Way { edge: inward.edge.back(), wide: [inward.wide[1], inward.wide[0]], cap: cap(&closing, whole - closing.at - closing.gap[1] - long + goes_on * FAR), ..inward };
     let tree = Tree { kind: Kind::Front, joint: frame.at[v], out, reach, short, half: Real::ZERO, sure: Real::ZERO, trunk, slant, branches };
     let long = long.mix(tree.long(far), goes_on);
     tree.grow(long)

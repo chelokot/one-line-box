@@ -65,6 +65,11 @@ pub struct Closed {
     pub sure: Real,
 }
 
+/// Whether something is where it should be, if it is so far away from there.
+pub fn is_there(far: Real) -> Real {
+    (-far.abs() * 0.25 + 1.0).ramp()
+}
+
 impl Closed {
     /// The same as a way from the other end of an edge that is so `long`.
     fn from_other_end(self, long: Real) -> Closed {
@@ -281,12 +286,13 @@ impl Frame {
                 * ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft()
                 * ((crossing.at.min(at) - self.hub(v, Kind::Front)) * (1.0 / 20.0)).soft();
             let gap = crossing.wide.map(|wide| Real::new(PLUG / 2.0).mix(wide, passes));
-            Closed { at, slant: self.slant_near(v, axis, &crossing).map(|slant| slant * passes), gap, behind: crossing.behind, sure: passes * crossing.sure }
+            Closed { at, slant: self.slant_near(v, axis, &crossing).map(|slant| slant * passes), gap, behind: crossing.behind, sure: passes * crossing.sure * is_there(crossing.at - at) }
         });
         let two = two.from_other_end(long);
-        let (_, (behind, sure), ahead) = Real::first([(share, (two.behind, two.sure)), (-share + 1.0, (one.behind, one.sure))]);
+        let at = two.at.mix(one.at, share);
+        let (_, (behind, sure), ahead) = Real::first([(share, &two), (-share + 1.0, &one)].map(|(rest, closed)| (rest, (closed.behind, closed.sure * is_there(closed.at - at)))));
         let [slant, gap] = [(one.slant, two.slant), (one.gap, two.gap)].map(|(one, two)| [0, 1].map(|n| two[n].mix(one[n], share)));
-        let closed = Closed { at: two.at.mix(one.at, share), slant, gap, behind, sure: sure * ahead };
+        let closed = Closed { at, slant, gap, behind, sure: sure * ahead };
         if v == low { closed } else { closed.from_other_end(long) }
     }
 
