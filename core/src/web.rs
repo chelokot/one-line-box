@@ -2,6 +2,7 @@
 mod apart;
 mod channel;
 mod frame;
+mod hand;
 mod outline;
 mod real;
 mod round;
@@ -13,7 +14,7 @@ use std::cell::RefCell;
 
 thread_local! {
     static ROTATION: RefCell<vector::Matrix> = const { RefCell::new([0.0; 9]) };
-    static LINE: RefCell<Vec<vector::Point>> = const { RefCell::new(Vec::new()) };
+    static LINE: RefCell<Vec<hand::Dot>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Where the nine numbers of the rotation have to be written.
@@ -31,6 +32,6 @@ pub extern "C" fn draw() -> usize {
 
 /// Where the points of the last line are, two numbers each.
 #[unsafe(no_mangle)]
-pub extern "C" fn points() -> *const vector::Point {
+pub extern "C" fn points() -> *const hand::Dot {
     LINE.with_borrow(|line| line.as_ptr())
 }

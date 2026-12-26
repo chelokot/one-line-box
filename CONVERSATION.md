@@ -699,3 +699,34 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 ![The crossing before and after](images/15-crossing-before-after.png)
 
 ![The same angle afterwards](images/15-crossing.png)
+
+## 27 December, 00:15
+
+> GOD this is good
+> oh my god we are progressing like crazy. Like honestly, the LAYOUT is not THAT far from how Foust does it at this point!!!
+> I studied how he does it and I realized that it's the same pattern at intersectiosn
+> *(a drawing of Foust with a green line through every row)*
+> it's always this
+
+![Four curves around a crossing](images/feedback-pattern.png)
+
+> and this is how we are doing it as well!!!
+
+![The same four curves in our drawing](images/feedback-pattern-ours.png)
+
+> insanely cool. Insanely cool that the very same approach can be generalized and be continous depending on the rotation! incredibly impressive. It's still a bit worse admitedely. But I want to focus on something else right now. Which is the feeling of the line. This one is a bit harder to quantify but maybe a bit easier to achieve (but carefully!) as it's vibe and not a strict requrement
+> it's the wobbling. it's like... it's always curved yk? look here *(a piece of a drawing of Foust)*
+> and now look at some of ours:
+
+![A row of straight strokes](images/feedback-straight.png)
+
+> that's not it, right??
+> it's not curved
+> and also... his wobbling is more alive. it's like, a little bit imperfect, a little bit uneven. And even in the thickenss of the line, well there are some patterns because of how it's HAND DRAWN (study them) which would be nice to have, to have line a bit thiner at some places instead of perfectly even?
+> but we are in a more diffuclt situaion than him. as we need continous properties. we need animation. we need some nice deterministic flow tipa thing you know maybe parametrized coordinates on the line to have continous and smooth and non jumping transformations of those imperfection between the frames. you understand what I mean? can you do some improvements in that direction?
+
+**Claude, 00:40:** yes. No stroke is straight now, no two are the same, and the line gets thicker and thinner where his does. All of it moves with the strokes and never jumps.
+
+![The same row before and after](images/16-hand-before-after.png)
+
+![The same angle afterwards](images/16-hand.png)

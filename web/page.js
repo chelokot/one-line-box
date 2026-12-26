@@ -9,7 +9,7 @@ const buttons = ['spin', 'trace', 'save'].map((id) => document.getElementById(id
 const context = canvas.getContext('2d')
 const text = (at, count) => new TextDecoder().decode(new Uint8Array(blood.memory.buffer, at >>> 0, count))
 const numbers = (at, count) => new Float64Array(blood.memory.buffer, at >>> 0, count)
-const line = () => new Float64Array(core.memory.buffer, core.points(), 2 * count)
+const line = () => new Float64Array(core.memory.buffer, core.points(), 3 * count)
 let count = 0
 
 const page = {
@@ -19,7 +19,7 @@ const page = {
     count = core.draw()
     return count
   },
-  page_points: (at) => numbers(at, 2 * count).set(line()),
+  page_points: (at) => numbers(at, 3 * count).set(line()),
   page_paints(at, size, isClosed) {
     const points = numbers(at, 2 * size)
     const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((v) => Math.round(v * devicePixelRatio))
@@ -30,16 +30,24 @@ const page = {
     context.fillRect(0, 0, width, height)
     if (size === 0) return
     context.setTransform(zoom, 0, 0, zoom, width / 2, height / 2)
-    context.beginPath()
-    for (let n = 0; n < size; n++) context.lineTo(points[2 * n], points[2 * n + 1])
-    if (isClosed) context.closePath()
-    context.lineWidth = Math.max(WIDTH, devicePixelRatio / zoom)
-    context.lineJoin = context.lineCap = 'round'
     context.strokeStyle = context.fillStyle = INK
-    context.stroke()
+    context.beginPath()
+    for (let n = 0; n < size; n++) {
+      if (isClosed && n === size / 2) {
+        context.closePath()
+        context.moveTo(points[2 * n], points[2 * n + 1])
+      } else context.lineTo(points[2 * n], points[2 * n + 1])
+    }
+    context.closePath()
+    context.fill()
+    const missing = devicePixelRatio / zoom - WIDTH
+    if (missing > 0) {
+      context.lineWidth = missing
+      context.stroke()
+    }
     if (isClosed) return
     context.beginPath()
-    context.arc(points[2 * size - 2], points[2 * size - 1], 3 * WIDTH, 0, 2 * Math.PI)
+    context.arc((points[size - 2] + points[size]) / 2, (points[size - 1] + points[size + 1]) / 2, 3 * WIDTH, 0, 2 * Math.PI)
     context.fill()
   },
   page_slides(slider, value, at, size) {

@@ -27,14 +27,14 @@ fn Core.waits(mut core: Core, bytes: u64) fails { std.sys.IoError } {
     }
 }
 
-fn Core.hears(mut core: Core, mut line: Vec<box.Point>) fails { std.sys.IoError } {
+fn Core.hears(mut core: Core, mut line: Vec<box.Dot>) fails { std.sys.IoError } {
     core.waits(NUMBER)?
     let count = std.bytes.load_u64_le(core.heard, 0)
-    let end = NUMBER * (1 + 2 * count)
+    let end = NUMBER * (1 + 3 * count)
     core.waits(end)?
-    let points = core.heard.view_range(NUMBER, end)
+    let dots = core.heard.view_range(NUMBER, end)
     line.clear()
-    for n in 0..count { line.push(box.Point { x: number_at(points, 2 * n), y: number_at(points, 2 * n + 1) }) }
+    for n in 0..count { line.push(box.Dot { at: box.Point { x: number_at(dots, 3 * n), y: number_at(dots, 3 * n + 1) }, wide: number_at(dots, 3 * n + 2) }) }
     core.heard.consume(end)
 }
 

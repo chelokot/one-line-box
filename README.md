@@ -91,6 +91,7 @@ The proved program, the same code from an ordinary Rust compiler, and the one in
 | `outline.rs` | the walk around it all |
 | `apart.rs` | strokes that come too close to each other both give way |
 | `round.rs` | round corners |
+| `hand.rs` | how every stroke differs from the next one, and how thick the line is at each place |
 | `style.rs` | every number of the style |
 | `forks.rs`, `measure.rs` | the test that looks for jumps |
 

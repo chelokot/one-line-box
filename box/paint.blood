@@ -15,8 +15,11 @@ const PAPER: [f32; 3] = [253.0, 252.0, 249.0]
 /// How much ink lies on every pixel of a square page, from 0 to 255.
 pub struct Picture { size: u64, zoom: f32, cover: Vec<u8> }
 
-/// A straight piece of the line, on the page.
-@derive(Copy) struct Piece { x: f32, y: f32, along: f32, down: f32, share: f32, reach: f32 }
+/// A place on the line, on the page, and how far its ink reaches.
+@derive(Copy) struct Spot { x: f32, y: f32, reach: f32 }
+
+/// A straight piece of the line. Its ink reaches so far where it begins, and so much farther where it ends.
+@derive(Copy) struct Piece { x: f32, y: f32, along: f32, down: f32, share: f32, reach: f32, more: f32 }
 
 @derive(Copy) struct Tone { paper: i32, slope: i32 }
 
@@ -48,7 +51,7 @@ fn Piece.ink(piece: Piece, x: f32, y: f32) -> simd<u8, 16> {
     let aside = all(-piece.along).fma(share, across)
     let under = all(-piece.down).fma(share, below)
     let away = aside.fma(aside, under * under).sqrt()
-    to_bytes(to_share(all(piece.reach) - away) * all(FULL))
+    to_bytes(to_share(share.fma(all(piece.more), all(piece.reach)) - away) * all(FULL))
 }
 
 /// The page is as wide as `margin` times the page of the line.
@@ -56,27 +59,34 @@ pub fn Picture.new(size: u64, margin: f32) -> Picture {
     Picture { size, zoom: size.to_f32() / (SIDE.to_f32() * margin), cover: Vec.zeroed_u8(size * size + LANES) }
 }
 
-pub fn Picture.draw(mut picture: Picture, line: [Point]) {
+fn Picture.spot(picture: Picture, dot: Dot) -> Spot {
+    let (zoom, shift) = (picture.zoom, picture.size.to_f32() / 2.0 - 0.5)
+    Spot { x: dot.at.x.to_f32() * zoom + shift, y: dot.at.y.to_f32() * zoom + shift, reach: dot.wide.to_f32() / 2.0 * zoom + 0.5 }
+}
+
+pub fn Picture.draw(mut picture: Picture, line: [Dot]) {
     let count = picture.cover.len()
     picture.cover.clear()
     picture.cover.resize_u8(count, 0)
-    let (zoom, shift) = (picture.zoom, picture.size.to_f32() / 2.0 - 0.5)
-    for n in 0..line.len() {
-        let (from, to) = (line[n], next(line, n))
-        picture.lay(from.x.to_f32() * zoom + shift, from.y.to_f32() * zoom + shift, to.x.to_f32() * zoom + shift, to.y.to_f32() * zoom + shift)
+    let from = picture.spot(line[line.len() - 1])
+    for dot in line {
+        let to = picture.spot(dot)
+        picture.lay(from, to)
+        from = to
     }
 }
 
 @inline
-fn Picture.lay(mut picture: Picture, x: f32, y: f32, to_x: f32, to_y: f32) {
+fn Picture.lay(mut picture: Picture, from: Spot, to: Spot) {
     let size = picture.size
-    let reach = PEN.to_f32() / 2.0 * picture.zoom + 0.5
-    let (along, down) = (to_x - x, to_y - y)
-    let piece = Piece { x, y, along, down, share: 1.0 / std.f32.max(along * along + down * down, 0.000000000001), reach }
-    let left = (std.f32.min(x, to_x) - reach).to_u64()
-    let right = std.num.min((std.f32.max(x, to_x) + reach).to_u64() + 1, size)
-    let top = (std.f32.min(y, to_y) - reach).to_u64()
-    let bottom = std.num.min((std.f32.max(y, to_y) + reach).to_u64() + 1, size)
+    let reach = std.f32.max(from.reach, to.reach)
+    let (along, down) = (to.x - from.x, to.y - from.y)
+    let share = 1.0 / std.f32.max(along * along + down * down, 0.000000000001)
+    let piece = Piece { x: from.x, y: from.y, along, down, share, reach: from.reach, more: to.reach - from.reach }
+    let left = (std.f32.min(from.x, to.x) - reach).to_u64()
+    let right = std.num.min((std.f32.max(from.x, to.x) + reach).to_u64() + 1, size)
+    let top = (std.f32.min(from.y, to.y) - reach).to_u64()
+    let bottom = std.num.min((std.f32.max(from.y, to.y) + reach).to_u64() + 1, size)
     let cover = picture.cover.view_of_mut()
     for row in top..bottom {
         let column = left

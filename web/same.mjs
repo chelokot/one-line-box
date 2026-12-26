@@ -26,8 +26,8 @@ for (let done = 0; done < VIEWS; done += AT_ONCE) {
   for (const view of views) {
     new Float64Array(core.memory.buffer, core.rotation(), view.length).set(view)
     const count = core.draw()
-    const line = Buffer.from(core.memory.buffer, core.points(), 2 * count * NUMBER)
-    const end = at + NUMBER * (1 + 2 * count)
+    const line = Buffer.from(core.memory.buffer, core.points(), 3 * count * NUMBER)
+    const end = at + NUMBER * (1 + 3 * count)
     if (Number(stdout.readBigUInt64LE(at)) !== count || !line.equals(stdout.subarray(at + NUMBER, end))) {
       console.log(`the lines differ at ${view}`)
       process.exit(1)

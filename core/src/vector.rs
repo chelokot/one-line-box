@@ -14,8 +14,10 @@ pub fn smoothstep(low: f64, high: f64, value: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-pub fn mix_point(p: Point, q: Point, t: f64) -> Point {
-    [mix(p[0], q[0], t), mix(p[1], q[1], t)]
+/// Minus one at every whole number and one halfway between them.
+pub fn wave(value: f64) -> f64 {
+    let t = value - value.floor();
+    2.0 * smoothstep(0.0, 1.0, 1.0 - (2.0 * t - 1.0).abs()) - 1.0
 }
 
 pub fn minus(p: Point, q: Point) -> Point {

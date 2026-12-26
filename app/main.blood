@@ -78,7 +78,7 @@ fn film(output: str, path: box.Path, seconds: f64, rate: u64, size: u64) needs {
 fn time(path: box.Path) needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let core = Core.open()?
     defer core.close()
-    let (line, picture) = (Vec.new<box.Point>(), box.Picture.new(1080, 1.0))
+    let (line, picture) = (Vec.new<box.Dot>(), box.Picture.new(1080, 1.0))
     let (lines, paints) = (0u64, 0u64)
     for n in 0..TIMED {
         let view = path.at(n.to_f64() / TIMED.to_f64())

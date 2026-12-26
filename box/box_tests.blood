@@ -14,6 +14,8 @@ fn comb(strands: u64, apart: f64) -> Vec<Point> {
     line
 }
 
+fn inked(line: [Point]) -> Vec<Dot> { [Dot { at, wide: PEN } for at in line] }
+
 test "the gap is the distance between the strands" {
     let found = order(comb(10, 3.0))
     assert found.crossings == 0
@@ -27,15 +29,23 @@ test "a line through itself crosses" {
 
 test "a strand leaves as much ink as it is long and wide" {
     let picture = Picture.new(1280, 1.0)
-    picture.draw([Point { x: -200.0, y: -90.0 }, Point { x: 210.0, y: 137.0 }])
+    let (thin, thick) = (1.0f64, 5.0f64)
+    picture.draw([Dot { at: Point { x: -200.0, y: -90.0 }, wide: thin }, Dot { at: Point { x: 210.0, y: 137.0 }, wide: thick }])
     let sum = 0.0
     for cover in picture.pixels() { sum = sum + cover.to_f64() / 255.0 }
-    let ink = std.f64.hypot(410.0, 227.0) * PEN + std.f64.PI * PEN * PEN / 4.0
+    let ink = std.f64.hypot(410.0, 227.0) * (thin + thick) / 2.0 + std.f64.PI * (thin * thin + thick * thick) / 8.0
     assert (sum / 4.0 / ink - 1.0).abs() < 0.01
 }
 
+test "the edges are as far apart as the line is wide" {
+    let line = [Dot { at: Point { x: 0.0, y: 0.0 }, wide: 2.0 }, Dot { at: Point { x: 30.0, y: 40.0 }, wide: 3.0 }]
+    let edges = edges(line, false)
+    assert (edges[0].minus(edges[3]).norm() - 2.0).abs() < 0.000001
+    assert (edges[1].minus(edges[2]).norm() - 3.0).abs() < 0.000001
+}
+
 test "short gaps are filled and long ones are not" {
-    let gaps = gaps_of(comb(9, 12.0))
+    let gaps = gaps_of(inked(comb(9, 12.0)))
     let row = (50 + PAGE / 2) * PAGE + PAGE / 2
     assert (gaps[row + 18].to_f64() / FINE - 12.0).abs() < 1.5
     assert gaps[row - 6].to_u64() >= LONGEST

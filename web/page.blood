@@ -7,8 +7,8 @@ const LONGEST_STEP_S: f64 = 0.1
 
 pub extern service Page {
     fn draws(view: [f64]) -> u32 = "page_draws";
-    fn points(mut points: [box.Point]) = "page_points";
-    fn paints(points: [box.Point], is_closed: u32) = "page_paints";
+    fn points(mut points: [box.Dot]) = "page_points";
+    fn paints(edges: [box.Point], is_closed: u32) = "page_paints";
     fn slides(slider: u32, value: f64, label: [u8]) = "page_slides";
     fn presses(button: u32, is_on: u32) = "page_presses";
     fn tells(words: [u8]) = "page_tells";
@@ -32,7 +32,7 @@ struct Desk {
     is_stale: bool,
     before_ms: f64,
     view: Option<box.View>,
-    line: Vec<box.Point>,
+    line: Vec<box.Dot>,
 }
 
 fn one_if(is_so: bool) -> u32 { if is_so { 1 } else { 0 } }
@@ -58,10 +58,10 @@ fn Desk.draws(mut desk: Desk) needs { Page } {
     let begun = Page.now()
     let count = Page.draws(view.rows).to_u64()
     let spent = Page.now() - begun
-    let points = Vec.filled(count, box.Point { x: 0.0, y: 0.0 })
+    let points = Vec.filled(count, box.Dot { at: box.Point { x: 0.0, y: 0.0 }, wide: 0.0 })
     Page.points(mut points)
     let top: u64 = 0
-    for n in 0..count { if points[n].y < points[top].y { top = n } }
+    for n in 0..count { if points[n].at.y < points[top].at.y { top = n } }
     desk.line.clear()
     for n in 0..count { desk.line.push(points[(top + n) % count]) }
     Page.tells(std.bytes.of_str("1 line, drawn in ${std.text.fmt_f64_fixed(spent, 1)} ms."))
@@ -85,7 +85,7 @@ fn Desk.steps(mut desk: Desk, now_ms: f64) needs { Page } {
     desk.draws()
     let share = desk.sliders[PEN] / 100.0
     let count = (share * desk.line.len().to_f64()).round().to_u64()
-    Page.paints(desk.line.view_of()[0..count], one_if(share == 1.0))
+    Page.paints(box.edges(desk.line.view_of()[0..count], share == 1.0), one_if(share == 1.0))
 }
 
 fn Desk.saves(desk: Desk) needs { Page } {

@@ -2,19 +2,20 @@
 use crate::apart::{Step, Stroke, apart};
 use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts};
 use crate::frame::{Bar, Edge, Frame, Rim, begins, face, late};
+use crate::hand::{Dot, drawn};
 use crate::real::{Real, Spot, Weighted};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
 use crate::style::*;
-use crate::vector::{Matrix, Point};
+use crate::vector::Matrix;
 
 /// One closed line that shows the box as the eye sees it that turned it by `m`. The middle of the page is at zero.
-pub fn outline(m: &Matrix) -> Vec<Point> {
-    rounded(&sharp(m), ROUND)
+pub fn outline(m: &Matrix) -> Vec<Dot> {
+    drawn(&rounded(&sharp(m), ROUND))
 }
 
 /// The same line before its corners are made round.
-pub fn sharp(m: &Matrix) -> Vec<Point> {
+pub fn sharp(m: &Matrix) -> Vec<Dot> {
     apart(way(m))
 }
 
@@ -390,9 +391,10 @@ impl Pencil {
         };
         let (_, (edge, run), _) = Real::first([faces(edge), faces(edge.back())]);
         let base = self.frame.wide(edge, Kind::Back)[0];
-        let row = Row::new(&self.frame, self.frame.at[edge.v].go(run.left(), base), run, Kind::Back, edge, Real::new(1.0), base);
+        let row = Row::new(&self.frame, self.frame.at[edge.v].go(run.left(), base), run, Kind::Back, edge, Real::new(1.0), base).calm();
         let [end, begin] = [side.from, side.to].map(|p| row.meets(p, along, Real::ZERO));
-        let middle = row.meets(side.to, along, Real::new(row.tall * 0.5));
+        // A stroke bows aside, so its middle alone does not tell where most of it is.
+        let middle = [0.25, 0.75].map(|share| row.meets(side.to, along, Real::new(row.tall * share)) * 0.5).into_iter().sum::<Real>();
         let whole = (end - begin).max(0.0);
         // The rows in front lean, so next to them it goes aside to where there is place between their strokes.
         // Where it goes into the channel, that leaves more place for the strokes.

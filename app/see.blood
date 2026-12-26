@@ -5,7 +5,7 @@ const MARGIN: f32 = 0.92
 const TURN: u64 = 32
 
 /// What one wants to know about a line.
-trait Look<T> { fn look(l: Self, line: [box.Point], view: box.View) -> T }
+trait Look<T> { fn look(l: Self, line: [box.Dot], view: box.View) -> T }
 
 @derive(Copy) struct Frame { size: u64 }
 @derive(Copy) struct Print { size: u64 }
@@ -15,7 +15,7 @@ trait Look<T> { fn look(l: Self, line: [box.Point], view: box.View) -> T }
 @derive(Copy) struct Fit {}
 
 impl Look<Vec<u8>> for Frame {
-    fn look(l: Frame, line: [box.Point], view: box.View) -> Vec<u8> {
+    fn look(l: Frame, line: [box.Dot], view: box.View) -> Vec<u8> {
         let picture = box.Picture.new(l.size, MARGIN)
         picture.draw(line)
         picture.yuv()
@@ -23,7 +23,7 @@ impl Look<Vec<u8>> for Frame {
 }
 
 impl Look<Vec<u8>> for Print {
-    fn look(l: Print, line: [box.Point], view: box.View) -> Vec<u8> {
+    fn look(l: Print, line: [box.Dot], view: box.View) -> Vec<u8> {
         let picture = box.Picture.new(l.size, 1.0)
         picture.draw(line)
         picture.rgb()
@@ -31,19 +31,19 @@ impl Look<Vec<u8>> for Print {
 }
 
 impl Look<Vec<u8>> for Beside {
-    fn look(l: Beside, line: [box.Point], view: box.View) -> Vec<u8> { box.compared(line, view) }
+    fn look(l: Beside, line: [box.Dot], view: box.View) -> Vec<u8> { box.compared(line, view) }
 }
 
 impl Look<str> for Drawing {
-    fn look(l: Drawing, line: [box.Point], view: box.View) -> str { box.svg(line) }
+    fn look(l: Drawing, line: [box.Dot], view: box.View) -> str { box.svg(line) }
 }
 
 impl Look<box.Order> for Order {
-    fn look(l: Order, line: [box.Point], view: box.View) -> box.Order { box.order(line) }
+    fn look(l: Order, line: [box.Dot], view: box.View) -> box.Order { box.order(box.middle(line)) }
 }
 
 impl Look<box.Fit> for Fit {
-    fn look(l: Fit, line: [box.Point], view: box.View) -> box.Fit { box.fit(line, view) }
+    fn look(l: Fit, line: [box.Dot], view: box.View) -> box.Fit { box.fit(line, view) }
 }
 
 /// How many parts of this size it takes for so many.
@@ -58,7 +58,7 @@ fn see<T: std.Portable, L: Look<T> + std.Shareable>(views: [box.View], as: L) ->
             defer core.close()
             let turn = views[start..std.num.min(start + TURN, views.len())]
             for view in turn { core.asks(view)? }
-            let (line, found) = (Vec.new<box.Point>(), Vec.with_capacity<T>(turn.len()))
+            let (line, found) = (Vec.new<box.Dot>(), Vec.with_capacity<T>(turn.len()))
             for view in turn {
                 core.hears(mut line)?
                 found.push(as.look(line, view))

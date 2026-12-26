@@ -3,6 +3,7 @@
 mod apart;
 mod channel;
 mod frame;
+mod hand;
 mod outline;
 mod real;
 mod round;

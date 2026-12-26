@@ -102,3 +102,22 @@ pub const NEXT: f64 = 8.0;
 /// How many strokes share the way across a channel at most, and how far from its walls that way may go aside.
 pub const SHARED: usize = 5;
 pub const TURN: [f64; 2] = [2.0, 6.5];
+
+/// How far the middle of a stroke bows out, and how much its two halves have to lean against each other to turn that around.
+pub const BOW: f64 = 3.2;
+pub const AGAINST: f64 = 0.4;
+/// How much of that is left inside of a crossing.
+pub const CALM: f64 = 0.15;
+/// How different the strokes of a row are: how much of its length a stroke may lack, and how far it leans and bows aside.
+pub const SHORT: f64 = 0.14;
+pub const ASIDE: f64 = 0.42;
+/// How wide a stroke is from its foot over its knee to its tip, and how much the last ones differ.
+pub const BODY: [f64; 6] = [1.0, 0.9, 0.95, 1.1, 0.92, 0.92];
+pub const FULL: f64 = 0.08;
+/// How thick the line is, on a straight way without anything else.
+pub const PEN: f64 = 1.56;
+pub const LIGHT: f64 = 0.96;
+/// How much more or less that is along a stroke, how much more where the line bends, and how much less where it runs down to the right.
+pub const HEAVY: f64 = 0.25;
+pub const BLOT: f64 = 0.3;
+pub const FALL: [f64; 2] = [0.036, 0.035];

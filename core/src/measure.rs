@@ -1,4 +1,5 @@
 //! What the tests need: random views, and how far apart two lines are.
+use crate::hand::Dot;
 use crate::vector::*;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::thread::{available_parallelism, scope};
@@ -19,38 +20,51 @@ pub fn rotation(axis: [f64; 3], angle: f64) -> Matrix {
     ]
 }
 
+fn place([x, y, _]: Dot) -> Point {
+    [x, y]
+}
+
+/// How different two places of lines are. The ink counts like a third direction.
+pub fn between(p: Dot, q: Dot) -> f64 {
+    norm([norm(minus(place(p), place(q))), p[2] - q[2]])
+}
+
+fn mix_dot(p: Dot, q: Dot, share: f64) -> Dot {
+    std::array::from_fn(|axis| mix(p[axis], q[axis], share))
+}
+
 /// How far a place is from a piece of a line, and at which part of this piece it is nearest.
-fn far(p: Point, [a, b]: [Point; 2]) -> (f64, f64) {
-    let d = minus(b, a);
-    let share = clamp(dot(minus(p, a), d) / dot(d, d).max(1e-300), 0.0, 1.0);
-    (norm(minus(p, mix_point(a, b, share))), share)
+fn far(p: Dot, [a, b]: [Dot; 2]) -> (f64, f64) {
+    let d = minus(place(b), place(a));
+    let share = clamp(dot(minus(place(p), place(a)), d) / dot(d, d).max(1e-300), 0.0, 1.0);
+    (between(p, mix_dot(a, b, share)), share)
 }
 
 /// A closed line as a way: where one is after walking so far along it.
 struct Walk<'a> {
-    line: &'a [Point],
+    line: &'a [Dot],
     ways: Vec<f64>,
 }
 
 impl<'a> Walk<'a> {
-    fn new(line: &'a [Point]) -> Self {
+    fn new(line: &'a [Dot]) -> Self {
         let mut ways = vec![0.0];
         for n in 0..line.len() {
-            ways.push(ways[n] + norm(minus(line[(n + 1) % line.len()], line[n])));
+            ways.push(ways[n] + norm(minus(place(line[(n + 1) % line.len()]), place(line[n]))));
         }
         Walk { line, ways }
     }
 
-    fn at(&self, way: f64) -> Point {
+    fn at(&self, way: f64) -> Dot {
         let way = way.rem_euclid(self.ways[self.line.len()]);
         let n = self.ways.partition_point(|&before| before <= way).clamp(1, self.line.len()) - 1;
-        mix_point(self.line[n], self.line[(n + 1) % self.line.len()], (way - self.ways[n]) / (self.ways[n + 1] - self.ways[n]).max(1e-300))
+        mix_dot(self.line[n], self.line[(n + 1) % self.line.len()], (way - self.ways[n]) / (self.ways[n + 1] - self.ways[n]).max(1e-300))
     }
 }
 
 /// How far from each other two walkers get that walk along two closed lines at the same speed,
 /// when they start where the lines are closest to each other.
-pub fn apart(one: &[Point], two: &[Point]) -> f64 {
+pub fn apart(one: &[Dot], two: &[Dot]) -> f64 {
     let [from, to] = [one, two].map(Walk::new);
     let near = |n: usize| {
         let (away, share) = far(from.line[0], [two[n], two[(n + 1) % two.len()]]);
@@ -61,7 +75,7 @@ pub fn apart(one: &[Point], two: &[Point]) -> f64 {
     // Both walk straight between these places, so nowhere else they are farther from each other.
     let farthest = |ahead: f64| {
         let ways = from.ways.iter().copied().chain(to.ways.iter().map(|way| way - ahead));
-        ways.map(|way| norm(minus(from.at(way), to.at(way + ahead)))).fold(0.0, f64::max)
+        ways.map(|way| between(from.at(way), to.at(way + ahead))).fold(0.0, f64::max)
     };
     starts.iter().filter(|start| start.0 < least + 1e-6).map(|start| farthest(start.1)).fold(f64::MAX, f64::min)
 }

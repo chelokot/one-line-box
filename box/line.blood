@@ -2,10 +2,13 @@ namespace box
 
 /// How wide the page is, in units. Its middle is at zero.
 pub const SIDE: f64 = 640.0
-/// How wide the pen is.
+/// How wide the pen is, more or less.
 pub const PEN: f64 = 1.56
 
 @repr(C) @derive(Copy) pub struct Point { pub x: f64, pub y: f64 }
+
+/// A place on the line, and how thick the line is there.
+@repr(C) @derive(Copy) pub struct Dot { pub at: Point, pub wide: f64 }
 
 fn Point.minus(p: Point, q: Point) -> Point { Point { x: p.x - q.x, y: p.y - q.y } }
 fn Point.dot(p: Point, q: Point) -> f64 { p.x * q.x + p.y * q.y }
@@ -15,14 +18,34 @@ fn Point.norm(p: Point) -> f64 { p.dot(p).sqrt() }
 /// The point after this one on a closed line.
 fn next(line: [Point], n: u64) -> Point { if n + 1 == line.len() { line[0] } else { line[n + 1] } }
 
-pub fn svg(line: [Point]) -> str {
+/// The line without its thickness.
+pub fn middle(line: [Dot]) -> Vec<Point> { [dot.at for dot in line] }
+
+/// Both edges of the ink: all of the left one, and then all of the right one on the way back.
+pub fn edges(line: [Dot], is_closed: bool) -> Vec<Point> {
+    let count = line.len()
+    let edges = Vec.filled(2 * count, Point { x: 0.0, y: 0.0 })
+    for n in 0..count {
+        let Dot { at, wide } = line[n]
+        let before = if n > 0 { n - 1 } else if is_closed { count - 1 } else { 0 }
+        let after = if n + 1 < count { n + 1 } else if is_closed { 0 } else { n }
+        let run = line[after].at.minus(line[before].at)
+        let half = wide / 2.0 / std.f64.max(run.norm(), 0.000000000001)
+        edges[n] = Point { x: at.x - run.y * half, y: at.y + run.x * half }
+        edges[2 * count - 1 - n] = Point { x: at.x + run.y * half, y: at.y - run.x * half }
+    }
+    edges
+}
+
+pub fn svg(line: [Dot]) -> str {
     let half = SIDE / 2.0
-    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 640\"><path fill=\"none\" stroke=\"#16161a\" stroke-width=\"1.56\" stroke-linejoin=\"round\" d=\""
-    for n in 0..line.len() {
-        text.push(if n == 0 { "M" } else { "L" })
-        std.text.push_f64(mut text, line[n].x + half, 2)
+    let text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 640\"><path fill=\"#16161a\" d=\""
+    let edges = edges(line, true)
+    for n in 0..edges.len() {
+        text.push(if n == 0 { "M" } else if n == line.len() { "ZM" } else { "L" })
+        std.text.push_f64(mut text, edges[n].x + half, 2)
         text.push(" ")
-        std.text.push_f64(mut text, line[n].y + half, 2)
+        std.text.push_f64(mut text, edges[n].y + half, 2)
     }
     text.push("Z\"/></svg>\n")
     text

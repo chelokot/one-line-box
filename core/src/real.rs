@@ -3,6 +3,7 @@
 //! The value inside is private, and there is no `if a < b` for a `Real`. Every operation here is continuous,
 //! except [`Real::is_turned_to_the_eye`], the only decision in the whole program. A few others leave out what has shrunk to nothing.
 //! `forks.rs` says why the line does not jump there either, and tests it.
+use crate::hand::Dot;
 use crate::vector;
 use std::ops::{Add, Mul, Neg, Sub};
 
@@ -69,6 +70,10 @@ impl Real {
     /// The same without corners.
     pub fn soft(self) -> Self {
         Real(vector::smoothstep(0.0, 1.0, self.0))
+    }
+    /// From minus one to one and back, again and again.
+    pub fn wave(self) -> Self {
+        Real(vector::wave(self.0))
     }
     /// Divided by a number that counts as `least` when it is smaller.
     pub fn over(self, by: Real, least: f64) -> Self {
@@ -243,25 +248,25 @@ impl<T> Weighted<T> {
     }
 }
 
-/// A way from place to place.
-pub struct Path(Vec<Spot>);
+/// A way from place to place, and how much heavier the pen is at each of them.
+pub struct Path(Vec<(Spot, Real)>);
 
 impl Path {
     pub fn new() -> Self {
         Path(Vec::new())
     }
     pub fn go(&mut self, to: Spot) {
-        self.0.push(to);
+        self.0.push((to, Real::ZERO));
     }
     /// A detour that leads `long` away from the way and back. With a length of zero all of its places would lie on the way,
     /// so then it is left out.
-    pub fn detour<const N: usize>(&mut self, long: Real, places: impl FnOnce() -> [Spot; N]) {
+    pub fn detour<const N: usize>(&mut self, long: Real, places: impl FnOnce() -> [(Spot, Real); N]) {
         if long.is_left(Fork::Detour) {
             self.0.extend(places());
         }
     }
     /// The finished line, as plain numbers. Nothing goes back from here.
-    pub fn points(&self) -> Vec<vector::Point> {
-        self.0.iter().map(|spot| [spot.x.0, spot.y.0]).collect()
+    pub fn dots(&self) -> Vec<Dot> {
+        self.0.iter().map(|(spot, ink)| [spot.x.0, spot.y.0, ink.0]).collect()
     }
 }

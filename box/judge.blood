@@ -79,7 +79,7 @@ fn gaps(black: [u8]) -> Vec<i16> {
 }
 
 /// The gaps of a line, found on a page where one unit is one pixel.
-fn gaps_of(line: [Point]) -> Vec<i16> {
+fn gaps_of(line: [Dot]) -> Vec<i16> {
     let picture = Picture.new(PAGE, PAGE.to_f32() / SIDE.to_f32())
     picture.draw(line)
     let black = Vec.zeroed_u8(PIXELS)
@@ -108,10 +108,10 @@ fn judge(gaps: [i16], figure: [u8]) -> Fit {
 }
 
 /// How well the line covers the figure at this view, with the best length to fill.
-pub fn fit(line: [Point], view: View) -> Fit { judge(gaps_of(line), figure(view)) }
+pub fn fit(line: [Dot], view: View) -> Fit { judge(gaps_of(line), figure(view)) }
 
 /// The filled line on top of the figure, in red, green and blue: black where both are, red where the line lacks black, blue where it has too much.
-pub fn compared(line: [Point], view: View) -> Vec<u8> {
+pub fn compared(line: [Dot], view: View) -> Vec<u8> {
     let (gaps, figure) = (gaps_of(line), figure(view))
     let long = (judge(gaps, figure).long * FINE).to_i16()
     let bytes = Vec.with_capacity<u8>(PIXELS * 3)

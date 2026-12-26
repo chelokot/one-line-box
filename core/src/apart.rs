@@ -3,10 +3,10 @@
 //! The line is a way around the silhouette and through all channels, with strokes that stand on it.
 //! Two strokes of one row are parallel. Any other two that come too close to each other both get shorter,
 //! and so does a stroke that comes too close to the way. A shorter stroke is a part of the longer one, so nothing else gets closer by that.
+use crate::hand::Dot;
 use crate::real::{Path, Real, Spot};
-use crate::row::Row;
+use crate::row::{Row, STROKE};
 use crate::style::*;
-use crate::vector::Point;
 
 /// A stroke on a row at `x`, which stands at some height or hangs there.
 pub struct Stroke {
@@ -35,6 +35,11 @@ struct Piece {
 impl Piece {
     fn new(from: Spot, to: Spot, side: Spot) -> Self {
         Piece { middle: from.mix(to, 0.5), sides: [Spot::ZERO.go(to - from, 0.5), side] }
+    }
+
+    fn zone(&self) -> Zone {
+        let corner = |[one, two]: [f64; 2]| Zone::new(self.middle.go(self.sides[0], one).go(self.sides[1], two));
+        [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]].map(corner).into_iter().reduce(Zone::with).unwrap()
     }
 
     /// How far two pieces are from each other, but no more than `CLEAR`, and nothing if they touch.
@@ -113,8 +118,8 @@ impl Stroke {
         self.foot + if self.hangs { -far } else { far }
     }
 
-    fn around(&self) -> [Spot; 6] {
-        let mut places = self.row.stroke(self.x, self.foot, self.up(self.long));
+    fn around(&self) -> [(Spot, Real); STROKE] {
+        let mut places = self.row.stroke(self.x, self.foot, self.up(self.long), self.hangs);
         if self.back {
             places.reverse();
         }
@@ -130,7 +135,7 @@ impl Stroke {
             let knee = self.row.knee_between(low, high);
             [Piece::new(place(low), place(knee), side), Piece::new(place(knee), place(high), side)]
         });
-        let zone = self.around().into_iter().map(Zone::new).reduce(Zone::with).unwrap();
+        let zone = pieces[0].iter().map(Piece::zone).reduce(Zone::with).unwrap();
         Stood { at, long: self.long, way: way + (place(self.foot) - from).norm(), wide, pieces, zone }
     }
 }
@@ -194,7 +199,7 @@ fn walk(steps: &[Step]) -> Vec<Side> {
 }
 
 /// The finished line.
-pub fn apart(steps: Vec<Step>) -> Vec<Point> {
+pub fn apart(steps: Vec<Step>) -> Vec<Dot> {
     let sides = walk(&steps);
     let all = sides[sides.len() - 1].ways[1];
     let mut long: Vec<Real> = steps.iter().map(|step| if let Step::Stroke(stroke) = step { stroke.long } else { Real::ZERO }).collect();
@@ -218,5 +223,5 @@ pub fn apart(steps: Vec<Step>) -> Vec<Point> {
             Step::Stroke(stroke) => line.detour(long, || Stroke { long, ..stroke }.around()),
         }
     }
-    line.points()
+    line.dots()
 }

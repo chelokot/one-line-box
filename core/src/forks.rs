@@ -4,10 +4,11 @@
 //! except for one decision, whether a face is turned to the eye, and for leaving out what has shrunk to nothing.
 //! So the line can jump nowhere but at such a [`Fork`]. Below is for each kind why both ways draw the same line right where they part,
 //! and a test that looks for places of every kind, goes as close to them as numbers can, and compares both lines.
-use crate::measure::{apart, compose, on_all_processors, random, random_view, rotation};
+use crate::hand::Dot;
+use crate::measure::{apart, between, compose, on_all_processors, random, random_view, rotation};
 use crate::outline::sharp;
 use crate::real::{Fork, TAKEN};
-use crate::vector::{Matrix, Point, minus, norm};
+use crate::vector::Matrix;
 use std::collections::BTreeMap;
 
 const FORKS: [Fork; 7] = [
@@ -43,7 +44,7 @@ const MOMENT: f64 = 1e-10;
 /// The most units per degree. A jump by a hundredth of a unit within a [`MOMENT`] would be faster.
 const LIGHTNING: f64 = 1.5e6;
 
-fn decided(m: &Matrix) -> (Vec<Point>, Vec<(Fork, usize)>) {
+fn decided(m: &Matrix) -> (Vec<Dot>,Vec<(Fork, usize)>) {
     TAKEN.take();
     let line = sharp(m);
     (line, TAKEN.take())
@@ -102,8 +103,8 @@ fn fastest(seed: usize) -> (f64, String) {
     let angle = side * std::f64::consts::TAU;
     let view = |turn: f64| compose(rotation([angle.cos(), angle.sin(), 0.0], turn), from);
     let look = |turn: f64| (turn, sharp(&view(turn)));
-    let moved = |one: &[Point], two: &[Point]| {
-        let corners = if one.len() == two.len() { one.iter().zip(two).map(|(p, q)| norm(minus(*p, *q))).fold(0.0, f64::max) } else { f64::MAX };
+    let moved = |one: &[Dot], two: &[Dot]| {
+        let corners = if one.len() == two.len() { one.iter().zip(two).map(|(p, q)| between(*p, *q)).fold(0.0, f64::max) } else { f64::MAX };
         // Corners without counterparts are born and die where they change nothing.
         if corners < 1e-3 { corners } else { corners.min(apart(one, two)) }
     };

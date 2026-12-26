@@ -1,6 +1,10 @@
 use crate::frame::{Edge, Frame};
+use crate::hand::{Look, look};
 use crate::real::{Real, Spot};
 use crate::style::*;
+
+/// How many places the way around a stroke has.
+pub const STROKE: usize = 12;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -21,6 +25,8 @@ pub struct Row {
     /// How far its edge is behind it, and how high above it the strokes bend.
     pub base: Real,
     knee: Real,
+    /// Half of how far the middle of a stroke bows out.
+    bow: Real,
     pub pitch: Real,
     pub tall: f64,
 }
@@ -34,7 +40,19 @@ impl Row {
         let leans = frame.leans(foot, run, normal, kind, edge, along);
         let [low, high] = leans.map(|lean| Spot { x: Real::new(1.0), y: lean * 0.85 }.norm());
         let tall = TALL[kind as usize];
-        Row { foot, run, normal, leans, base, knee: Real::new(if kind == Kind::Rim { 0.0 } else { WIDE } + tall * KNEE), pitch: low.max(high) * PITCH, tall }
+        let knee = Real::new(if kind == Kind::Rim { 0.0 } else { WIDE } + tall * KNEE);
+        // It bows to where its two halves already lead. Where they lead nowhere it bows as well, so no stroke is ever straight.
+        // The more they lean against each other, the less it has to bow on its own. That is only seen if the knee is not close to an end.
+        let share = ((knee - base) * (1.0 / tall)).ramp();
+        let bend = (leans[0] - leans[1]) * share * (-share + 1.0) * 4.0;
+        let bow = (bend * (2.0 / AGAINST) + 2.0).clamp(-1.0, 1.0) * (-bend.abs() + 1.3).clamp(0.6, 1.0);
+        let bow = bow.over(low.max(high), 1.0) * (BOW * 0.5);
+        Row { foot, run, normal, leans, base, knee, bow, pitch: low.max(high) * PITCH, tall }
+    }
+
+    /// The same row where there is little room, so its strokes bow less.
+    pub fn calm(self) -> Self {
+        Row { bow: self.bow * CALM, ..self }
     }
 
     /// Which of its strokes the way from `p` along another direction meets at some height.
@@ -60,12 +78,12 @@ impl Row {
 
     /// How far a stroke has moved along the row at some height.
     pub fn sway(&self, high: Real) -> Real {
-        self.aside(self.base + high) - self.aside(self.base)
+        self.aside(self.base + high) - self.aside(self.base) + self.bow * ((high * (1.0 / self.tall)).ramp().wave() + 1.0)
     }
 
     /// How far a stroke moves along the row at most while it gets one unit higher.
     pub fn steepest(&self) -> Real {
-        self.leans[0].abs().max(self.leans[1].abs())
+        self.leans[0].abs().max(self.leans[1].abs()) + self.bow.abs() * (6.0 / self.tall)
     }
 
     /// Where a stroke stands. All rows of one edge have the same strokes, no matter how far from the edge they begin.
@@ -108,9 +126,33 @@ impl Row {
     }
 
     /// The way around a stroke at `x` from the height `from` to `to`, which may lie below it.
-    pub fn stroke(&self, x: Real, from: Real, to: Real) -> [Spot; 6] {
-        let side = self.pitch * 0.25;
+    /// Next to each place stands how much heavier the pen is there.
+    ///
+    /// No two strokes are the same, but one that is born does not differ from its place on the row yet.
+    /// One that `hangs` stands between strokes of another kind and has no room to lean its own way.
+    pub fn stroke(&self, x: Real, from: Real, to: Real, hangs: bool) -> [(Spot, Real); STROKE] {
+        let number = (x - self.aside(self.base)).over(self.pitch, PITCH);
+        let grown = ((to - from).abs() * (1.0 / FREE)).ramp();
+        let look = |which: Look| look(which, number, [self.foot.x, self.foot.y, self.run.x, self.run.y]) * grown;
+        let to = to.mix(from, (look(Look::Short) + grown) * (SHORT * 0.5));
         let knee = self.knee_between(from, to);
-        [(-side, from), (-side, knee), (-side, to), (side, to), (side, knee), (side, from)].map(|(aside, high)| self.place(x + self.sway(high) + aside, high))
+        // It bows only up to the height of an ordinary stroke. What is longer goes on straight.
+        let top = knee.max(self.tall).min(to);
+        let heights = [from, from.mix(knee, 0.5.into()), knee, knee.mix(top, 0.5.into()), top, to];
+        let free = if hangs { 0.0 } else { 1.0 };
+        let (tilt, bow, full) = (look(Look::Tilt) * (ASIDE * free), look(Look::Bow) * (ASIDE * free), look(Look::Full) * (FULL * free));
+        std::array::from_fn(|n| {
+            let is_back = n >= STROKE / 2;
+            let at = if is_back { STROKE - 1 - n } else { n };
+            let share = at as f64 / (heights.len() - 1) as f64;
+            let wide = self.pitch * 0.25 * ((full * share + (BODY[at] - 1.0) * free) * grown + 1.0);
+            // Told by the height and not by the length, or a long stroke would come close to a short one next to it.
+            let high = (heights[at] * (1.0 / self.tall)).ramp();
+            let aside = tilt * high + bow * (high * (-high + 1.0)) * 4.0 + if is_back { wide } else { -wide };
+            // The pen is told by how far the foot and the tip are, so no place has two of these numbers.
+            let [from_foot, from_tip] = [from, to].map(|end| ((heights[at] - end).abs() * (1.0 / FREE)).ramp());
+            let ink = look(Look::Tip).mix(look(if is_back { Look::Back } else { Look::There }), from_tip) * from_foot * HEAVY;
+            (self.place(x + self.sway(heights[at]) + aside, heights[at]), ink)
+        })
     }
 }
