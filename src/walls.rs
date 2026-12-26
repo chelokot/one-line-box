@@ -15,7 +15,7 @@ const WALLS: [Wall; 14] = [
     // no channel is next to so thin a face, and the strokes on that line are told by the line and not by its edges.
     Wall::Face,
     // The far corner is right behind an edge in front. Then all channels in front are closed next to the near corner,
-    // and the one that opens is as long as the one that is about to open instead.
+    // and the one that opens is as long as the one that is about to open instead, and makes as much room for itself.
     Wall::Trunk,
     // Both edges behind begin in the same place, and that is where they cross the edge in front.
     Wall::Arm,
@@ -47,6 +47,11 @@ const WALLS: [Wall; 14] = [
 const COUNT: usize = 3000;
 /// How far the box turns at most between the two views of a pair, in radians.
 const TURN: f64 = 0.5;
+/// How many walls it visits on the way to a place where two of them meet, how much shorter every turn is than the one before,
+/// and how often it tries another direction when there is no wall.
+const ROUNDS: usize = 12;
+const NEARER: f64 = 0.6;
+const TRIES: usize = 10;
 const HALVINGS: usize = 44;
 /// A turn that takes a ten billionth of a second when the box turns once in six seconds, in radians.
 const MOMENT: f64 = 1e-10;
@@ -59,18 +64,32 @@ fn decided(m: &Matrix) -> (Vec<Point>, Vec<(Wall, bool)>) {
     (line, DECIDED.take())
 }
 
+/// Looks for a place where walls of two kinds meet: from one to the other and back, with smaller and smaller turns.
+/// The rarest jumps are there, where one wall is right only as long as the other one is far.
+fn at_walls(seed: usize) -> Vec<(Matrix, Wall, f64)> {
+    let pair = [seed, seed / WALLS.len()].map(|n| WALLS[n % WALLS.len()]);
+    let mut from = random_view(seed);
+    let mut found = Vec::new();
+    for round in 0..ROUNDS {
+        let most = TURN * NEARER.powi(round as i32);
+        let mut tries = (0..TRIES).map(|n| seed + (1 + round * TRIES + n) * 1_000_000_000);
+        let Some(wall) = tries.find_map(|seed| at_a_wall(from, pair[round % 2], most, seed)) else { break };
+        from = wall.0;
+        found.push(wall);
+    }
+    found
+}
+
 /// Turns the box a bit, finds a place in between where a decision of one kind changes, and compares the lines on both sides.
-fn at_a_wall(seed: usize) -> Option<(Wall, f64, String)> {
-    let wanted = WALLS[seed % WALLS.len()];
-    let from = random_view(seed);
-    let [.., far, side] = random(seed + 1_000_000_000);
+fn at_a_wall(from: Matrix, wanted: Wall, most: f64, seed: usize) -> Option<(Matrix, Wall, f64)> {
+    let [.., far, side] = random(seed);
     let angle = side * std::f64::consts::TAU;
     let view = |turn: f64| compose(rotation([angle.cos(), angle.sin(), 0.0], turn), from);
     let is_same = |one: &[(Wall, bool)], two: &[(Wall, bool)]| {
         let [one, two] = [one, two].map(|all| all.iter().filter(|(wall, _)| *wall == wanted));
         one.eq(two)
     };
-    let (mut low, mut high) = (0.0, far * TURN);
+    let (mut low, mut high) = (0.0, far * most);
     let (mut before, mut after) = (decided(&view(low)), decided(&view(high)));
     if is_same(&before.1, &after.1) {
         return None;
@@ -85,7 +104,7 @@ fn at_a_wall(seed: usize) -> Option<(Wall, f64, String)> {
         }
     }
     let wall = before.1.iter().zip(&after.1).find(|(one, two)| one != two).unwrap().0.0;
-    Some((wall, apart(&before.0, &after.0), format!("{:?}", view(low))))
+    Some((view(low), wall, apart(&before.0, &after.0)))
 }
 
 /// Looks for the place on a short turn where the line moves fastest, always in the half where it moves more.
@@ -127,16 +146,16 @@ fn nothing_moves_like_lightning() {
 #[test]
 fn both_sides_of_every_wall_draw_the_same_line() {
     let count = std::env::var("COUNT").map_or(COUNT, |count| count.parse().unwrap());
-    let mut worst: BTreeMap<Wall, (usize, f64, String)> = BTreeMap::new();
-    for (wall, jump, at) in on_all_processors(count, at_a_wall).into_iter().flatten() {
-        let entry = worst.entry(wall).or_insert((0, 0.0, String::new()));
+    let mut worst: BTreeMap<Wall, (usize, f64, Matrix)> = BTreeMap::new();
+    for (at, wall, jump) in on_all_processors(count / ROUNDS, at_walls).into_iter().flatten() {
+        let entry = worst.entry(wall).or_insert((0, 0.0, at));
         entry.0 += 1;
         if jump > entry.1 {
             (entry.1, entry.2) = (jump, at);
         }
     }
     for (wall, (count, jump, at)) in &worst {
-        println!("{wall:?}: met {count} times, the line moved by {jump:.9} at most, at {at}");
+        println!("{wall:?}: met {count} times, the line moved by {jump:.9} at most, at {at:?}");
     }
     assert!(worst.values().all(|(_, jump, _)| *jump < 1e-5));
 }

@@ -26,8 +26,8 @@ pub fn sharp(m: &Matrix) -> Vec<Point> {
     (0..rims.len()).for_each(|n| bent[rims[n].ends[0]] = bend(&rims[(n + rims.len() - 1) % rims.len()], &rims[n]));
     let mut pencil = Pencil { frame, rims, joints, bent, stems, hems: Vec::new(), line: Vec::new() };
     let mut mouths = Vec::new();
-    for tree in &trees {
-        mouths.extend(pencil.around(tree));
+    for (n, tree) in trees.iter().enumerate() {
+        mouths.extend(pencil.around(tree, 3 * n));
     }
     pencil.walk(mouths);
     points(&pencil.line)
@@ -129,15 +129,17 @@ impl Pencil {
         at
     }
 
-    /// The way around a tree.
-    fn around(&mut self, tree: &Tree) -> Option<Mouth> {
+    /// The way around a tree, whose trunk is the stem `trunk` and whose branches are the next two.
+    fn around(&mut self, tree: &Tree, trunk: usize) -> Option<Mouth> {
         let Tree { joint, out, half, reach, short, .. } = *tree;
         if !half.passes(Wall::Grown) {
             return None;
         }
         let [mut one, mut two] = tree.branches;
+        let mut stems = [trunk + 1, trunk + 2];
         if self.comes_first(out, two.along, one.along) {
             (one, two) = (two, one);
+            stems.reverse();
         }
         let corner = |a: Spot, b: Spot| mitre(joint, -a.left(), b.left(), half);
         let (a, b) = ((one.long * (1.0 / 16.0)).soft(), (two.long * (1.0 / 16.0)).soft());
@@ -177,13 +179,17 @@ impl Pencil {
         let mut sides = vec![bare(begin, s_out)];
         if has_one || has_two {
             sides.push(inward(s_out, s, tree.trunk));
-            for (is_there, branch, from, to) in [(has_one, one, s, m), (has_two, two, m, e)] {
+            for (is_there, branch, stem, from, to) in [(has_one, one, stems[0], s, m), (has_two, two, stems[1], m, e)] {
                 if !is_there {
                     sides.push(bare(from, to));
                     continue;
                 }
+                // A wall does not end before it begins, and the strokes around have to know.
+                let least = [from, to].map(|p| ((p - base).dot(branch.along) - branch.long).min(0.0));
+                let slant = [0, 1].map(|side| branch.slant[side].max(least[side]));
+                self.stems[stem].slant = slant;
                 let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP));
-                let hem = self.hem(ahead(from, branch.slant[0]), ahead(to, branch.slant[1]), branch.along, branch.way.cap);
+                let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
                 let (left, right) = (inward(from, hem.from, branch.way), outward(hem.to, to, branch.way));
                 sides.push(left);
                 sides.push(self.sew(hem, tree, branch.along, branch.way));
@@ -302,7 +308,7 @@ impl Pencil {
         let mut strokes = Vec::new();
         for k in -MOST..=MOST {
             let x = row.pitch * k as f64;
-            let within = (x - side.from.dot(run)).min(side.to.dot(run) - x) - row.pitch * 0.25;
+            let within = (x - side.from.dot(run)).min(side.to.dot(run) - x) - row.pitch * 0.25 - WHITE;
             if within.passes(Wall::Stroke) {
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let hung = self.hems.iter().map(|hem| hem.long(way.edge, run, x)).fold(Real::ZERO, Real::max);
@@ -315,10 +321,14 @@ impl Pencil {
                     rims.fold(Real::new(FAR), Real::min) - slack
                 });
                 let long = in_the_way.iter().fold(inside.min(tall).min(within * STEEP).min(-hung + row.high() - TIP), |long, (stem, sure)| {
-                    let beside = free(tall, 8, |high| {
+                    // The foot may stand closer if the stroke leans away, but not where a channel is about to open.
+                    let room = |high: Real| {
                         let taken = if (kind, stem.kind) == (Kind::Back, Kind::Front) { Real::new(TALL[Kind::Front as usize] + OVER) } else { taken(high, stem.kind, stem.rank) };
                         stem.beside(place(high), taken) - slack
-                    });
+                    };
+                    let foot = tall * 0.25;
+                    let closer = (room(foot) - room(Real::ZERO)).max(0.0).min(stem.half * (FOOT / WIDE));
+                    let beside = free(tall, 8, |high| room(high) + closer * (Real::new(1.0) - high.over(foot, 1.0)).max(0.0));
                     long.min(tall.mix(beside.min(tall), *sure))
                 });
                 if long.passes(Wall::Stroke) {
