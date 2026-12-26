@@ -32,12 +32,13 @@ pub const FOOT: f64 = 4.02;
 /// From a stroke to the end of its side before it starts to grow.
 pub const WHITE: f64 = 0.82;
 /// How many strokes make room so that a row goes on up to its end, over how much of the way they go back when there is place for one more,
-/// and after how much of it that one begins to grow.
+/// after how much of it that one begins to grow, and how much longer it gets when its side goes on one unit farther.
 pub const FOLLOW: usize = 4;
-pub const BACK: f64 = 1.5;
-pub const LATE: f64 = 1.1;
+pub const BACK: f64 = 1.0;
+pub const LATE: f64 = 0.75;
+pub const QUICK: f64 = 50.0;
 /// How much more room than it needs the last stroke of a row has, so that it can be long.
-pub const EASY: f64 = 2.0;
+pub const EASY: f64 = 3.0;
 /// From where on a channel is wide enough for a stroke in it, until that is as long as it can be.
 pub const WHITE_ASIDE: f64 = 4.0;
 /// How much wider than the channel its opening is, on each side.

@@ -453,7 +453,7 @@ impl Pencil {
             let x = x - ends[0] * row.stretched(before[0]) + ends[1] * row.stretched(before[1]);
             // The mouth of a channel that is born here ends the side, and changes nothing yet: it already is in the way itself.
             // So nothing in between may know how far the side goes.
-            let long = (within * STEEP).up_to(|_| {
+            let long = (within * QUICK).up_to(|_| {
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let hung = self.hems.iter().map(|hem| hem.long(way.edge, x)).fold(Real::ZERO, Real::max);
                 let long = tall.min((-hung + row.high() - TIP).max((-hung + 1.0) * FAR));
