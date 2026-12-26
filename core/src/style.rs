@@ -51,7 +51,7 @@ pub const THIN: f64 = 13.3;
 pub const SLID: f64 = 1.1;
 /// How much thicker it looks from the moment when a channel begins to close at an end until it is closed,
 /// and how long it stays closed there, until another channel comes from the outside.
-pub const SHUT: f64 = 2.5;
+pub const SHUT: f64 = 4.5;
 pub const STAY: f64 = 3.0;
 pub const SUNK: f64 = 13.22;
 pub const OPEN: f64 = 53.4;

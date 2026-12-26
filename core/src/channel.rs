@@ -265,7 +265,7 @@ pub fn fronts(frame: &Frame) -> Vec<Stem> {
 /// it goes on there into the other two edges.
 pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize, axis: usize) -> Option<Tree> {
     // There is no outside where the face at the end is turned to the eye. By then the channel from the other side has come up to there.
-    let grown = frame.grown(v, axis).min((-frame.seen[face(v ^ 1 << axis, axis)] + THIN) * (3.0 * GROW) + PLUG * 1.5);
+    let grown = frame.grown(v, axis).min((-frame.seen[face(v ^ 1 << axis, axis)] + THIN) * GROW + PLUG * 1.5);
     (grown + ROOM).grows(|| Some(()))?;
     let way = |axis: usize| Way { edge: Edge { v, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: frame.wide(Edge { v, axis }, Kind::Front), cap: None };
     let edge = frame.edge(v, axis);
