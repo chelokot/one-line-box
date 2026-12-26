@@ -77,6 +77,8 @@ pub const NARROW: f64 = 3.05;
 /// How long the strokes on the silhouette may get, and over what they go on.
 pub const LONG: f64 = 116.92;
 pub const SPAN: f64 = 10.99;
+/// How much farther a bar counts that runs across a row.
+pub const ASKEW: f64 = 60.0;
 
 /// Two strands closer than this do not both stay, and at this distance they do not mind each other.
 pub const CLOSE: f64 = 1.8;

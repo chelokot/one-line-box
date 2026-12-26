@@ -23,14 +23,17 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// How far a place is from the nearest of these bars. The strokes of the silhouette take care of its own bars, so the others count them as far.
-    pub fn away(bars: &[Bar], p: Spot, kind: Kind) -> Real {
+    /// How far a place in a stroke of a row along `run` is from the nearest of these bars.
+    /// A stroke may reach over to a bar ahead of it, but one that it only passes, because the bar runs another way, counts as farther.
+    /// The strokes of the silhouette take care of its own bars, so the others count them as far.
+    pub fn away(bars: &[Bar], p: Spot, run: Spot, kind: Kind) -> Real {
         let squares = |n: usize| {
             let bar = &bars[n];
             let from = p - bar.from;
             let along = from.dot(bar.run);
             let (beyond, aside) = ((-along).max(along - bar.long).max(0.0), (bar.run.cross(from).abs() - bar.half).max(0.0));
-            beyond * beyond + aside * aside + if kind == Kind::Rim { Real::ZERO } else { bar.outer * bar.outer * (4.0 * SPAN * SPAN) }
+            let turn = bar.run.cross(run);
+            (beyond * beyond + aside * aside) * (turn * turn * ASKEW + 1.0) + if kind == Kind::Rim { Real::ZERO } else { bar.outer * bar.outer * (4.0 * SPAN * SPAN) }
         };
         Real::new(FAR * FAR).least(bars.len(), |_| Real::ZERO, squares).root()
     }

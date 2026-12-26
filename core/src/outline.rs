@@ -370,7 +370,7 @@ impl Pencil {
                 let long = if kind == Kind::Back {
                     long
                 } else {
-                    free(tall, parts, long + SPAN, |high| -Bar::away(&self.bars, place(high), kind) + SPAN) - SPAN
+                    free(tall, parts, long + SPAN, |high| -Bar::away(&self.bars, place(high), run, kind) + SPAN) - SPAN
                 };
                 let long = free(tall, parts, long, |high| {
                     let p = place(high);
