@@ -1,8 +1,8 @@
 //! Why the line never jumps.
 //!
 //! Everything that depends on the angle is a `Real`, and all that the program can do with a `Real` is continuous,
-//! except to ask on which side of a [`Fork`] it is, and to leave out what has shrunk to nothing. So the line can jump nowhere but there.
-//! Below is for each of these places why both ways draw the same line right where they part,
+//! except for one decision, whether a face is turned to the eye, and for leaving out what has shrunk to nothing.
+//! So the line can jump nowhere but at such a [`Fork`]. Below is for each kind why both ways draw the same line right where they part,
 //! and a test that looks for places of every kind, goes as close to them as numbers can, and compares both lines.
 use crate::measure::{apart, compose, on_all_processors, random, random_view, rotation};
 use crate::outline::sharp;

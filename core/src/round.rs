@@ -35,9 +35,20 @@ pub fn rounded(line: &[Point], reach: f64) -> Vec<Point> {
         ([0, 1].map(|axis| sums[*n][axis] + (p[axis] + end[axis]) / 2.0 * far), end)
     };
     let (begin, end) = (ways[count], ways[2 * count]);
-    let mut stops: Vec<f64> = ways.iter().flat_map(|way| [way - reach, *way, way + reach]).filter(|way| (begin..end).contains(way)).collect();
+    // The curve changes where its middle, its beginning or its end passes a place. Each of the three is in order already.
+    let shifts = [0.0, reach, -reach];
+    let mut next = shifts.map(|shift| ways.partition_point(|way| way + shift < begin));
+    let mut stops = Vec::with_capacity(3 * count + 1);
+    loop {
+        let [middle, first, last] = [0, 1, 2].map(|n| ways[next[n]] + shifts[n]);
+        let stop = middle.min(first).min(last);
+        if stop >= end {
+            break;
+        }
+        stops.push(stop);
+        next[if stop == middle { 0 } else if stop == first { 1 } else { 2 }] += 1;
+    }
     stops.push(end);
-    stops.sort_by(f64::total_cmp);
     let (mut low, mut high) = (0, 0);
     let mut at = |way: f64| {
         let (before, first) = up_to(way - reach, &mut low);
