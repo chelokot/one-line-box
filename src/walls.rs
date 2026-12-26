@@ -67,7 +67,9 @@ fn decided(m: &Matrix) -> (Vec<Point>, Vec<(Wall, bool)>) {
 /// Looks for a place where walls of two kinds meet: from one to the other and back, with smaller and smaller turns.
 /// The rarest jumps are there, where one wall is right only as long as the other one is far.
 fn at_walls(seed: usize) -> Vec<(Matrix, Wall, f64)> {
-    let pair = [seed, seed / WALLS.len()].map(|n| WALLS[n % WALLS.len()]);
+    let only = std::env::var("WALL").unwrap_or_default();
+    let walls: Vec<Wall> = WALLS.into_iter().filter(|wall| format!("{wall:?}").starts_with(&only)).collect();
+    let pair = [seed, seed / walls.len()].map(|n| walls[n % walls.len()]);
     let mut from = random_view(seed);
     let mut found = Vec::new();
     for round in 0..ROUNDS {

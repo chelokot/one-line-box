@@ -235,9 +235,7 @@ impl Pencil {
                 let more = slid * far_s.max(far_e).max(0.0);
                 let own = &mut self.stems[stem];
                 *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
-                // While it opens it is not much longer than wide.
-                let most = (to - from).cross(branch.along).abs() * 1.5 + (branch.long - EASE).max(0.0) * STEEP;
-                let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP).min(most));
+                let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP));
                 let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
                 let (left, right) = (inward(from, hem.from, branch.way), outward(hem.to, to, branch.way));
                 sides.push(left);

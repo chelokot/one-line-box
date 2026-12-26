@@ -225,7 +225,7 @@ impl Frame {
             return self.edge(v, axis).norm() + PLUG;
         }
         let least = (0..3).map(|i| self.seen[face(v, i)]).fold(Real::new(FAR), Real::min);
-        let shut = ((least - 8.0) * 0.1).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft());
+        let shut = ((least - THIN) * 0.1 + 1.0).ramp() * (Real::new(1.0) - ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft());
         (crossing.at * (Real::new(1.0) - shut)).max(self.hub(v, Kind::Front) - PLUG / 2.0)
     }
 

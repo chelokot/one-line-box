@@ -195,11 +195,11 @@ impl Tree {
         [trunk, branch(0), branch(1)]
     }
 
-    /// How wide a channel of this tree is already.
+    /// How wide a channel of this tree is already. It opens from its axis.
     pub fn wide(&self, way: Way) -> [Real; 2] {
         let half = (way.wide[0] + way.wide[1]) * 0.5;
-        let less = half - (half.max(WIDE) * self.half * (1.0 / WIDE)).min(half);
-        way.wide.map(|wide| wide - less)
+        let grown = (self.half * (1.0 / WIDE)).max(self.half.over(half, NARROW)).ramp();
+        way.wide.map(|wide| wide * grown)
     }
 
     /// A channel of this tree without length.
