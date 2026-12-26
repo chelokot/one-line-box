@@ -8,6 +8,7 @@ const LEAD: f64 = 3.0 + SWELL;
 const SLICES: usize = 60;
 const ROOMY: f64 = 60.0;
 const HANDOVER: [f64; 2] = [0.04, 0.05];
+const HIDDEN: f64 = 0.3;
 
 struct Chevron {
     x: f64,
@@ -62,9 +63,8 @@ impl Ruler {
         let mut n = (low.0 - 1e-6).ceil();
         while n <= (high.0 + 1e-6).floor() {
             let (early, late) = (n - low.0, high.0 - n);
-            if early.min(late) > 1e-3 {
-                pen(self.place_of(n), mix(early.min(1.0), 1.0, low.1) * mix(late.min(1.0), 1.0, high.1));
-            }
+            let grown = |far: f64, held: f64| mix(far.min(1.0), smoothstep(0.0, HIDDEN, far), held);
+            pen(self.place_of(n), grown(early, low.1) * grown(late, high.1));
             n += 1.0;
         }
     }

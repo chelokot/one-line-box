@@ -7,6 +7,7 @@ mod line;
 mod links;
 mod order;
 mod paint;
+mod pockets;
 mod ribbons;
 mod strokes;
 mod studio;

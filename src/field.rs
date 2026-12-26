@@ -1,4 +1,5 @@
 use crate::frame::Outside;
+use crate::pockets::Pockets;
 use crate::ribbons::Capsule;
 use crate::style::SWELL;
 
@@ -7,47 +8,19 @@ pub const CELLS: usize = SIDE * SIDE;
 const BLOCK: usize = 8;
 const REACH: f32 = 6.0;
 const BLEND: f32 = 2.4;
-const CRUMB: u32 = 600;
-const FILLED: f32 = 0.6;
 
 pub struct Field {
     pub ink: Box<[f32; CELLS]>,
-    runs: Vec<Run>,
-    rows: Vec<u32>,
-}
-
-struct Run {
-    from: u16,
-    to: u16,
-    ink: bool,
-    parent: u32,
-    area: u32,
+    pockets: Pockets,
 }
 
 pub fn place(n: usize) -> f64 {
     n as f64 + 0.5 - SIDE as f64 / 2.0
 }
 
-fn root(runs: &mut [Run], mut n: u32) -> u32 {
-    while runs[n as usize].parent != n {
-        let above = runs[runs[n as usize].parent as usize].parent;
-        runs[n as usize].parent = above;
-        n = above;
-    }
-    n
-}
-
-fn join(runs: &mut [Run], a: u32, b: u32) {
-    let (a, b) = (root(runs, a), root(runs, b));
-    if a != b {
-        runs[b as usize].parent = a;
-        runs[a as usize].area += runs[b as usize].area;
-    }
-}
-
 impl Field {
     pub fn new() -> Self {
-        Field { ink: Box::new([0.0; CELLS]), runs: Vec::new(), rows: Vec::new() }
+        Field { ink: Box::new([0.0; CELLS]), pockets: Pockets::new() }
     }
 
     pub fn draw(&mut self, outside: &Outside, capsules: &[Capsule]) {
@@ -55,7 +28,7 @@ impl Field {
         for capsule in capsules {
             self.stamp(capsule);
         }
-        self.sweep();
+        self.pockets.close(&mut self.ink);
     }
 
     fn lay_box(&mut self, outside: &Outside) {
@@ -106,47 +79,6 @@ impl Field {
                     let blend = (BLEND - (d - values[n]).abs()).max(0.0);
                     values[n].min(d) - share * blend * blend
                 });
-            }
-        }
-    }
-
-    fn sweep(&mut self) {
-        let Field { ink, runs, rows } = self;
-        runs.clear();
-        rows.clear();
-        rows.push(0);
-        for y in 0..SIDE {
-            let row = &ink[y * SIDE..][..SIDE];
-            let above = if y == 0 { 0..0 } else { rows[y - 1] as usize..rows[y] as usize };
-            let mut over = above.start;
-            let mut from = 0;
-            while from < SIDE {
-                let is_ink = row[from] > 0.0;
-                let to = row[from..].iter().position(|v| (*v > 0.0) != is_ink).map_or(SIDE, |n| from + n);
-                let at = runs.len() as u32;
-                runs.push(Run { from: from as u16, to: to as u16, ink: is_ink, parent: at, area: (to - from) as u32 });
-                let slack = usize::from(!is_ink);
-                while over < above.end && usize::from(runs[over].to) + slack <= from {
-                    over += 1;
-                }
-                let mut touching = over;
-                while touching < above.end && usize::from(runs[touching].from) < to + slack {
-                    if runs[touching].ink == is_ink {
-                        join(runs, touching as u32, at);
-                    }
-                    touching += 1;
-                }
-                from = to;
-            }
-            rows.push(runs.len() as u32);
-        }
-        for y in 0..SIDE {
-            for n in rows[y]..rows[y + 1] {
-                let top = root(runs, n);
-                if runs[top as usize].area < CRUMB {
-                    let run = &runs[n as usize];
-                    ink[y * SIDE + usize::from(run.from)..y * SIDE + usize::from(run.to)].fill(if run.ink { -FILLED } else { FILLED });
-                }
             }
         }
     }
