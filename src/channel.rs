@@ -180,7 +180,9 @@ impl Tree {
 
     /// How wide a channel of this tree is already.
     pub fn wide(&self, way: Way) -> [Real; 2] {
-        way.wide.map(|wide| (wide.max(WIDE) * self.half * (1.0 / WIDE)).min(wide))
+        let half = (way.wide[0] + way.wide[1]) * 0.5;
+        let less = half - (half.max(WIDE) * self.half * (1.0 / WIDE)).min(half);
+        way.wide.map(|wide| wide - less)
     }
 
     /// A channel of this tree without length.

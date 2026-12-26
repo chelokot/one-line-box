@@ -156,6 +156,7 @@ impl Frame {
     }
 
     /// How wide a channel along an edge is on its left and on its right side: up to the bars of the figure there.
+    /// Next to a thin face the bars cover the edge, so there the channel is beside it, and one side is negative.
     pub fn wide(&self, edge: Edge, kind: Kind) -> [Real; 2] {
         let Edge { v, axis } = edge;
         let run = self.edge(v, axis).unit();
@@ -164,7 +165,9 @@ impl Frame {
         let [one, two] = others(axis).map(|i| face(v, i));
         let left = if kind == Kind::Back { edge.back().left() } else { edge.left() };
         let gap = self.gap(one, two);
-        [left, one + two - left].map(|f| (gap * across[3 - axis - f / 2] - across[f / 2] * (BAR / 2.0)).max(NARROW))
+        let wide = [left, one + two - left].map(|f| gap * across[3 - axis - f / 2] - across[f / 2] * (BAR / 2.0));
+        let more = (-(wide[0] + wide[1]) * 0.5 + NARROW).max(0.0);
+        wide.map(|wide| wide + more)
     }
 
     /// How wide the channels at a corner are at most, on one side.

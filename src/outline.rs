@@ -284,7 +284,8 @@ impl Pencil {
             return Side { from, to, grows: Grows::Nothing };
         };
         self.hangs.extend(self.hems[self.hems.len() - 1].hangs(&self.frame));
-        let left = way.wide[0].over(way.wide[0] + way.wide[1], 1.0);
+        let [left, right] = tree.wide(way);
+        let left = left.over(left + right, 1.0);
         let middle = from.mix(to, left).go(along, -more[0].mix(more[1], left) - 1.0);
         let stem = tree.stem(&self.frame, middle, along, way);
         self.stems.push(Stem { long: Real::new(1.0), slant: more, sure: tree.sure * (sure * 30.0).ramp(), ..stem });

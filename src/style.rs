@@ -68,7 +68,7 @@ pub const BAR: f64 = 14.7;
 pub const GAP: f64 = 19.2;
 /// How thick a face looks when the gaps next to it are fully open.
 pub const AJAR: f64 = 40.0;
-/// The least that a channel is cut into a face next to its edge.
+/// Half of the least width of a channel.
 pub const NARROW: f64 = 3.5;
 /// How long the strokes on the silhouette may get, and over what they go on.
 pub const LONG: f64 = 105.0;
