@@ -18,6 +18,15 @@ pub fn place(n: usize) -> f64 {
     n as f64 + 0.5 - SIDE as f64 / 2.0
 }
 
+/// Unlike `f32::max` and `f32::min`, these compile to a single instruction on every processor.
+fn larger(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
+fn smaller(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
 impl Field {
     pub fn new() -> Self {
         Field { ink: Box::new([0.0; CELLS]), pockets: Pockets::new() }
@@ -73,11 +82,11 @@ impl Field {
                 let values: &mut [f32; BLOCK] = (&mut self.ink[y * SIDE + x..][..BLOCK]).try_into().unwrap();
                 *values = std::array::from_fn(|n| {
                     let px = x as f32 + n as f32 - ax;
-                    let t = ((px * dx + py * dy) * inverse).max(0.0).min(1.0);
+                    let t = smaller(larger((px * dx + py * dy) * inverse, 0.0), 1.0);
                     let (ex, ey) = (px - dx * t, py - dy * t);
                     let d = (ex * ex + ey * ey).sqrt() - start - (end - start) * t;
-                    let blend = (BLEND - (d - values[n]).abs()).max(0.0);
-                    values[n].min(d) - share * blend * blend
+                    let blend = larger(BLEND - (d - values[n]).abs(), 0.0);
+                    smaller(values[n], d) - share * blend * blend
                 });
             }
         }

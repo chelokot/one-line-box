@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One line box</title>
+<meta name="description" content="Turn a box that is drawn as one closed line, at any angle.">
+<style>
+  :root { color-scheme: light; --paper: #fdfcf9; --ink: #16161a; --faint: #16161a99; --rule: #16161a26; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); color: var(--ink); font: 1rem/1.4 system-ui, sans-serif; }
+  canvas { width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  form { width: min(100%, 44rem); margin: 0 auto; padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom)); display: grid; gap: 0.5rem; }
+  label { display: grid; grid-template-columns: 3rem 1fr 3.25rem; align-items: center; gap: 0.75rem; }
+  output { text-align: right; font-variant-numeric: tabular-nums; }
+  input { width: 100%; height: 1.75rem; margin: 0; accent-color: var(--ink); }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--ink); border-radius: 999px; padding: 0.4rem 1rem; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0 0 0 auto; color: var(--faint); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<canvas id="page" aria-label="A box drawn as one closed line. Drag to turn it."></canvas>
+<form>
+  <label>Turn <input id="yaw" type="range" min="0" max="360" step="any" value="322"><output></output></label>
+  <label>Tilt <input id="pitch" type="range" min="-90" max="90" step="any" value="-26"><output></output></label>
+  <label>Roll <input id="roll" type="range" min="-180" max="180" step="any" value="0"><output></output></label>
+  <label>Pen <input id="pen" type="range" min="0" max="100" step="any" value="100"><output></output></label>
+  <footer>
+    <button id="spin" type="button" aria-pressed="true">Spin</button>
+    <button id="trace" type="button" aria-pressed="false">Draw it</button>
+    <button id="save" type="button">Save SVG</button>
+    <p><span id="facts"></span> <a href="https://github.com/chelokot/one-line-box">How it works</a></p>
+  </footer>
+</form>
+<script type="module">
+const SIDE = 640
+const WIDTH = 1.56
+const SPIN = 21.6
+const TRACE = 12
+const DEGREES = Math.PI / 180
+
+const { instance: { exports: box } } = await WebAssembly.instantiateStreaming(fetch('box.wasm'))
+const [page, yaw, pitch, roll, pen, spin, trace, save, facts] = ['page', 'yaw', 'pitch', 'roll', 'pen', 'spin', 'trace', 'save', 'facts'].map((id) => document.getElementById(id))
+const sliders = [yaw, pitch, roll, pen]
+const context = page.getContext('2d')
+const { ink, paper } = { ink: '#16161a', paper: '#fdfcf9' }
+let points = new Float32Array()
+let drawn = ''
+
+const isOn = (button) => button.getAttribute('aria-pressed') === 'true'
+const turn = (button, on) => button.setAttribute('aria-pressed', on)
+const wrap = (value, low, span) => ((((value - low) % span) + span) % span) + low
+
+const line = () => {
+  const angles = [yaw, pitch, roll].map((slider) => slider.valueAsNumber * DEGREES)
+  if (drawn === angles.join()) return
+  drawn = angles.join()
+  const begun = performance.now()
+  const count = box.draw(...angles)
+  const spent = performance.now() - begun
+  const raw = new Float32Array(box.memory.buffer, box.points(), 2 * count)
+  let top = 0
+  for (let n = 1; n < count; n++) if (raw[2 * n + 1] < raw[2 * top + 1]) top = n
+  points = new Float32Array(2 * count)
+  points.set(raw.subarray(2 * top))
+  points.set(raw.subarray(0, 2 * top), 2 * (count - top))
+  facts.textContent = `1 line, drawn in ${spent.toFixed(0)} ms.`
+}
+
+const paint = () => {
+  const [width, height] = [page.clientWidth, page.clientHeight].map((v) => Math.round(v * devicePixelRatio))
+  if (page.width !== width || page.height !== height) [page.width, page.height] = [width, height]
+  const zoom = Math.min(width, height) / SIDE
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.fillStyle = paper
+  context.fillRect(0, 0, width, height)
+  context.setTransform(zoom, 0, 0, zoom, (width - SIDE * zoom) / 2, (height - SIDE * zoom) / 2)
+  const share = pen.valueAsNumber / 100
+  const count = Math.round(share * points.length / 2)
+  if (count === 0) return
+  context.beginPath()
+  for (let n = 0; n < count; n++) context.lineTo(points[2 * n], points[2 * n + 1])
+  if (share === 1) context.closePath()
+  context.lineWidth = Math.max(WIDTH, devicePixelRatio / zoom)
+  context.lineJoin = context.lineCap = 'round'
+  context.strokeStyle = ink
+  context.stroke()
+  if (share === 1) return
+  context.beginPath()
+  context.arc(points[2 * count - 2], points[2 * count - 1], 3 * WIDTH, 0, 2 * Math.PI)
+  context.fillStyle = ink
+  context.fill()
+}
+
+let before = performance.now()
+let isStale = true
+const step = (now) => {
+  const passed = Math.min(now - before, 100) / 1000
+  before = now
+  if (isOn(spin)) yaw.valueAsNumber = wrap(yaw.valueAsNumber + SPIN * passed, 0, 360)
+  if (isOn(trace)) {
+    pen.valueAsNumber += 100 * passed / TRACE
+    if (pen.valueAsNumber === 100) turn(trace, false)
+  }
+  if (isStale || isOn(spin) || isOn(trace)) {
+    isStale = isOn(spin) || isOn(trace)
+    for (const slider of sliders) slider.nextElementSibling.textContent = slider.valueAsNumber.toFixed(0) + (slider === pen ? '%' : '°')
+    line()
+    paint()
+  }
+  requestAnimationFrame(step)
+}
+requestAnimationFrame(step)
+
+new ResizeObserver(() => { isStale = true }).observe(page)
+for (const slider of sliders) slider.addEventListener('input', () => {
+  if (slider === yaw) turn(spin, false)
+  if (slider === pen) turn(trace, false)
+  isStale = true
+})
+spin.addEventListener('click', () => turn(spin, !isOn(spin)))
+trace.addEventListener('click', () => {
+  turn(trace, !isOn(trace))
+  if (!isOn(trace)) return
+  turn(spin, false)
+  pen.valueAsNumber = 0
+})
+page.addEventListener('pointerdown', (event) => {
+  page.setPointerCapture(event.pointerId)
+  turn(spin, false)
+})
+page.addEventListener('pointermove', (event) => {
+  if (!page.hasPointerCapture(event.pointerId)) return
+  const reach = 180 / Math.min(page.clientWidth, page.clientHeight)
+  yaw.valueAsNumber = wrap(yaw.valueAsNumber + event.movementX * reach, 0, 360)
+  pitch.valueAsNumber -= event.movementY * reach
+  isStale = true
+})
+save.addEventListener('click', () => {
+  const path = Array.from({ length: points.length / 2 }, (_, n) => `${points[2 * n].toFixed(2)} ${points[2 * n + 1].toFixed(2)}`).join('L')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIDE} ${SIDE}"><path fill="none" stroke="${ink}" stroke-width="${WIDTH}" stroke-linejoin="round" d="M${path}Z"/></svg>\n`
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+  link.download = `one-line-box ${[yaw, pitch, roll].map((slider) => slider.valueAsNumber.toFixed(1)).join(' ')}.svg`
+  link.click()
+  URL.revokeObjectURL(link.href)
+})
+</script>
+</body>
+</html>

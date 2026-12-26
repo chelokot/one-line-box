@@ -1,6 +1,5 @@
 use crate::field::{CELLS, SIDE};
-use crate::lanes::{LANES, rounded};
-use std::arch::x86_64::__m256;
+use crate::lanes::{LANES, levels_of};
 
 const EVEN: u8 = 128;
 const PER_LEVEL: f32 = 16.0;
@@ -40,9 +39,7 @@ impl Order {
         cells.clear();
         came.copy_from_slice(&**untouched);
         for (levels, values) in levels.as_chunks_mut::<LANES>().0.iter_mut().zip(ink.as_chunks::<LANES>().0) {
-            let raised = values.map(|value| f32::from(EVEN) - 0.5 + PER_LEVEL * value);
-            // SAFETY: eight floats have the size of one register.
-            *levels = rounded(unsafe { std::mem::transmute::<[f32; LANES], __m256>(raised) });
+            *levels = levels_of(values.map(|value| f32::from(EVEN) - 0.5 + PER_LEVEL * value));
         }
         let mut parts = [[0u32; BUCKETS]; 4];
         for four in levels.as_chunks::<4>().0 {

@@ -1,10 +1,18 @@
 use crate::field::CELLS;
-use std::arch::global_asm;
 
 const EDGES: usize = 4 * CELLS;
 
-global_asm!(".p2align 5", "proven_draw:", concat!(".incbin \"", env!("CARGO_MANIFEST_DIR"), "/src/draw.bin\""));
+/// The source of the proven kernel without its contracts, for processors that cannot run `src/draw.bin`.
+#[cfg(any(test, not(target_arch = "x86_64")))]
+#[allow(unused)]
+mod source {
+    include!(concat!(env!("OUT_DIR"), "/kernel.rs"));
+}
 
+#[cfg(target_arch = "x86_64")]
+std::arch::global_asm!(".p2align 5", "proven_draw:", concat!(".incbin \"", env!("CARGO_MANIFEST_DIR"), "/src/draw.bin\""));
+
+#[cfg(target_arch = "x86_64")]
 unsafe extern "C" {
     fn proven_draw(
         order: *const u32, order_length: usize,
@@ -33,6 +41,18 @@ impl Line {
         Line { ink: blank(), edges: blank(), xs: blank(), ys: blank(), count: 0 }
     }
 
+    #[cfg(not(target_arch = "x86_64"))]
+    pub fn draw(&mut self, order: &[u32], levels: &[u8; CELLS]) {
+        self.draw_from_source(order, levels);
+    }
+
+    #[cfg(any(test, not(target_arch = "x86_64")))]
+    fn draw_from_source(&mut self, order: &[u32], levels: &[u8; CELLS]) {
+        let Line { ink, edges, xs, ys, count } = self;
+        *count = source::draw(order, &levels[..], &mut ink[..], &mut edges[..], &mut xs[..], &mut ys[..]);
+    }
+
+    #[cfg(target_arch = "x86_64")]
     pub fn draw(&mut self, order: &[u32], levels: &[u8; CELLS]) {
         let Line { ink, edges, xs, ys, count } = self;
         // SAFETY: src/draw.bin is `draw` of kernel/src/main.rt, whose contract asks only for these lengths.
@@ -101,6 +121,12 @@ mod tests {
         }
     }
 
+    fn assert_source_agrees(proven: &Line, order: &[u32], levels: &[u8; CELLS]) {
+        let mut line = Line::new();
+        line.draw_from_source(order, levels);
+        assert!(line.points().eq(proven.points()), "the kernel's source and its machine code draw different lines");
+    }
+
     #[test]
     fn any_bytes_give_one_line() {
         let mut line = Line::new();
@@ -115,6 +141,7 @@ mod tests {
                 let order: Vec<u32> = (0..random(4 * wide * wide)).map(|_| (random(wide) * SIDE + random(wide) + random(2) * CELLS) as u32).collect();
                 line.draw(&order, &levels);
                 assert_one_line(&line);
+                assert_source_agrees(&line, &order, &levels);
             }
         }
         line.draw(&[], &[0; CELLS]);
@@ -129,6 +156,7 @@ mod tests {
             let [yaw, pitch, roll] = [n as f64 * 2.399, n as f64 * 0.7, n as f64 * 1.13];
             studio.draw(orient(yaw, pitch.sin() * 1.5, roll));
             assert_one_line(&studio.line);
+            assert_source_agrees(&studio.line, &studio.order.cells, &studio.order.levels);
             let inked = studio.line.ink.iter().filter(|&&is_ink| is_ink).count();
             worst.insert(studio.order.cells.len() - inked, n);
         }

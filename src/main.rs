@@ -1,22 +1,6 @@
-mod bends;
-mod field;
-mod film;
-mod frame;
-mod lanes;
-mod line;
-mod links;
-mod order;
-mod paint;
-mod pockets;
-mod ribbons;
-mod strokes;
-mod studio;
-mod style;
-mod vector;
-mod view;
-
+use one_line_box::studio::{STAGES, Studio};
+use one_line_box::{film, vector, view};
 use std::time::Duration;
-use studio::{STAGES, Studio};
 
 const REPEATS: usize = 7;
 const TIMED: usize = 100;

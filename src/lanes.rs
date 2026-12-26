@@ -1,12 +1,23 @@
-use std::arch::x86_64::*;
-
 pub const LANES: usize = 8;
 
-pub fn rounded(values: __m256) -> [u8; LANES] {
+#[cfg(target_arch = "x86_64")]
+pub fn rounded(values: std::arch::x86_64::__m256) -> [u8; LANES] {
+    use std::arch::x86_64::*;
     // SAFETY: .cargo/config.toml builds for a processor with AVX2.
     unsafe {
         let words = _mm256_cvtps_epi32(values);
         let halves = _mm_packus_epi32(_mm256_castsi256_si128(words), _mm256_extracti128_si256(words, 1));
         _mm_cvtsi128_si64(_mm_packus_epi16(halves, halves)).to_le_bytes()
     }
+}
+
+#[cfg(target_arch = "x86_64")]
+pub fn levels_of(values: [f32; LANES]) -> [u8; LANES] {
+    // SAFETY: eight floats have the size of one register.
+    rounded(unsafe { std::mem::transmute::<[f32; LANES], std::arch::x86_64::__m256>(values) })
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+pub fn levels_of(values: [f32; LANES]) -> [u8; LANES] {
+    values.map(|value| value.round_ties_even() as u8)
 }

@@ -8,7 +8,7 @@ The idea and the style belong to [Tyler Foust](https://x.com/TylerFoust13), who 
 
 ![One drawing up close](images/hero.png)
 
-Full quality films are in the [releases](https://github.com/chelokot/one-line-box/releases).
+**[Turn it yourself](https://chelokot.github.io/one-line-box/)** in the browser, on a phone too. Full quality films are in the [releases](https://github.com/chelokot/one-line-box/releases).
 
 ## It is always one line, and that is proven
 
@@ -28,6 +28,7 @@ What is not proven:
 - That the picture looks like a box. The layout in Rust only suggests which cells to ink. If it were wrong, the result would be an ugly line, but still one line.
 - That neighbouring angles give nearly the same picture. This is measured, see below.
 - The few lines of Rust that hand memory to the proven code. These are tested, with random garbage and with 200 views.
+- The machine code in the web page. A browser cannot run `src/draw.bin`, so the page compiles the proven source with the ordinary Rust compiler. A test compares the two on the same inputs, and they draw the same points.
 
 Eight mistakes were planted in the kernel on purpose, and the proof refused all eight. It was checked by running Rattle's own steps by hand and not through Bazel, so [`kernel/BUILD.bazel`](kernel/BUILD.bazel) is there for convenience and has not been run. After a build, `python kernel/extract.py PROGRAM src/draw.bin` cuts the machine code out of the executable.
 
@@ -98,13 +99,14 @@ What still gives it away, in the judge's words: visible passages that only join 
 cargo run --release -- svg box.svg 322,-26
 cargo run --release -- film turn.mp4 turn 16.6667 60 1080
 cargo test --release
+web/build.sh && python3 -m http.server -d web
 ```
 
 Needs Rust, an x86-64 processor with AVX2, and ffmpeg with `libopenh264` for films. No other dependencies. The JavaScript version, with the first reproduction of one drawing, is at the tag [`javascript`](https://github.com/chelokot/one-line-box/tree/javascript).
 
 ## How it was done
 
-One afternoon, evening and night of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and seventeen messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
+One afternoon, evening and night of [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6) and eighteen messages from me. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md). The prompts below are exact.
 
 ### 15:52
 
@@ -279,3 +281,9 @@ One afternoon, evening and night of [Claude Code](https://claude.com/claude-code
 > btw is blood better here than rust? (for the same reasons why we use blood+rattle instead of rust+rattle for the db)? should be faster to iterate?  
 
 *Claude stays with Rust. A stricter check for jumps then finds two causes nobody had noticed, small white pockets that popped in and out and strokes born at full width. Both are fixed.*
+
+### 02:41
+
+> can this quickly be embodied into the webpage or a small native app where I can have sliders and rotate it realtime  
+
+*Claude builds [the page](https://chelokot.github.io/one-line-box/).*
