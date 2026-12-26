@@ -313,9 +313,9 @@ pub fn begins(along: Spot, next: Spot, side: usize, own: [Real; 2], beside: [Rea
 }
 
 /// How far beyond the end of one way its wall goes on, when the next way runs nearly straight on and its wall is `closer`.
-/// The other wall may step aside in the same direction, and this keeps the two steps apart.
-pub fn late(out: Spot, along: Spot, closer: Real) -> Real {
-    closer.max(0.0) * ((-out.dot(along) - 0.7) * 4.0).ramp()
+/// The other wall may step aside in the same direction, and this keeps the two steps apart, unless this wall `begins` far enough anyway.
+pub fn late(out: Spot, along: Spot, closer: Real, begins: Real) -> Real {
+    (closer * ((-out.dot(along) - 0.7) * 4.0).ramp() - begins.max(0.0)).max(0.0)
 }
 
 /// Where the two lines meet that lie `wide` away from a place along two unit normals.

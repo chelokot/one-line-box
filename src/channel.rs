@@ -173,12 +173,12 @@ impl Tree {
             let [own, trunk, beside] = [way, self.trunk, other.way].map(|way| self.wide(way));
             // The other branch is on one of its sides, and the trunk on the other one, or on both.
             let corners = [0, 1].map(|side| {
-                let corner = begins(along, self.out, side, own, [trunk[1], trunk[0]]) + late(self.out, along, trunk[side] - own[side]);
+                let corner = begins(along, self.out, side, own, [trunk[1], trunk[0]]);
+                let corner = corner + late(self.out, along, trunk[side] - own[side], corner);
                 if side == n { corner } else { corner.mix(begins(along, other.along, side, own, beside), has_other) }
             });
             let before = -corners[0].min(corners[1]).min(0.0);
-            // On the inner side of a bend no stroke stands before the corner.
-            let begin = corners.map(|corner| corner.max(0.0) + before);
+            let begin = corners.map(|corner| corner + before);
             Stem { long: long.max(0.0) + before, slant, begin, sure, ..self.stem(frame, self.tip().go(along, -before), along, way) }
         };
         [trunk, branch(0), branch(1)]

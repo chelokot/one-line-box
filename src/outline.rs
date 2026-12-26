@@ -170,10 +170,10 @@ impl Pencil {
             [on(a, -a.left(), one[1], begins(a, b, 1, one, two)), on(b, b.left(), two[0], begins(b, a, 0, two, one))]
         };
         let shift = |[trunk, branch]: [Spot; 2], along: Spot, far: Real| [trunk.go(out, -far), branch.go(along, far)];
-        let enters = |way: (Spot, [Real; 2])| shift(corner(outside, way), way.0, late(out, way.0, left_wide - way.1[0]));
+        let enters = |way: (Spot, [Real; 2])| shift(corner(outside, way), way.0, late(out, way.0, left_wide - way.1[0], begins(way.0, out, 0, way.1, outside.1)));
         let leaves = |way: (Spot, [Real; 2])| {
             let [branch, trunk] = corner(way, outside);
-            let [trunk, branch] = shift([trunk, branch], way.0, late(out, way.0, right_wide - way.1[1]));
+            let [trunk, branch] = shift([trunk, branch], way.0, late(out, way.0, right_wide - way.1[1], begins(way.0, out, 1, way.1, outside.1)));
             [branch, trunk]
         };
         let (a, b) = ((one.long * (1.0 / 16.0)).soft(), (two.long * (1.0 / 16.0)).soft());
@@ -236,7 +236,7 @@ impl Pencil {
                 let own = &mut self.stems[stem];
                 *own = Stem { from: own.from.go(branch.along, -more), long: own.long + more, begin: own.begin.map(|begin| (begin + more).mix(0.0, slid)), slant, ..*own };
                 let ahead = |p: Spot, slant: Real| p.go(branch.along, (branch.long + slant - (p - base).dot(branch.along)).max(0.0).min(branch.long * STEEP));
-                let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap);
+                let hem = self.hem(ahead(from, slant[0]), ahead(to, slant[1]), branch.along, branch.way.cap, half);
                 let (left, right) = (inward(from, hem.from, branch.way), outward(hem.to, to, branch.way));
                 sides.push(left);
                 sides.push(self.sew(hem, tree, branch.along, branch.way));
@@ -245,7 +245,7 @@ impl Pencil {
             sides.push(bare(at, e[1]));
             sides.push(outward(e[1], e_out, tree.trunk));
         } else {
-            let hem = self.hem(s[0], e[1], -out, tree.trunk.cap);
+            let hem = self.hem(s[0], e[1], -out, tree.trunk.cap, half);
             let (left, right) = (inward(s_out, hem.from, tree.trunk), outward(hem.to, e_out, tree.trunk));
             sides.push(left);
             sides.push(self.sew(hem, tree, -out, tree.trunk));
@@ -257,7 +257,7 @@ impl Pencil {
     }
 
     /// The end of a channel from its left to its right corner. Behind a row of strokes in front, its walls reach up to them.
-    fn hem(&self, from: Spot, to: Spot, along: Spot, cap: Option<Cap>) -> Hem {
+    fn hem(&self, from: Spot, to: Spot, along: Spot, cap: Option<Cap>, half: Real) -> Hem {
         let Some(Cap { edge, sure }) = cap else {
             return Hem { from, to, more: [Real::ZERO; 2], row: None };
         };
@@ -277,7 +277,8 @@ impl Pencil {
             let deep = self.rims.iter().map(|rim| rim.normal.dot(q - rim.from)).fold(Real::new(FAR), Real::min);
             free.min(inside).min(row.above(p) - row.tall).min(deep - WIDE - LIP)
         };
-        let sure = sure * ((steep - 0.35) * 5.0).ramp() * (clear(from).min(clear(to)) * (1.0 / 8.0) + 1.0).ramp();
+        // A narrow channel does not reach far.
+        let sure = sure * half * (1.0 / WIDE) * ((steep - 0.35) * 5.0).ramp() * (clear(from).min(clear(to)) * (1.0 / 8.0) + 1.0).ramp();
         let [new_from, new_to] = [from, to].map(|p| p.mix(reach(p), (sure * 1.5).ramp()));
         let more = [(new_from - from).dot(along), (new_to - to).dot(along)];
         Hem { from: new_from, to: new_to, more, row: sure.passes(Wall::Hem).then_some((row, edge, sure)) }
