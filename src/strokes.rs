@@ -1,14 +1,13 @@
 use crate::bends::*;
 use crate::frame::*;
 use crate::ribbons::*;
+use crate::ruler::Ruler;
 use crate::style::*;
 use crate::vector::*;
 
 const LEAD: f64 = 3.0 + SWELL;
-const SLICES: usize = 60;
 const ROOMY: f64 = 60.0;
 const HANDOVER: [f64; 2] = [0.04, 0.05];
-const HIDDEN: f64 = 0.3;
 
 struct Chevron {
     x: f64,
@@ -16,58 +15,6 @@ struct Chevron {
     spans: [f64; 4],
     base: f64,
     tip: f64,
-}
-
-struct Ruler {
-    from: f64,
-    slice: f64,
-    passed: [f64; SLICES + 1],
-    forward: bool,
-}
-
-impl Ruler {
-    fn new(edge: &Edge, flank: &Flank) -> Self {
-        let [from, to] = flank.span;
-        let slice = (to - from) / SLICES as f64;
-        let mut passed = [0.0; SLICES + 1];
-        let mut before = flank.bend(edge, from);
-        for n in 0..SLICES {
-            let after = flank.bend(edge, from + (n + 1) as f64 * slice);
-            let density: f64 = (0..2)
-                .map(|half| clamp(1.0 + SPREAD * edge.beam * (after[half] - before[half]) / slice, 0.4, 2.0) / 1f64.hypot(LEAN * (before[half] + after[half]) / 2.0))
-                .sum();
-            passed[n + 1] = passed[n] + slice * density / (2.0 * edge.pitch);
-            before = after;
-        }
-        Ruler { from, slice, passed, forward: edge.heading > 0.0 }
-    }
-    fn flip(&self, count: f64) -> f64 {
-        if self.forward { count } else { self.passed[SLICES] - count }
-    }
-    fn count_at(&self, x: f64) -> f64 {
-        let along = (x - self.from) / self.slice;
-        let n = along.floor().clamp(0.0, (SLICES - 1) as f64) as usize;
-        self.flip(mix(self.passed[n], self.passed[n + 1], along - n as f64))
-    }
-    fn place_of(&self, count: f64) -> f64 {
-        let sought = self.flip(count);
-        let n = self.passed.partition_point(|&p| p < sought - 1e-9).clamp(1, SLICES);
-        self.from + self.slice * ((n - 1) as f64 + (sought - self.passed[n - 1]) / (self.passed[n] - self.passed[n - 1]))
-    }
-    fn spread(&self, ends: [(f64, f64); 2], mut pen: impl FnMut(f64, f64)) {
-        let mut ends = ends.map(|(x, held)| (self.count_at(x), held));
-        if ends[0].0 > ends[1].0 {
-            ends.swap(0, 1);
-        }
-        let [low, high] = ends;
-        let mut n = (low.0 - 1e-6).ceil();
-        while n <= (high.0 + 1e-6).floor() {
-            let (early, late) = (n - low.0, high.0 - n);
-            let grown = |far: f64, held: f64| mix(far.min(1.0), smoothstep(0.0, HIDDEN, far), held);
-            pen(self.place_of(n), grown(early, low.1) * grown(late, high.1));
-            n += 1.0;
-        }
-    }
 }
 
 struct Hand<'a> {
@@ -238,6 +185,22 @@ impl Hand<'_> {
             .fold(0.0, f64::max)
     }
 
+    fn turned(&self, x: f64) -> [f64; 2] {
+        let edge = self.edge;
+        let near = edge.pitch / 4.0;
+        let mut turned = [0.0f64; 2];
+        for knot in &self.ribbons.of[self.at].knots {
+            let lid = &knot.lids[lid_of(self.flank.side)];
+            for (end, way) in [-1.0, 1.0].into_iter().enumerate() {
+                let [from, to] = lid.turns;
+                let inside = [x - from.at + way * from.through * near, to.at - x + way * to.through * near];
+                let share = inside.map(|far| smoothstep(-near, near, far)).into_iter().product::<f64>() * knot.grown;
+                turned[end] = turned[end].max(share * if end == 1 { lid.weight } else { 1.0 });
+            }
+        }
+        turned
+    }
+
     fn stroke(&self, x: f64, weight: f64, add: &mut Vec<Capsule>) {
         let edge = self.edge;
         let shown = weight * self.opened * smoothstep(0.0, 4.0, x.min(edge.length - x));
@@ -250,8 +213,10 @@ impl Hand<'_> {
         } else {
             (0.0, 1.0)
         };
+        let [closed, opened] = self.turned(x);
         let left = (self.reach(&shape).min(shape.tip - self.lowered(x)) - start - edge.cap) * shown * rooted;
-        self.draw(&shape, 0.0, start + left, shown * clamp(left / 6.0, 0.0, 1.0), add);
+        let end = mix(start + left, shape.tip + shape.spans[3] / 2.0, opened);
+        self.draw(&shape, closed * (shape.base + edge.cap), end, shown * mix(clamp(left / 6.0, 0.0, 1.0), 1.0, opened), add);
     }
 
     fn nick(&self, x: f64, add: &mut Vec<Capsule>) {
@@ -263,39 +228,21 @@ impl Hand<'_> {
         self.draw(&self.chevron(x), 0.0, LEAD - SWELL + depth - edge.cap, shown, add);
     }
 
-    fn facing(&self, x: f64, weight: f64, link: Option<usize>, add: &mut Vec<Capsule>) {
-        let shape = self.chevron(x);
-        let shown = weight * self.opened;
-        let end = (self.reach(&shape).min(shape.tip - self.ribbons.tip_gap(link)) - self.edge.cap) * shown;
-        self.draw(&shape, 0.0, end, shown * clamp(end / 6.0, 0.0, 1.0), add);
-    }
-
-    fn hanging(&self, x: f64, weight: f64, add: &mut Vec<Capsule>) {
-        let shape = self.chevron(x);
-        let shown = weight * self.opened * smoothstep(shape.tip - 6.0, shape.tip - 1.0, self.reach(&shape));
-        let top = shape.tip + shape.spans[3] / 2.0;
-        self.draw(&shape, mix(top, shape.base + self.edge.cap + 2.0 * WALL, shown), top, clamp(3.0 * shown, 0.0, 1.0), add);
-    }
-
     fn lay_piece(&self, ruler: &Ruler, from: f64, to: f64, add: &mut Vec<Capsule>) {
         let Edge { kind, length, pitch, firm, cap, .. } = *self.edge;
-        let Flank { span: [first, last], ends: [near, far], side, .. } = *self.flank;
-        let knots = &self.ribbons.of[self.at].knots;
-        let inset = if kind == Kind::Back { LID + GAP + cap } else { cap };
+        let Flank { span: [first, last], ends: [near, far], .. } = *self.flank;
+        let inset = LID + GAP + cap;
         let grown = smoothstep(2.0, 14.0, last.min(to) - first.max(from));
         if grown == 0.0 {
             return;
         }
-        let start = if from == 0.0 { (first, near.held, None) } else { (from + inset, 1.0, knots.iter().find(|knot| knot.to == from)) };
-        let end = if to == length { (last, far.held, None) } else { (to - inset, 1.0, knots.iter().find(|knot| knot.from == to)) };
+        let start = if from == 0.0 { (first, near.held) } else { (from + inset, 1.0) };
+        let end = if to == length { (last, far.held) } else { (to - inset, 1.0) };
         let middle = (start.0 + end.0) / 2.0;
         let a = clamp(start.0.min(middle), first, last);
         let b = clamp(end.0.max(middle), first, last);
-        for (x, held, knot, way) in [(a, start.1, start.2, 1), (b, end.1, end.2, 0)] {
-            match knot.filter(|_| kind == Kind::Front) {
-                Some(knot) => self.facing(x, grown * knot.grown, knot.lids[lid_of(side)].links[way], add),
-                None => self.stroke(x, grown * held, add),
-            }
+        for (x, held) in [(a, start.1), (b, end.1)] {
+            self.stroke(x, grown * held, add);
         }
         ruler.spread([(a, start.1), (b, end.1)], |x, weight| self.stroke(x, grown * weight, add));
         if kind == Kind::Rim {
@@ -316,27 +263,6 @@ impl Hand<'_> {
             }
         }
     }
-
-    fn lay_knot(&self, ruler: &Ruler, knot: &Knot, add: &mut Vec<Capsule>) {
-        let Flank { span: [first, last], side, .. } = *self.flank;
-        let weight = knot.lids[lid_of(side)].weight;
-        if weight == 0.0 {
-            return;
-        }
-        let cap = self.edge.cap;
-        let [a, b] = [knot.from - cap, knot.to + cap].map(|x| ruler.count_at(clamp(x, first, last)));
-        let room = (b - a).abs();
-        let inner = (room - 0.9).floor().max(1.0);
-        let steps = inner + 1.0 + smoothstep(inner + 1.5, inner + 1.9, room);
-        let shown = weight * knot.grown * smoothstep(1.5, 1.9, room);
-        for (near, far, flanked) in [(a, b, knot.before), (b, a, knot.after)] {
-            let mut n = if flanked.is_some() { 1.0 } else { 0.0 };
-            while n <= inner / 2.0 + 1.0 {
-                self.hanging(ruler.place_of(mix(near, far, n / steps)), shown, add);
-                n += 1.0;
-            }
-        }
-    }
 }
 
 pub fn lay_strokes(frame: &Frame, bends: &Bends, ribbons: &Ribbons, add: &mut Vec<Capsule>) {
@@ -349,18 +275,15 @@ pub fn lay_strokes(frame: &Frame, bends: &Bends, ribbons: &Ribbons, add: &mut Ve
             }
             let ruler = Ruler::new(edge, flank);
             let hand = Hand { frame, bends, ribbons, at, edge, flank, opened };
-            if edge.kind == Kind::Rim {
-                hand.lay_piece(&ruler, 0.0, edge.length, add);
-                ruler.spread([(0.0, 1.0), (edge.length, 1.0)], |x, _| hand.nick(x, add));
+            if edge.kind == Kind::Back {
+                for piece in &ribbons.of[at].pieces {
+                    hand.lay_piece(&ruler, piece.from, piece.to, add);
+                }
                 continue;
             }
-            for piece in &ribbons.of[at].pieces {
-                hand.lay_piece(&ruler, piece.from, piece.to, add);
-            }
-            if edge.kind == Kind::Front {
-                for knot in &ribbons.of[at].knots {
-                    hand.lay_knot(&ruler, knot, add);
-                }
+            hand.lay_piece(&ruler, 0.0, edge.length, add);
+            if edge.kind == Kind::Rim {
+                ruler.spread([(0.0, 1.0), (edge.length, 1.0)], |x, _| hand.nick(x, add));
             }
         }
     }

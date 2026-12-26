@@ -11,6 +11,7 @@ mod order;
 mod paint;
 mod pockets;
 mod ribbons;
+mod ruler;
 mod strokes;
 #[cfg(target_arch = "x86_64")]
 pub mod studio;

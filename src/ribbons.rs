@@ -1,6 +1,7 @@
 use crate::bends::{Bends, tremor};
 use crate::frame::*;
 use crate::links::*;
+use crate::ruler::Ruler;
 use crate::style::*;
 use crate::vector::*;
 
@@ -9,6 +10,7 @@ const SEA: usize = 0;
 const CORNERS: usize = 8;
 const TIGHT: f64 = 1.5;
 const UNBORN: f64 = -3.0;
+const SLANT: f64 = 0.5;
 
 #[derive(Clone, Copy)]
 pub struct Capsule {
@@ -25,6 +27,7 @@ pub fn born(radius: f64, grown: f64) -> f64 {
 pub struct Piece {
     pub from: f64,
     pub to: f64,
+    tips: [f64; 2],
     node: usize,
     opening: Option<usize>,
     closing: Option<usize>,
@@ -34,8 +37,23 @@ pub struct Lid {
     node: usize,
     pub weight: f64,
     stops: [f64; 2],
-    pub links: [Option<usize>; 2],
+    links: [Option<usize>; 2],
     pub span: [f64; 2],
+    pub turns: [Turn; 2],
+}
+
+/// Where the strokes of a front row stop opening into their own corridor and start opening into the one behind.
+/// The stroke there does both if `through` is 1, and the gap there leads through between two strokes if it is -1.
+#[derive(Clone, Copy)]
+pub struct Turn {
+    pub at: f64,
+    pub through: f64,
+}
+
+impl Turn {
+    fn edge(&self, cap: f64, way: f64) -> f64 {
+        self.at + way * self.through * cap
+    }
 }
 
 pub struct Knot {
@@ -45,7 +63,6 @@ pub struct Knot {
     pub after: Option<usize>,
     pub lids: [Lid; 2],
     pub grown: f64,
-    through: Option<usize>,
 }
 
 pub struct Ribbon {
@@ -55,7 +72,6 @@ pub struct Ribbon {
 
 pub struct Ribbons {
     pub of: Vec<Ribbon>,
-    links: Vec<Link>,
 }
 
 pub fn lidded(front: &Edge) -> f64 {
@@ -100,16 +116,15 @@ fn split(edges: &[Edge], edge: &Edge, nodes: &mut usize) -> Ribbon {
     if room[SAMPLES] > 0.0 {
         bounds.push(edge.length);
     }
-    let pieces: Vec<Piece> = bounds.chunks_exact(2).map(|b| Piece { from: b[0], to: b[1], node: fresh(), opening: None, closing: None }).collect();
+    let pieces: Vec<Piece> = bounds.chunks_exact(2).map(|b| Piece { from: b[0], to: b[1], tips: [b[0], b[1]], node: fresh(), opening: None, closing: None }).collect();
     let knots = (0..=pieces.len())
         .map(|n| Knot {
             from: if n == 0 { 0.0 } else { pieces[n - 1].to },
             to: pieces.get(n).map_or(edge.length, |piece| piece.from),
             before: n.checked_sub(1),
             after: (n < pieces.len()).then_some(n),
-            lids: [0, 1].map(|_| Lid { node: fresh(), weight: 0.0, stops: [f64::MAX, f64::MIN], links: [None; 2], span: [0.0; 2] }),
+            lids: [0, 1].map(|_| Lid { node: fresh(), weight: 0.0, stops: [f64::MAX, f64::MIN], links: [None; 2], span: [0.0; 2], turns: [Turn { at: 0.0, through: -1.0 }; 2] }),
             grown: 0.0,
-            through: None,
         })
         .filter(|knot| knot.to > knot.from)
         .collect();
@@ -194,8 +209,8 @@ fn hang_knots(at: usize, ribbon: &mut Ribbon, web: &mut Web) {
     for knot in knots.iter_mut() {
         let sides = [knot.before, knot.after].map(|n| n.map(|n| &pieces[n]));
         if let [Some(before), Some(after)] = sides {
-            let weight = -((knot.to - knot.from) / 4.0).min(3.0) - 0.05 * long(before).min(long(after));
-            knot.through = Some(web.join(before.node, after.node, weight, More::Nothing));
+            let weight = -40.0 - 0.05 * long(before).min(long(after));
+            web.join(before.node, after.node, weight, More::Nothing);
         }
         for lid in knot.lids.iter_mut().filter(|lid| lid.weight > 0.0) {
             lid.links = sides.map(|piece| piece.map(|piece| web.join(lid.node, piece.node, -6.0 - 0.03 * long(piece), More::Nothing)));
@@ -228,8 +243,8 @@ fn lay_corridor(outside: &Outside, edge: &Edge, piece: &Piece, links: &[Link], a
         ((base + edge.width + gap_of(link).min(WALL)) / deep).max(0.0)
     };
     let (closed, shut) = (retreat(piece.opening, 0.0, 1.0), retreat(piece.closing, edge.length, -1.0));
-    let start = if piece.from == 0.0 { closed } else { piece.from + edge.cap };
-    let end = if piece.to == edge.length { edge.length - shut } else { piece.to - edge.cap };
+    let start = if piece.from == 0.0 { closed } else { piece.tips[0] + edge.cap };
+    let end = if piece.to == edge.length { edge.length - shut } else { piece.tips[1] - edge.cap };
     let grown = clamp((end - start) / 8.0, 0.0, 1.0);
     if grown == 0.0 {
         return;
@@ -253,24 +268,52 @@ fn lay_corridor(outside: &Outside, edge: &Edge, piece: &Piece, links: &[Link], a
     }
 }
 
-fn lay_rungs(front: &Edge, knot: &mut Knot, links: &[Link], add: &mut Vec<Capsule>) {
-    knot.grown = smoothstep(0.0, front.pitch, knot.to - knot.from);
-    let middle = match (knot.before, knot.after) {
-        (None, _) => knot.from,
-        (_, None) => knot.to,
-        _ => (knot.from + knot.to) / 2.0,
-    };
-    let gap = knot.through.map_or(2.0 * WALL, |at| gap_of(&links[at]).min(2.0 * WALL));
-    let radius = born(front.cap.min(0.3 * front.width), knot.grown);
-    for (way, piece, wall) in [(-1.0, knot.before, knot.from), (1.0, knot.after, knot.to)] {
-        if piece.is_none() {
-            continue;
+fn turn_rows(at: usize, front: &Edge, bends: &Bends, ribbon: &mut Ribbon, links: &[Link]) {
+    for knot in &mut ribbon.knots {
+        knot.grown = smoothstep(0.0, front.pitch, knot.to - knot.from);
+    }
+    for flank in bends.of(at) {
+        let ruler = Ruler::new(front, flank);
+        for knot in &mut ribbon.knots {
+            let lid = &mut knot.lids[lid_of(flank.side)];
+            let middle = (knot.from + knot.to) / 2.0;
+            let [inner, outer] = flank.bend(front, middle);
+            let met = (lid.stops[0] + lid.stops[1]) / 2.0 - front.beam * (outer - inner);
+            let shut = match (knot.before, knot.after) {
+                (None, _) => knot.from,
+                (_, None) => knot.to,
+                _ => middle,
+            };
+            let slant = if lid.weight > 0.0 { SLANT * lid.weight * (met - middle) } else { 0.0 };
+            for (way, (x, piece)) in [(knot.from, knot.before), (knot.to, knot.after)].into_iter().enumerate() {
+                let through = lid.links[way].map_or(-1.0, |link| -clamp(gap_of(&links[link]) / 4.0, -1.0, 1.0));
+                let beyond = if way == 0 { -FAR } else { FAR };
+                let shown = mix(shut, x, lid.weight) + slant;
+                lid.turns[way] = Turn { at: if piece.is_some() { ruler.snap(shown, 0.25 * (1.0 - through)) } else { beyond }, through };
+            }
         }
-        let far = ((wall - middle).abs() + front.cap).min(2.4 * front.pitch);
-        let near = far.min((wall - middle).abs() + front.cap - (gap / 2.0 + front.cap));
-        for side in SIDES {
-            let [from, to] = [0.0, near].map(|t| front.beside(side, wall + way * front.cap - way * t, 0.45 * front.width));
-            add.push(Capsule { from, to, start: radius, end: radius });
+    }
+    for knot in &ribbon.knots {
+        let edges = |way: usize, sign: f64| knot.lids.each_ref().map(|lid| lid.turns[way].edge(front.cap, sign));
+        if let Some(before) = knot.before {
+            ribbon.pieces[before].tips[1] = edges(0, 1.0).into_iter().fold(FAR, f64::min);
+        }
+        if let Some(after) = knot.after {
+            ribbon.pieces[after].tips[0] = edges(1, -1.0).into_iter().fold(-FAR, f64::max);
+        }
+    }
+}
+
+fn lay_ledges(front: &Edge, ribbon: &Ribbon, add: &mut Vec<Capsule>) {
+    let radius = front.cap.min(0.3 * front.width);
+    for knot in &ribbon.knots {
+        for (way, piece) in [knot.before, knot.after].into_iter().enumerate() {
+            let Some(piece) = piece.map(|n| &ribbon.pieces[n]) else { continue };
+            let sign = if way == 0 { 1.0 } else { -1.0 };
+            for (lid, side) in knot.lids.iter().zip(SIDES) {
+                let [from, to] = [piece.tips[1 - way], lid.turns[way].edge(front.cap, sign)].map(|x| front.beside(side, x - sign * radius, front.width - radius));
+                add.push(Capsule { from, to, start: radius, end: radius });
+            }
         }
     }
 }
@@ -297,6 +340,9 @@ impl Ribbons {
         }
         let mut links = web.links;
         settle(&mut links, nodes);
+        for &at in order.iter().filter(|&&at| edges[at].kind == Kind::Front) {
+            turn_rows(at, &edges[at], bends, &mut of[at], &links);
+        }
 
         for &at in &order {
             for piece in &of[at].pieces {
@@ -314,22 +360,20 @@ impl Ribbons {
         }
         for &at in order.iter().filter(|&&at| edges[at].kind == Kind::Front) {
             let front = &edges[at];
-            for knot in &mut of[at].knots {
-                lay_rungs(front, knot, &links, add);
-            }
+            lay_ledges(front, &of[at], add);
             for flank in bends.of(at) {
                 for knot in &mut of[at].knots {
-                    let (from, to) = (knot.from, knot.to);
                     let lid = &mut knot.lids[lid_of(flank.side)];
                     if lid.weight == 0.0 {
                         continue;
                     }
-                    let [inner, outer] = flank.bend(front, (from + to) / 2.0);
+                    let [inner, outer] = flank.bend(front, (knot.from + knot.to) / 2.0);
+                    let [from, to] = [(0, knot.from, 1.0), (1, knot.to, -1.0)].map(|(way, end, sign)| if lid.turns[way].at.abs() < FAR { lid.turns[way].edge(front.cap, -sign) + sign * LID } else { end });
                     let shift = front.beam * (outer - inner);
                     let room = |x: f64| -outside.at(front.beside(flank.side, x, lidded(front))) - LID - WALL;
                     let kept = |stop: f64, end: f64| if room(end) >= 0.0 { end } else { mix(stop, end, clamp(room(stop) / (room(stop) - room(end)), 0.0, 1.0)) };
                     let [low, high] = lid.stops;
-                    lid.span = [kept(low, (from + front.cap / 2.0 + shift).min(low)), kept(high, (to - front.cap / 2.0 + shift).max(high))];
+                    lid.span = [kept(low, (from + shift).min(low)), kept(high, (to + shift).max(high))];
                 }
             }
         }
@@ -356,10 +400,6 @@ impl Ribbons {
                 }
             }
         }
-        Ribbons { of, links }
-    }
-
-    pub fn tip_gap(&self, link: Option<usize>) -> f64 {
-        link.map_or(WALL, |at| gap_of(&self.links[at]).min(WALL))
+        Ribbons { of }
     }
 }
