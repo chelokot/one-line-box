@@ -199,9 +199,10 @@ impl Frame {
             let others = [front, front.back()].map(|edge| self.at[edge.v]);
             let other = (others[1] - others[0]).unit();
             let [low, high] = others.map(|at| (at - ends[0]).dot(run));
-            let (from, to) = (low.min(high).max(0.0), low.max(high).min((ends[1] - ends[0]).norm()));
+            let long = (ends[1] - ends[0]).norm();
+            let (from, to) = (low.min(high).max(0.0), low.max(high).min(long));
             let far = (ends[0].go(run, (from + to) * 0.5) - others[0]).dot(other.left());
-            let near = sees * ((to - from) * (1.0 / WHOLE)).ramp() * (run.cross(other).abs() * -8.0 + 2.0).ramp();
+            let near = sees * ((to - from).over(long, 1.0) * 3.0 - 1.0).ramp() * (run.cross(other).abs() * -8.0 + 2.0).ramp();
             for (side, own, edge) in [(1.0, wide[1], front), (-1.0, wide[0], front.back())] {
                 let push = (self.top(edge) + own + self.pen(PASSES) - far * side).max(0.0);
                 aside = aside + push * near * (far * (side / SHY) + 1.0).ramp() * side;

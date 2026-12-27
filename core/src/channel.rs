@@ -371,7 +371,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let half = frame.widest(w, Kind::Back);
     let (least, most) = (deep[0].min(deep[1]), deep[0].max(deep[1]));
     let left = |edge: Edge| (frame.tall(edge, Kind::Back).min(frame.tall(edge.back(), Kind::Back)) - frame.pen(FLAT)) * GROW;
-    let grown = ((least - DEEP).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW).min(left(Edge { v: w, axis: p }));
+    let grown = ((least - SUNK).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW).min(left(Edge { v: w, axis: p }));
     (grown + ROOM).grows(|| Some(()))?;
     let glide = |deep: Real| (deep * (1.0 / SUNK)).soft();
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));

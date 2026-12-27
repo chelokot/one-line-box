@@ -74,9 +74,7 @@ pub const DEEP: f64 = 4.0;
 pub const SHY: f64 = 3.0;
 pub const FLAT: f64 = 1.0;
 /// From the strokes of an edge in front to the channel along an edge that runs beside it farther away.
-/// Over how much of their length two edges have to be beside each other for that.
 pub const PASSES: f64 = 4.0;
-pub const WHOLE: f64 = 30.0;
 /// How much of its strokes an edge in front keeps there at least.
 pub const CROWD: f64 = 0.7;
 /// How long before a channel opens the strokes begin to make room for it.
