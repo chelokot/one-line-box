@@ -57,3 +57,23 @@ test "the figure fits itself" {
     let gaps = [if black == 1 { 0i16 } else { std.i16.MAX } for black in figure]
     assert judge(gaps, figure).share == 1.0
 }
+
+test "the box stands in the middle of the page from every side" {
+    for seed in 0..200 {
+        let view = random_view(seed)
+        let half = view.half()
+        let middle = view.middle()
+        let (left, right, top, bottom) = (0.0f64, 0.0f64, 0.0f64, 0.0f64)
+        for n in 0..8 {
+            let corner = put(view, [sign(n & 1) * half[0], sign(n >> 1 & 1) * half[1], sign(n >> 2) * half[2]])
+            let (x, y) = (corner.x * view.size.zoom - middle.x, corner.y * view.size.zoom - middle.y)
+            left = std.f64.max(left, -x)
+            right = std.f64.max(right, x)
+            top = std.f64.max(top, -y)
+            bottom = std.f64.max(bottom, y)
+        }
+        assert (left - right).abs() < SIDE / 10.0
+        assert (top - bottom).abs() < SIDE / 10.0
+        assert std.f64.max(top, bottom) < SIDE / 2.0
+    }
+}

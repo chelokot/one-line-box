@@ -60,7 +60,7 @@ fn Desk.traces(mut desk: Desk, is_on: bool) needs { Page } {
     Page.presses(TRACES, one_if(is_on))
 }
 
-/// Draws the line if the box has changed. It begins at its highest point, where the pen starts.
+/// Draws the line in the middle of the page if the box has changed. It begins at its highest point, where the pen starts.
 fn Desk.draws(mut desk: Desk) needs { Page } {
     let radians = std.f64.PI / 180.0
     let size = box.Size { zoom: desk.sliders[ZOOM] / 100.0, bold: desk.sliders[WIDTH] / 100.0, sides: [desk.sliders[A], desk.sliders[B], desk.sliders[C]] }
@@ -74,8 +74,12 @@ fn Desk.draws(mut desk: Desk) needs { Page } {
     Page.points(mut points)
     let top: u64 = 0
     for n in 0..count { if points[n].at.y < points[top].at.y { top = n } }
+    let middle = view.middle()
     desk.line.clear()
-    for n in 0..count { desk.line.push(points[(top + n) % count]) }
+    for n in 0..count {
+        let box.Dot { at, wide } = points[(top + n) % count]
+        desk.line.push(box.Dot { at: box.Point { x: at.x - middle.x, y: at.y - middle.y }, wide })
+    }
     Page.tells(std.bytes.of_str("1 line, drawn in ${std.text.fmt_f64_fixed(spent, 1)} ms."))
 }
 

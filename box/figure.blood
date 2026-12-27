@@ -8,6 +8,9 @@ const GAP: f64 = 19.2
 /// How thick a face looks when the gaps next to it are fully open.
 const AJAR: f64 = 40.0
 
+/// How much farther out a corner of the box is that counts nearly three times as much for where its middle is.
+const EVEN: f64 = 73.0
+
 /// How many pixels of one unit the page of the judge has on each side.
 pub const PAGE: u64 = 720
 const MIDDLE: f64 = 360.0
@@ -36,6 +39,28 @@ fn put(view: View, p: [f64; 3]) -> Point {
     let m = view.rows
     let zoom = CAMERA / (CAMERA - (m[6] * p[0] + m[7] * p[1] + m[8] * p[2]))
     Point { x: (m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) * zoom, y: (m[3] * p[0] + m[4] * p[1] + m[5] * p[2]) * zoom }
+}
+
+/// About how far these places reach in some direction. All of them count, and one counts more the farther out it is,
+/// so while they move, nothing changes at once.
+fn reach(places: [Point], along: Point) -> f64 {
+    let (sum, all) = (0.0f64, 0.0f64)
+    for place in places {
+        let far = place.dot(along)
+        let counts = (far / EVEN).exp()
+        sum = sum + far * counts
+        all = all + counts
+    }
+    sum / all
+}
+
+/// Where the middle of the box is on the page.
+pub fn View.middle(view: View) -> Point {
+    let half = view.half()
+    let corners = [put(view, [sign(n & 1) * half[0], sign(n >> 1 & 1) * half[1], sign(n >> 2) * half[2]]) for n in 0..8]
+    let (right, left) = (reach(corners, Point { x: 1.0, y: 0.0 }), reach(corners, Point { x: -1.0, y: 0.0 }))
+    let (down, up) = (reach(corners, Point { x: 0.0, y: 1.0 }), reach(corners, Point { x: 0.0, y: -1.0 }))
+    Point { x: (right - left) / 2.0 * view.size.zoom, y: (down - up) / 2.0 * view.size.zoom }
 }
 
 fn Sight.new(view: View) -> Sight {

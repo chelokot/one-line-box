@@ -796,3 +796,20 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** done, and exactly that way. Once the line is laid out, every stroke now grows into whatever free place is really next to it, and bare stretches get new strokes. All of them grow at the same time and stop where another one already is or where the figure ends. The empty part of the figure went from 3.2% to 1.8% over random angles, and the median fit from 86.0% to 87.6%.
 
 ![The first frame before and after](images/23-filled.png)
+
+> so SO much better this is amazing
+> still I'd like you to fell a few place just a tiny bit more
+
+![Four places that are still empty](images/feedback-fill-2.png)
+
+> and fix those self crossing yeah
+
+![The box stands too low on the page](images/feedback-centre.png)
+
+> and also it should be centered inside the default viewbalbe area, not going under cotrols while there is still space on top
+
+**Claude:** all three are done. A stroke may now get thinner to fit into a narrow place, down to 60% of its width, and that fills all four. The line crossed itself where a gap met a very thin side of the box: its wall went out past the edge and came back. Now a wall ends where it leaves the box, and out of 5,000 random angles 2 still cross instead of 29. The box also stands in the middle of the page from every side.
+
+![The four places before and after](images/24-spots.png)
+
+![The first frame on the page](images/25-centre.png)

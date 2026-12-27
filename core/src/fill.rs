@@ -15,6 +15,8 @@ const ROUNDS: usize = 2;
 /// How far apart the places are where it is looked for room, which is less than a stroke is wide, and how many of them there are at most.
 const STEP: f64 = 2.4;
 const STEPS: usize = 200;
+/// How many of them are looked at together first.
+const BUNDLE: usize = 8;
 /// In how many places it is looked at how thin it has to be.
 const LOOKS: usize = 8;
 /// How much room counts, so that a little of it is enough to go on.
@@ -41,6 +43,33 @@ impl Strand {
         let aside = aside(self.from.x, self.to.x, zone.from.x, zone.to.x).max(aside(self.from.y, self.to.y, zone.from.y, zone.to.y));
         (self.wide + zone.wide + NEAR - aside).is_too_close()
     }
+
+    /// The upright box around two of them.
+    fn with(self, other: Strand) -> Strand {
+        let low = |one: Spot, two: Spot| Spot { x: one.x.min(two.x), y: one.y.min(two.y) };
+        let high = |one: Spot, two: Spot| Spot { x: one.x.max(two.x), y: one.y.max(two.y) };
+        Strand { from: low(low(self.from, self.to), low(other.from, other.to)), to: high(high(self.from, self.to), high(other.from, other.to)), wide: self.wide.max(other.wide) }
+    }
+}
+
+/// Many strands in the order of the way, so that those next to each other are near each other, and boxes around a few of them at once.
+struct Crowd {
+    strands: Vec<Strand>,
+    bundles: Vec<Strand>,
+}
+
+impl Crowd {
+    fn new(strands: Vec<Strand>) -> Self {
+        let bundles = strands.chunks(BUNDLE).map(|bundle| bundle.iter().fold(bundle[0], |all, strand| all.with(*strand))).collect();
+        Crowd { strands, bundles }
+    }
+
+    /// Which of them may matter to what stays in an upright box, except `own`.
+    fn near(&self, zone: &Strand, own: usize) -> Vec<usize> {
+        let bundles = self.strands.chunks(BUNDLE).zip(&self.bundles).enumerate().filter(|(_, (_, bundle))| bundle.is_near(zone));
+        let strands = bundles.flat_map(|(at, (strands, _))| strands.iter().enumerate().map(move |(n, strand)| (at * BUNDLE + n, strand)));
+        strands.filter(|(n, strand)| *n != own && strand.is_near(zone)).map(|(n, _)| n).collect()
+    }
 }
 
 /// A stroke as it is drawn when it is so long.
@@ -49,17 +78,19 @@ struct Drawn {
     long: Real,
     /// Each with how far from the foot it begins and ends.
     strands: [([Real; 2], Strand); STROKE / 2 - 1],
+    /// From one corner to the other of an upright box around it.
+    zone: Strand,
 }
 
 impl Drawn {
-    /// From one corner to the other of an upright box around it.
-    fn zone(&self) -> Strand {
-        let (_, first) = self.strands[0];
-        self.strands.iter().fold(first, |zone, (_, strand)| {
-            let low = |one: Spot, two: Spot| Spot { x: one.x.min(two.x), y: one.y.min(two.y) };
-            let high = |one: Spot, two: Spot| Spot { x: one.x.max(two.x), y: one.y.max(two.y) };
-            Strand { from: low(low(zone.from, zone.to), low(strand.from, strand.to)), to: high(high(zone.from, zone.to), high(strand.from, strand.to)), wide: zone.wide.max(strand.wide) }
-        })
+    fn new(long: Real, strands: [([Real; 2], Strand); STROKE / 2 - 1]) -> Self {
+        Drawn { long, strands, zone: strands.iter().fold(strands[0].1, |zone, (_, strand)| zone.with(*strand)) }
+    }
+
+    /// No less than this is a place away from it, and this is quickly told.
+    fn least_away(&self, p: Spot) -> Real {
+        let Strand { from, to, wide } = self.zone;
+        (from.x - p.x).max(p.x - to.x).max((from.y - p.y).max(p.y - to.y)) - wide
     }
 
     /// How far a place is from what is drawn of it up to some height. While that is nothing it is in nobody's way.
@@ -87,18 +118,20 @@ impl Stroke {
     fn drawn(&self, long: Real) -> Drawn {
         let far = self.row.heights(self.foot, self.up(long)).map(|high| (high - self.foot).abs());
         let spots = far.map(|far| self.spot(far));
-        Drawn { long, strands: std::array::from_fn(|n| ([far[n], far[n + 1]], Strand { from: spots[n], to: spots[n + 1], wide: self.half(spots[n + 1] - spots[n]) })) }
+        Drawn::new(long, std::array::from_fn(|n| ([far[n], far[n + 1]], Strand { from: spots[n], to: spots[n + 1], wide: self.half(spots[n + 1] - spots[n]) })))
     }
 
-    /// How long it gets when it grows on from `long` while there is room, next to `sides` and to others that are `away` from it at each height.
-    fn grown(&self, long: Real, most: Real, bars: &[Bar], sides: &[Strand], away: impl Fn(Real, Spot) -> Real) -> Real {
+    /// How long it gets when it grows on from `long` while there is room, next to `sides` and to others.
+    /// These are `away` from it at each height, if that is less than what `away` is told.
+    fn grown(&self, long: Real, most: Real, bars: &[Bar], sides: &[Strand], away: impl Fn(Real, Spot, Real) -> Real) -> Real {
         // The way to what is a bit outside of the figure may begin there.
         let outside = Bar::beyond(bars, self.spot(Real::ZERO)).max(if self.hangs { SPAN } else { 0.0 });
         let room = |more: Real| {
             let high = long + more;
             let p = self.spot(high);
             let inside = -Bar::beyond(bars, p) + (outside - high * 0.5).max(0.0) + EDGE;
-            inside.min(self.gap(high, p, sides, away(high, p)) - self.half_at(high) * THINNEST)
+            let least = self.half_at(high) * THINNEST;
+            inside.min(self.gap(high, p, least, inside + least, sides, |most| away(high, p, most)) - least)
         };
         long + (most - long).up_to(|more| free(Real::new(STEP * STEPS as f64), STEPS, more, |far| room(far) * SHARP))
     }
@@ -107,11 +140,11 @@ impl Stroke {
         self.half(self.spot(high) - self.spot(high - 1.0))
     }
 
-    /// How wide half of it may be at some height, between `sides` and what is `away` from it.
-    fn gap(&self, high: Real, p: Spot, sides: &[Strand], away: Real) -> Real {
+    /// How wide half of it may be at some height, between `sides` and what is `away` from it, from the `least` that it has to be up to the `most` that matters.
+    fn gap(&self, high: Real, p: Spot, least: Real, most: Real, sides: &[Strand], away: impl Fn(Real) -> Real) -> Real {
         // Near its foot it is close to what is next to it on the way.
-        let near = (-high * 0.5 + self.half_at(high) * THINNEST + GAPS + 0.5).max(0.0);
-        away.min(sides.iter().map(|side| side.away(p)).fold(Real::new(NEAR), Real::min) + near) - GAPS
+        let near = (-high * 0.5 + least + GAPS + 0.5).max(0.0);
+        away(sides.iter().map(|side| side.away(p) + near).fold(most + GAPS, Real::min)) - GAPS
     }
 }
 
@@ -144,28 +177,29 @@ pub fn fill(steps: &[Step], long: &mut [Real], bars: &[Bar]) -> Vec<Slim> {
         }
     }
     // Inside of the figure is all that has to be looked at any closer.
-    let most: Vec<Real> = strokes.iter().map(|(at, _, stroke)| stroke.grown(long[*at], stroke.most, bars, &[], |_, _| Real::new(FAR))).collect();
-    let zones: Vec<Strand> = strokes.iter().zip(&most).map(|((_, _, stroke), most)| stroke.drawn(*most).zone()).collect();
+    let most: Vec<Real> = strokes.iter().map(|(at, _, stroke)| stroke.grown(long[*at], stroke.most, bars, &[], |_, _, most| most)).collect();
+    let zones = Crowd::new(strokes.iter().zip(&most).map(|((_, _, stroke), most)| stroke.drawn(*most).zone).collect());
+    let sides = Crowd::new(sides);
     let around = |n: usize| {
-        let own = strokes[n].1;
-        let near = |strand: &Strand| strand.is_near(&zones[n]);
-        let sides: Vec<Strand> = sides.iter().enumerate().filter(|(side, strand)| *side != own && near(strand)).map(|(_, strand)| *strand).collect();
-        let others: Vec<usize> = (0..strokes.len()).filter(|&m| m != n && near(&zones[m])).collect();
-        (sides, others)
+        let zone = &zones.strands[n];
+        let near: Vec<Strand> = sides.near(zone, strokes[n].1).into_iter().map(|side| sides.strands[side]).collect();
+        (near, zones.near(zone, n))
     };
     let growing: Vec<_> = (0..strokes.len()).filter(|&n| (most[n] - long[strokes[n].0]).is_too_close()).map(|n| (n, around(n))).collect();
     let mut slims: Vec<Slim> = long.iter().map(|long| Slim { from: *long, share: Real::new(1.0) }).collect();
     let drawn = |now: &[Real]| -> Vec<Drawn> { strokes.iter().zip(now).map(|((_, _, stroke), long)| stroke.drawn(*long)).collect() };
-    let nearest = |drawn: &[Drawn], others: &[usize], p: Spot, high: &dyn Fn(usize) -> Real| others.iter().map(|&m| drawn[m].away(high(m), p)).fold(Real::new(FAR), Real::min);
+    let nearest = |drawn: &[Drawn], others: &[usize], p: Spot, most: Real, high: &dyn Fn(usize) -> Real| {
+        others.iter().fold(most, |most, &m| most.least(1, |_| drawn[m].least_away(p), |_| drawn[m].away(high(m), p)))
+    };
     for _ in 0..ROUNDS {
         let now: Vec<Real> = strokes.iter().map(|(at, _, _)| long[*at]).collect();
         let mut drawn = drawn(&now);
-        let alone: Vec<Real> = growing.iter().map(|(n, (sides, others))| strokes[*n].2.grown(now[*n], most[*n], bars, sides, |_, p| nearest(&drawn, others, p, &|m| now[m]))).collect();
+        let alone: Vec<Real> = growing.iter().map(|(n, (sides, others))| strokes[*n].2.grown(now[*n], most[*n], bars, sides, |_, p, most| nearest(&drawn, others, p, most, &|m| now[m]))).collect();
         for ((n, _), alone) in growing.iter().zip(&alone) {
             drawn[*n] = strokes[*n].2.drawn(*alone);
         }
         for ((n, (sides, others)), alone) in growing.iter().zip(&alone) {
-            let together = strokes[*n].2.grown(now[*n], *alone, bars, sides, |high, p| nearest(&drawn, others, p, &|m| now[m].max(high)));
+            let together = strokes[*n].2.grown(now[*n], *alone, bars, sides, |high, p, most| nearest(&drawn, others, p, most, &|m| now[m].max(high)));
             long[strokes[*n].0] = now[*n].max(((together - SEEN) * 6.0).min(together));
         }
     }
@@ -176,7 +210,8 @@ pub fn fill(steps: &[Step], long: &mut [Real], bars: &[Bar]) -> Vec<Slim> {
         let share = |part: usize| {
             let high = slims[at].from.mix(now[*n], Real::new(part as f64 / LOOKS as f64));
             let p = stroke.spot(high);
-            stroke.gap(high, p, sides, nearest(&drawn, others, p, &|m| now[m])).over(stroke.half_at(high), 0.1)
+            let whole = stroke.half_at(high);
+            stroke.gap(high, p, whole * THINNEST, whole, sides, |most| nearest(&drawn, others, p, most, &|m| now[m])).over(whole, 0.1)
         };
         slims[at].share = (1..=LOOKS).map(share).fold(Real::new(1.0), Real::min).max(THINNEST);
     }
