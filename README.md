@@ -1,6 +1,6 @@
 # One line box
 
-@@VIDEO@@
+https://github.com/user-attachments/assets/cbdb9fad-af44-49a2-88d5-691a3c9a0260
 
 **Every frame of this video is one closed line that never crosses itself.** Nothing is drawn by hand and nothing is looked up: the line is a formula of the angle, computed live.
 
