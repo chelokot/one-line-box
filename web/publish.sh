@@ -2,7 +2,7 @@
 set -e
 cd "$(dirname "$0")/.."
 web/build.sh
-node web/same.mjs
+node web/same.mjs 240
 pages=$(mktemp -d)
 git worktree add -q "$pages/site" gh-pages
 git -C "$pages/site" rm -q --ignore-unmatch box.wasm
