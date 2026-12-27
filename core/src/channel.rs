@@ -379,7 +379,8 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     // The corner goes along with the edges that step aside.
     let moved = across.map(|axis| {
         let steep = frame.edge(w, axis).unit().left().dot(out);
-        (frame.aside(Edge { v: w, axis }) * steep).over(steep * steep, 0.09)
+        let [left, right] = frame.aside(Edge { v: w, axis });
+        ((left - right) * 0.5 * steep).over(steep * steep, 0.09)
     });
     let joint = at[w].go(out, moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0));
     let wide = |edge: Edge| {

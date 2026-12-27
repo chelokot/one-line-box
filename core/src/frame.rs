@@ -182,17 +182,18 @@ impl Frame {
         let size = self.near(edge) * self.bold * BAR;
         let reach = if kind == Kind::Rim { one.max(two) * 0.5 * size + self.past(edge) } else { (one + two) * size };
         let tall = reach - self.pen(2.0 * HAIR);
-        if kind == Kind::Back { (tall - self.aside(edge).max(0.0)).max(0.0) } else { tall }
+        if kind == Kind::Back { (tall - self.aside(edge)[0].max(0.0)).max(0.0) } else { tall }
     }
 
-    /// How far to the left the channel along an edge behind goes, so that it does not lie behind the strokes of an edge in front that runs beside it.
-    pub fn aside(&self, edge: Edge) -> Real {
+    /// How much farther out the left and the right wall of the channel along an edge behind are, so that it does not lie behind the strokes
+    /// of an edge in front that runs beside it. First the channel gets narrow, and then its other wall goes aside too.
+    pub fn aside(&self, edge: Edge) -> [Real; 2] {
         let Edge { v, axis } = edge;
         let ends = [edge, edge.back()].map(|edge| self.at[edge.v]);
         let run = (ends[1] - ends[0]).unit();
         let wide = self.opening(edge, Kind::Back);
         let [j, k] = others(axis);
-        let mut aside = Real::ZERO;
+        let mut pushed = [Real::ZERO; 2];
         for u in [v ^ 1 << j, v ^ 1 << k, v ^ 1 << j ^ 1 << k] {
             let front = Edge { v: u, axis };
             let sees = ((self.seen[face(u, j)].max(self.seen[face(u, k)])) * (1.0 / SHY)).ramp();
@@ -203,12 +204,14 @@ impl Frame {
             let (from, to) = (low.min(high).max(0.0), low.max(high).min(long));
             let far = (ends[0].go(run, (from + to) * 0.5) - others[0]).dot(other.left());
             let near = sees * ((to - from).over(long, 1.0) * 3.0 - 1.0).ramp() * (run.cross(other).abs() * -8.0 + 2.0).ramp();
-            for (side, own, edge) in [(1.0, wide[1], front), (-1.0, wide[0], front.back())] {
-                let push = (self.top(edge) + own + self.pen(PASSES) - far * side).max(0.0);
-                aside = aside + push * near * (far * (side / SHY) + 1.0).ramp() * side;
+            for (n, side, edge) in [(1, 1.0, front), (0, -1.0, front.back())] {
+                let push = (self.top(edge) + wide[n] + self.pen(PASSES) - far * side).max(0.0);
+                pushed[n] = pushed[n].max(push * near * (far * (side / SHY) + 1.0).ramp());
             }
         }
-        aside
+        let slack = (wide[0] + wide[1] - 2.0 * NARROW).max(0.0);
+        let both = ((pushed[0].min(slack) + pushed[1].min(slack) - slack) * 0.5).max(0.0);
+        [0, 1].map(|n| (pushed[1 - n] - slack).max(0.0) - pushed[n] + both)
     }
 
     /// How far the bars reach that begin at an edge of the silhouette. Over a thin face that is up to the far side of the bars of the next edge.
@@ -307,8 +310,8 @@ impl Frame {
     /// Next to a thin face the bars cover the edge, so there the channel is beside it, and one side is negative.
     pub fn wide(&self, edge: Edge, kind: Kind) -> [Real; 2] {
         let [left, right] = self.opening(edge, kind);
-        let aside = if kind == Kind::Back { self.aside(edge) } else { Real::ZERO };
-        [left + aside, right - aside]
+        let [more_left, more_right] = if kind == Kind::Back { self.aside(edge) } else { [Real::ZERO; 2] };
+        [left + more_left, right + more_right]
     }
 
     fn opening(&self, edge: Edge, kind: Kind) -> [Real; 2] {
