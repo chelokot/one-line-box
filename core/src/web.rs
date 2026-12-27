@@ -1,6 +1,7 @@
 //! The same formula for a browser, where only an ordinary compiler can bring it.
 mod apart;
 mod channel;
+mod fill;
 mod frame;
 mod hand;
 mod outline;

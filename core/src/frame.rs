@@ -54,18 +54,33 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// The same bar on a page where the box is so much larger.
+    pub fn zoomed(self, zoom: f64) -> Self {
+        Bar { from: Spot::ZERO.go(self.from, zoom), long: self.long * zoom, half: self.half.map(|half| half * zoom), ..self }
+    }
+
+    /// How far a place is from this bar along it and across, squared.
+    fn square(&self, p: Spot) -> Real {
+        let from = p - self.from;
+        let along = from.dot(self.run);
+        let half = self.half[0].mix(self.half[1], along.over(self.long, 1.0).ramp());
+        let (beyond, aside) = ((-along).max(along - self.long).max(0.0), (self.run.cross(from).abs() - half).max(0.0));
+        beyond * beyond + aside * aside
+    }
+
+    /// How far a place is from the nearest of these bars.
+    pub fn beyond(bars: &[Bar], p: Spot) -> Real {
+        bars.iter().map(|bar| bar.square(p)).fold(Real::new(FAR * FAR), Real::min).root()
+    }
+
     /// How far a place in a stroke of a row along `run` is from the nearest of these bars.
     /// A stroke may reach over to a bar ahead of it, but one that it only passes, because the bar runs another way, counts as farther.
     /// The strokes of the silhouette take care of its own bars, so the others count them as far.
     pub fn away(bars: &[Bar], p: Spot, run: Spot, kind: Kind) -> Real {
         let squares = |n: usize| {
             let bar = &bars[n];
-            let from = p - bar.from;
-            let along = from.dot(bar.run);
-            let half = bar.half[0].mix(bar.half[1], along.over(bar.long, 1.0).ramp());
-            let (beyond, aside) = ((-along).max(along - bar.long).max(0.0), (bar.run.cross(from).abs() - half).max(0.0));
             let turn = bar.run.cross(run);
-            (beyond * beyond + aside * aside) * (turn * turn * ASKEW + 1.0) + if kind == Kind::Rim { Real::ZERO } else { bar.outer * bar.outer * (4.0 * SPAN * SPAN) }
+            bar.square(p) * (turn * turn * ASKEW + 1.0) + if kind == Kind::Rim { Real::ZERO } else { bar.outer * bar.outer * (4.0 * SPAN * SPAN) }
         };
         Real::new(FAR * FAR).least(bars.len(), |_| Real::ZERO, squares).root()
     }

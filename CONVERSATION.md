@@ -787,3 +787,12 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** the percentage was high, but it looks at the whole picture, and intersections are only 6% of the figure. Measured on their own they were seven times emptier than the rest. Edges that cross at a slant were the problem: the strokes of the front row lean less than the edge behind it, so some of them had nothing to hang from, and others ran into each other and vanished. Now the line goes on along the front row up to the last stroke that needs it, and the strokes inside of the front channel run along with it.
 
 ![Both intersections before and after](images/22-crossings.png)
+
+> WAY better
+> but still not perfect? should be filled a bit more in such places. just wobble into it, shouldn't be too hard?
+
+![The places that are still empty](images/feedback-fill.png)
+
+**Claude:** done, and exactly that way. Once the line is laid out, every stroke now grows into whatever free place is really next to it, and bare stretches get new strokes. All of them grow at the same time and stop where another one already is or where the figure ends. The empty part of the figure went from 3.2% to 1.8% over random angles, and the median fit from 86.0% to 87.6%.
+
+![The first frame before and after](images/23-filled.png)

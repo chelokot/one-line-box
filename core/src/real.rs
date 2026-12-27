@@ -113,6 +113,10 @@ impl Real {
     pub fn has_turned(self) -> bool {
         self.is_left(Fork::Turns)
     }
+    /// Which of two places along a way comes first.
+    pub fn along(self, other: Real) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
     /// Whether two things mind each other that are by so much too close. What they do about it shrinks to nothing with it.
     pub fn is_too_close(self) -> bool {
         self.is_left(Fork::Meets)

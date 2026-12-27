@@ -3,6 +3,7 @@
 //! Answers each of them with the number of points of the line and then with these points.
 mod apart;
 mod channel;
+mod fill;
 mod frame;
 mod hand;
 mod outline;

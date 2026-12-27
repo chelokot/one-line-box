@@ -52,6 +52,12 @@ impl Row {
         Row { foot, run, normal, leans, base, knee, bow, pitch: low.max(high) * frame.pen(PITCH), tall, fine: frame.fine }
     }
 
+    /// The strokes of a piece of the way that no edge tells anything. They stand straight on it.
+    pub fn plain(frame: &Frame, p: Spot, run: Spot) -> Self {
+        let tall = Real::new(2.0 * BAR * frame.bold);
+        Row { foot: p.go(run, -p.dot(run)), run, normal: run.left(), leans: [Real::ZERO; 2], base: Real::ZERO, knee: tall * KNEE, bow: Real::new(BOW * 0.5 * frame.bold), pitch: Real::new(frame.pen(PITCH)), tall, fine: frame.fine }
+    }
+
     /// A length that belongs to the pencil and not to the box.
     pub fn pen(&self, long: f64) -> f64 {
         long * self.fine
@@ -141,6 +147,14 @@ impl Row {
         (self.knee - self.base).max(one.min(two)).min(one.max(two))
     }
 
+    /// The heights where a stroke between two of them turns.
+    pub fn heights(&self, from: Real, to: Real) -> [Real; STROKE / 2] {
+        let knee = self.knee_between(from, to);
+        // It bows only up to the height of an ordinary stroke. What is longer goes on straight.
+        let top = knee.max(self.tall).min(to);
+        [from, from.mix(knee, 0.5.into()), knee, knee.mix(top, 0.5.into()), top, to]
+    }
+
     /// The way around a stroke at `x` from the height `from` to `to`, which may lie below it.
     /// Next to each place stands how much heavier the pen is there.
     ///
@@ -151,10 +165,7 @@ impl Row {
         let grown = ((to - from).abs() * (1.0 / FREE)).ramp();
         let look = |which: Look| look(which, number, [self.foot.x, self.foot.y, self.run.x, self.run.y]) * grown;
         let to = to.mix(from, (look(Look::Short) + grown) * (SHORT * 0.5));
-        let knee = self.knee_between(from, to);
-        // It bows only up to the height of an ordinary stroke. What is longer goes on straight.
-        let top = knee.max(self.tall).min(to);
-        let heights = [from, from.mix(knee, 0.5.into()), knee, knee.mix(top, 0.5.into()), top, to];
+        let heights = self.heights(from, to);
         let free = if hangs { 0.0 } else { 1.0 };
         let (tilt, bow, full) = (look(Look::Tilt) * (ASIDE * free), look(Look::Bow) * (ASIDE * free), look(Look::Full) * (FULL * free));
         std::array::from_fn(|n| {

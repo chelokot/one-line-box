@@ -15,11 +15,13 @@ pub fn outline(view: &View) -> Vec<Dot> {
 
 /// The same line before its corners are made round.
 pub fn sharp(view: &View) -> Vec<Dot> {
-    apart(way(view).into_iter().map(|step| step.zoomed(view.zoom)).collect())
+    let (way, bars) = way(view);
+    let bars: Vec<Bar> = bars.into_iter().map(|bar| bar.zoomed(view.zoom)).collect();
+    apart(way.into_iter().map(|step| step.zoomed(view.zoom)).collect(), &bars)
 }
 
 /// The way around the silhouette and through all channels, with a stroke wherever there is room for one.
-pub fn way(view: &View) -> Vec<Step> {
+pub fn way(view: &View) -> (Vec<Step>, Vec<Bar>) {
     let frame = Frame::new(view);
     let rims = frame.silhouette();
     let mut trees: Vec<Tree> = (0..24).filter_map(|n| front_tree(&frame, &rims, n / 3, n % 3)).collect();
@@ -37,7 +39,7 @@ pub fn way(view: &View) -> Vec<Step> {
         mouths.extend(pencil.around(tree, 3 * n));
     }
     pencil.walk(mouths);
-    pencil.line
+    (pencil.line, pencil.bars)
 }
 
 /// A straight piece of the way, with the box on its left.
@@ -364,8 +366,8 @@ impl Pencil {
         let run = side.to - side.from;
         self.line.push(Step::Go(side.from));
         match side.grows {
-            Grows::Nothing => {}
-            Grows::Hems(ref hems) => hems.iter().for_each(|&n| self.hang(n)),
+            Grows::Nothing => self.line.extend(self.fillers(side, Real::new(1.0)).map(|(_, step)| step)),
+            Grows::Hems(ref hems) => self.hang(side, hems),
             Grows::Closing(along, long, cap) => self.close(side, along, long, cap),
             Grows::Rim(n) => {
                 let Rim { ends: [v, _], axis, .. } = self.rims[n];
@@ -398,10 +400,13 @@ impl Pencil {
             let aside = (p - row.place(x, Real::ZERO)).dot(along) * 0.7;
             ((-aside).max(0.0).min(back) + aside.max(0.0).min(ahead)).min(whole * 0.4)
         };
-        let (last, first) = (end - turn(side.from, end), begin + turn(side.to, begin));
+        let turns = [turn(side.from, end), turn(side.to, begin)];
+        let (last, first) = (end - turns[0], begin + turns[1]);
+        // While it does not run along the edge behind, that edge tells nothing.
         let is_along = (sure * 1.25).ramp();
-        let corner = |x: Real| side.from.mix(side.to, (end - x).over(whole, 1.0)).mix(row.place(x, Real::ZERO), is_along);
-        self.line.push(Step::Go(corner(last)));
+        let corner = |from: Spot, to: Spot, turn: Real, x: Real| from.mix(to, turn.over(whole, 1.0) * is_along).mix(row.place(x, Real::ZERO), is_along);
+        let bare = Side { from: corner(side.from, side.to, turns[0], last), to: corner(side.to, side.from, turns[1], first), ends: side.ends, grows: Grows::Nothing };
+        self.line.push(Step::Go(bare.from));
         let grown = (sure * 5.0 - 4.0).ramp() * (last - first - row.pitch * 0.5).ramp() * (long * 0.5).min(row.tall);
         // Next to the walls there is as much room as between two of its strokes.
         let strokes = row.shared((whole - row.pitch * 0.5).max(0.0)).map(|(at, is_there)| (begin + row.pitch * 0.25 + at, is_there));
@@ -410,18 +415,39 @@ impl Pencil {
             // One that has no place next to the one before does not grow.
             let apart = if n == 0 { Real::new(1.0) } else { (x - strokes[n - 1].0 - row.pitch * 0.5 - row.pen(CLOSE)).ramp() };
             let long = grown * is_there * apart;
-            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: true, long }))));
+            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: true, long, most: Real::ZERO }))));
         }
-        self.line.push(Step::Go(corner(first)));
+        let bareness = (-sure * 5.0 + 1.0).ramp();
+        self.line.extend(self.fillers(&bare, bareness).map(|(_, step)| step));
+        self.line.push(Step::Go(bare.to));
     }
 
-    /// The strokes that hang from the end of a channel into the row in front of it.
-    fn hang(&mut self, n: usize) {
-        let hem = &self.hems[n];
-        let Some((row, _, sure)) = &hem.row else { return };
-        for (x, long) in hem.between(row, *sure).into_iter().rev() {
-            self.line.extend(long.grows(|| Some(Step::Stroke(Stroke { row: *row, x, foot: row.high(), hangs: true, back: true, long }))));
+    /// The strokes that hang from the end of a channel into the row in front of it, and between them those that only may grow.
+    fn hang(&mut self, side: &Side, hems: &[usize]) {
+        let run = (side.to - side.from).unit();
+        let mut steps: Vec<(Real, Step)> = self.fillers(side, Real::new(1.0)).collect();
+        for hem in hems.iter().map(|&n| &self.hems[n]) {
+            let Some((row, _, sure)) = &hem.row else { continue };
+            steps.extend(hem.between(row, *sure).into_iter().filter_map(|(x, long)| {
+                let foot = row.high();
+                let at = (row.place(x + row.sway(foot), foot) - side.from).dot(run);
+                long.grows(|| Some((at, Step::Stroke(Stroke { row: *row, x, foot, hangs: true, back: true, long, most: foot }))))
+            }));
         }
+        steps.sort_by(|(one, _), (two, _)| one.along(*two));
+        self.line.extend(steps.into_iter().map(|(_, step)| step));
+    }
+
+    /// Strokes of no length that share a bare side, and how far along the side each of them stands.
+    fn fillers(&self, side: &Side, sure: Real) -> impl Iterator<Item = (Real, Step)> + use<> {
+        let long = (side.to - side.from).norm();
+        let run = (side.to - side.from).unit();
+        let row = Row::plain(&self.frame, side.from, run);
+        let from = side.from.dot(run);
+        row.shared(long).into_iter().filter_map(move |(at, is_there)| {
+            let most = ((at.min(long - at) - row.pitch * 0.35) * QUICK).min(row.tall) * sure * is_there;
+            most.grows(|| Some((at, Step::Stroke(Stroke { row, x: from + at, foot: Real::ZERO, hangs: false, back: false, long: Real::ZERO, most }))))
+        })
     }
 
     fn strokes(&mut self, side: &Side, run: Spot, kind: Kind, way: Way, rim: usize) {
@@ -477,7 +503,23 @@ impl Pencil {
             };
             least + ends[n].grows(|| Some(ends[n] * (ahead - free(ahead, 9, ahead, room) - least).max(0.0))).unwrap_or(Real::ZERO)
         });
-        let mut strokes = Vec::new();
+        // How long a stroke may get where the rules leave place to nobody, but not where a channel opens or a corner of the silhouette is about to be.
+        let most = |x: Real| {
+            let foot = row.place(x, Real::ZERO);
+            let clear = (x - edges[0].0).min(edges[1].0 - x) - row.pitch * 0.35;
+            let clear = limits.iter().flat_map(|limits| limits.beside_corners(foot)).fold(clear, |clear, room| clear.min(room - slack));
+            (clear * QUICK).min(row.tall * MORE).up_to(|most| in_the_way.least(most, |most, stem| {
+                let open = stem.half * (2.0 / WIDE) - 1.0;
+                most.least(1, |_| (stem.least_beside(foot, Real::ZERO, Real::ZERO) + slack * open) * STEEP, |_| (stem.beside(foot, Real::ZERO) + slack * open) * STEEP)
+            }))
+        };
+        let stroke = |x: Real, long: Real, most: Real| long.max(most).grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: false, long, most })));
+        // The row goes on beyond its ends with strokes that only may grow.
+        let beyond = |n: usize| {
+            let places = row.shared((margins[n] - row.pitch * 0.5).max(0.0)).map(|(at, is_there)| (edges[n].0 + at * edges[n].1, is_there));
+            places.into_iter().filter_map(|(x, is_there)| stroke(x, Real::ZERO, most(x) * is_there)).collect::<Vec<_>>()
+        };
+        let mut strokes = beyond(0);
         for k in -self.frame.most()..=self.frame.most() {
             let x = row.at(k);
             let before = [0, 1].map(|end| (x - edges[end].0) * edges[end].1 - margins[end] + ends[end] * row.pitch * 0.5);
@@ -519,8 +561,9 @@ impl Pencil {
                     most.least(1, |_| clear(most, stem), |_| free(tall, parts, most, |high| (stem.beside(place(high), stem.rows[0].high()) - slack).max(-high + row.tall)))
                 })
             });
-            strokes.extend(long.grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: false, long }))));
+            strokes.extend(long.grows(|| stroke(x, long, most(x).min(long * STEEP))));
         }
+        strokes.extend(beyond(1).into_iter().rev());
         self.line.extend(strokes);
     }
 
@@ -585,15 +628,19 @@ struct Seam {
 }
 
 impl Limits {
+    /// How far along the side a place is from each corner of the box.
+    fn beside_corners(&self, p: Spot) -> impl Iterator<Item = Real> {
+        self.corners.iter().map(move |(at, more)| (p - *at).dot(self.run).abs() + *more)
+    }
+
     /// How much room there is around a place at some height in a stroke of a row.
     fn room(&self, row: &Row, p: Spot, high: Real) -> Real {
-        let corners = self.corners.iter().map(|(at, more)| (p - *at).dot(self.run).abs() + *more);
         let neighbours = self.neighbours.iter().map(|other| {
             let above = other.normal.dot(p - other.from);
             let apart = (above - high).over(other.turn, 0.05);
             other.seams.change(apart, |_, seam| (p - seam.at).dot(seam.border).max(above - seam.behind).min(apart.max(-high + row.tall) + seam.straight))
         });
-        corners.chain(neighbours).fold(Real::new(FAR), Real::min)
+        self.beside_corners(p).chain(neighbours).fold(Real::new(FAR), Real::min)
     }
 }
 

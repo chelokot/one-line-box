@@ -3,6 +3,8 @@
 //! The line is a way around the silhouette and through all channels, with strokes that stand on it.
 //! Two strokes of one row are parallel. Any other two that come too close to each other both get shorter,
 //! and so does a stroke that comes too close to the way. A shorter stroke is a part of the longer one, so nothing else gets closer by that.
+use crate::fill::fill;
+use crate::frame::Bar;
 use crate::hand::Dot;
 use crate::real::{Path, Real, Spot};
 use crate::row::{Row, STROKE};
@@ -17,6 +19,8 @@ pub struct Stroke {
     /// Whether the way goes against the row.
     pub back: bool,
     pub long: Real,
+    /// How long it may get where there is place.
+    pub most: Real,
 }
 
 /// The way as it is walked, with all strokes on it.
@@ -30,8 +34,8 @@ impl Step {
     pub fn zoomed(self, zoom: f64) -> Self {
         match self {
             Step::Go(to) => Step::Go(Spot::ZERO.go(to, zoom)),
-            Step::Stroke(Stroke { row, x, foot, hangs, back, long }) => {
-                Step::Stroke(Stroke { row: row.zoomed(zoom), x: x * zoom, foot: foot * zoom, hangs, back, long: long * zoom })
+            Step::Stroke(Stroke { row, x, foot, hangs, back, long, most }) => {
+                Step::Stroke(Stroke { row: row.zoomed(zoom), x: x * zoom, foot: foot * zoom, hangs, back, long: long * zoom, most: most * zoom })
             }
         }
     }
@@ -126,7 +130,7 @@ struct Stood {
 
 impl Stroke {
     /// Where it is so far from its foot.
-    fn up(&self, far: Real) -> Real {
+    pub fn up(&self, far: Real) -> Real {
         self.foot + if self.hangs { -far } else { far }
     }
 
@@ -211,7 +215,7 @@ fn walk(steps: &[Step]) -> Vec<Side> {
 }
 
 /// The finished line.
-pub fn apart(steps: Vec<Step>) -> Vec<Dot> {
+pub fn apart(steps: Vec<Step>, bars: &[Bar]) -> Vec<Dot> {
     let sides = walk(&steps);
     let all = sides[sides.len() - 1].ways[1];
     let mut long: Vec<Real> = steps.iter().map(|step| if let Step::Stroke(stroke) = step { stroke.long } else { Real::ZERO }).collect();
@@ -228,6 +232,7 @@ pub fn apart(steps: Vec<Step>) -> Vec<Dot> {
             }
         }
     }
+    fill(&steps, &mut long, bars);
     let mut line = Path::new();
     for (step, long) in steps.into_iter().zip(long) {
         match step {

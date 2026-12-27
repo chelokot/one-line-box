@@ -114,6 +114,14 @@ pub const NEXT: f64 = 8.0;
 pub const SHARED: usize = 14;
 pub const TURN: [f64; 2] = [1.43, 6.24];
 
+/// How much place a stroke that grows into an empty place leaves to what is next to it, how far beyond the figure it may be, and how long it is at least.
+pub const GAPS: f64 = 1.9;
+pub const EDGE: f64 = 1.5;
+pub const SEEN: f64 = 4.0;
+/// How much longer than its row it may get, and from where on it is far away from something.
+pub const MORE: f64 = 1.4;
+pub const NEAR: f64 = 12.0;
+
 /// How far the middle of a stroke bows out, and how much its two halves have to lean against each other to turn that around.
 pub const BOW: f64 = 3.2;
 pub const AGAINST: f64 = 0.4;
