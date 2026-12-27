@@ -6,7 +6,7 @@
 //! and a test that looks for places of every kind, goes as close to them as numbers can, and compares both lines.
 use crate::frame::View;
 use crate::hand::Dot;
-use crate::measure::{apart, between, moved, on_all_processors, random, random_view};
+use crate::measure::{apart, between, moved, on_all_processors, random, random_view, seen_apart};
 use crate::outline::{outline, sharp};
 use crate::real::{Fork, TAKEN};
 use std::collections::BTreeMap;
@@ -43,10 +43,10 @@ const ROUNDS: usize = 12;
 const NEARER: f64 = 0.6;
 const TRIES: usize = 10;
 const HALVINGS: usize = 44;
-/// A turn that takes a ten billionth of a second when the box turns once in six seconds, in radians.
-const MOMENT: f64 = 1e-10;
+/// A turn that takes a ten trillionth of a second when the box turns once in six seconds, in radians.
+const MOMENT: f64 = 1e-13;
 /// The most units per degree. A jump by a hundredth of a unit within a [`MOMENT`] would be faster.
-const LIGHTNING: f64 = 1.5e6;
+const LIGHTNING: f64 = 1.5e9;
 
 /// A fork, a view right next to it, and how far the line moves there: before it is made round, and as it is drawn.
 type Found = (View, Fork, [f64; 2]);
@@ -107,11 +107,11 @@ fn fastest(seed: usize) -> (f64, String) {
     let from = random_view(seed + 2_000_000_000);
     let [.., side, _] = random(seed + 3_000_000_000);
     let view = |turn: f64| moved(from, side, turn);
-    let look = |turn: f64| (turn, sharp(&view(turn)));
+    let look = |turn: f64| (turn, decided(&view(turn)).0);
     let away = |one: &[Dot], two: &[Dot]| {
         let corners = if one.len() == two.len() { one.iter().zip(two).map(|(p, q)| between(*p, *q)).fold(0.0, f64::max) } else { f64::MAX };
         // Corners without counterparts are born and die where they change nothing.
-        if corners < 1e-3 { corners } else { corners.min(apart(one, two)) }
+        if corners < 1e-3 { corners } else { corners.min(seen_apart(one, two)) }
     };
     let (mut low, mut high) = (look(0.0), look(TURN / 100.0));
     while high.0 - low.0 > MOMENT {

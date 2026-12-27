@@ -10,6 +10,7 @@ const ZOOM: [f64; 2] = [0.5, 2.5];
 const BOLD: [f64; 2] = [0.5, 1.5];
 const SIDES: [f64; 2] = [100.0, 500.0];
 const OTHER: usize = 1_000_000_000_000;
+const AROUND: usize = 30;
 
 pub fn compose(m: Matrix, n: Matrix) -> Matrix {
     std::array::from_fn(|at| (0..3).map(|k| m[at / 3 * 3 + k] * n[k * 3 + at % 3]).sum())
@@ -67,6 +68,19 @@ impl<'a> Walk<'a> {
         let n = self.ways.partition_point(|&before| before <= way).clamp(1, self.line.len()) - 1;
         mix_dot(self.line[n], self.line[(n + 1) % self.line.len()], (way - self.ways[n]) / (self.ways[n + 1] - self.ways[n]).max(1e-300))
     }
+}
+
+/// How far a place of one line is from the other line at most, or the other way around. It does not matter how one walks along them.
+pub fn seen_apart(one: &[Dot], two: &[Dot]) -> f64 {
+    let most = |one: &[Dot], two: &[Dot]| {
+        let piece = |n: usize| [two[n % two.len()], two[(n + 1) % two.len()]];
+        one.iter().enumerate().fold(0.0, |most: f64, (n, dot)| {
+            // Nearly always it is close to where it has been, and the whole line is not worth a look.
+            let beside = (0..2 * AROUND).map(|k| far(*dot, piece(n + two.len() + k - AROUND)).0);
+            if beside.fold(f64::MAX, f64::min) <= most { most } else { most.max((0..two.len()).map(|n| far(*dot, piece(n)).0).fold(f64::MAX, f64::min)) }
+        })
+    };
+    most(one, two).max(most(two, one))
 }
 
 /// How far from each other two walkers get that walk along two closed lines at the same speed,

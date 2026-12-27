@@ -196,12 +196,16 @@ impl Frame {
         self.axes.map(|[x, y, z]| run.cross(Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) }).abs())
     }
 
+    /// How wide a bar at an edge looks as it lies on each of the two faces there. Its thickness looks as wide as the other one of them.
+    fn bars_at(&self, edge: Edge) -> [Real; 2] {
+        let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
+        others(edge.axis).map(|axis| across[axis] * (self.near(edge) * self.bold * BAR))
+    }
+
     /// How long the strokes of an edge are: up to the far side of its own bars, from their near side or from the silhouette.
     pub fn tall(&self, edge: Edge, kind: Kind) -> Real {
-        let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
-        let [one, two] = others(edge.axis).map(|axis| across[axis]);
-        let size = self.near(edge) * self.bold * BAR;
-        let reach = if kind == Kind::Rim { one.max(two) * 0.5 * size + self.past[edge.axis][edge.v] } else { (one + two) * size };
+        let [one, two] = self.bars_at(edge);
+        let reach = if kind == Kind::Rim { one.max(two) * 0.5 + self.past[edge.axis][edge.v] } else { one + two };
         let tall = reach - self.pen(2.0 * HAIR);
         if kind == Kind::Back { (tall - self.aside(edge)[0].max(0.0)).max(0.0) } else { tall }
     }
@@ -363,6 +367,18 @@ impl Frame {
         let ways = (0..3).flat_map(|axis| others(axis).map(|next| (axis, next)));
         let bends = ways.flat_map(|(axis, next)| [0, 1].map(|side| begins(runs[axis], runs[next], side, wide[axis], wide[next])));
         bends.fold(Real::new(HUB - PLUG), Real::max).min(FARTHEST) + PLUG
+    }
+
+    /// How far from a corner a channel along one of the edges behind there ends while the strokes of the other two go on past it.
+    pub fn passed(&self, v: usize, axis: usize) -> Real {
+        let own = self.opening(Edge { v, axis }, Kind::Back);
+        let bends = others(axis).into_iter().flat_map(|next| {
+            let edge = Edge { v, axis: next };
+            let [one, two] = self.bars_at(edge);
+            let far = self.opening(edge, Kind::Back).map(|wide| wide + one + two);
+            [0, 1].map(|side| begins(self.edge(v, axis).unit(), self.edge(v, next).unit(), side, own, far))
+        });
+        bends.fold(Real::new(HUB), Real::max).min(FARTHEST)
     }
 
     /// Zero when one of the two faces at an edge is seen from its own edge.

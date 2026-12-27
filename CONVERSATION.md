@@ -825,3 +825,11 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** NEVER it is. Two things caused all crossings that were left. Folds, where the line went a few steps ahead and came right back, are now pulled in before the corners get round. Pieces that run into each other push each other away, so that there is always white between them. And at the very end, should two pieces still cross, they change partners and turn away from each other. That makes the line shorter each time, so it has to end, and it only ends when nothing crosses. It even works for any random scribble. 0 of 38,000 boxes cross, with random sliders, usual ones, and all sliders at their ends.
 
 ![Places where the line crossed itself, before and after](images/27-never.png)
+
+> nice!
+
+![Green where a stroke is missing, red where the line closes a gap](images/feedback-gap.png)
+
+**Claude:** all three are fixed. In the green places two strokes wanted the same free spot and blocked each other, so nobody took it. Now the one that carries the zigzag on goes first. In the red place the gap was closed at the wrong end. It has to be closed somewhere, or the figure would fall into two lines, and now that is at the end that hides behind the edge in front. While checking that nothing jumps I found that since the strokes grow into empty places, some of them could shoot out within a tiny part of a degree. Now they grow much more calmly.
+
+![The three places before and after](images/28-gap.png)

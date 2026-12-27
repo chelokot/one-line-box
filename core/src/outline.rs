@@ -451,7 +451,7 @@ impl Pencil {
             steps.extend(hem.between(row, *sure).into_iter().filter_map(|(x, long)| {
                 let foot = row.high();
                 let at = (row.place(x + row.sway(foot), foot) - side.from).dot(run);
-                long.grows(|| Some((at, Step::Stroke(Stroke { row: *row, x, foot, hangs: true, back: true, long, most: foot }))))
+                long.grows(|| Some((at, Step::Stroke(Stroke { row: *row, x, foot, hangs: true, back: true, long, most: (long * QUICK).min(foot) }))))
             }));
         }
         steps.sort_by(|(one, _), (two, _)| one.along(*two));

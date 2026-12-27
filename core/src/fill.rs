@@ -10,7 +10,8 @@ use crate::real::{Real, Spot};
 use crate::row::STROKE;
 use crate::style::*;
 
-/// How often all of them grow. What gives way to one that then stops early gets its place the next time.
+/// Those that hang belong to a row that goes on there, so they grow first and all of them only then.
+/// With every round more it takes less of a turn until a stroke is long, because each one is told by the others.
 const ROUNDS: usize = 2;
 /// How far apart the places are where it is looked for room, which is less than a stroke is wide, and how many of them there are at most.
 const STEP: f64 = 2.4;
@@ -20,7 +21,9 @@ const BUNDLE: usize = 8;
 /// In how many places it is looked at how thin it has to be.
 const LOOKS: usize = 8;
 /// How much room counts, so that a little of it is enough to go on.
-const SHARP: f64 = 4.0;
+const SHARP: f64 = 2.0;
+/// How fast a stroke that is just long enough to be seen gets as long as there is room.
+const BORN: f64 = 2.0;
 
 /// A straight piece of the line, or of a stroke with half of its width.
 #[derive(Clone, Copy)]
@@ -96,11 +99,11 @@ impl Drawn {
     /// How far a place is from what is drawn of it up to some height. While that is nothing it is in nobody's way.
     fn away(&self, high: Real, p: Spot) -> Real {
         let long = self.long.min(high);
-        let part = |([begin, end], strand): &([Real; 2], Strand)| {
-            let share = (long - *begin).over(*end - *begin, 1e-9).ramp();
-            Strand { to: strand.from.mix(strand.to, share), ..*strand }.away(p).max((*begin - long) * NEAR)
-        };
-        self.strands.iter().map(part).fold(Real::new(FAR), Real::min) + (-long + 1.0).max(0.0) * NEAR
+        let (_, least) = self.strands.iter().fold((self.strands[0].1.from, Real::new(FAR)), |(from, least), ([begin, end], strand)| {
+            let to = from.go(strand.to - strand.from, (long - *begin).over(*end - *begin, 1e-9).ramp());
+            (to, least.min(Strand { from, to, ..*strand }.away(p)))
+        });
+        least + (-long + 1.0).max(0.0) * NEAR
     }
 }
 
@@ -191,7 +194,8 @@ pub fn fill(steps: &[Step], long: &mut [Real], bars: &[Bar]) -> Vec<Slim> {
     let nearest = |drawn: &[Drawn], others: &[usize], p: Spot, most: Real, high: &dyn Fn(usize) -> Real| {
         others.iter().fold(most, |most, &m| most.least(1, |_| drawn[m].least_away(p), |_| drawn[m].away(high(m), p)))
     };
-    for _ in 0..ROUNDS {
+    for round in 0..ROUNDS {
+        let growing: Vec<_> = growing.iter().filter(|(n, _)| round > 0 || strokes[*n].2.hangs).collect();
         let now: Vec<Real> = strokes.iter().map(|(at, _, _)| long[*at]).collect();
         let mut drawn = drawn(&now);
         let alone: Vec<Real> = growing.iter().map(|(n, (sides, others))| strokes[*n].2.grown(now[*n], most[*n], bars, sides, |_, p, most| nearest(&drawn, others, p, most, &|m| now[m]))).collect();
@@ -200,7 +204,7 @@ pub fn fill(steps: &[Step], long: &mut [Real], bars: &[Bar]) -> Vec<Slim> {
         }
         for ((n, (sides, others)), alone) in growing.iter().zip(&alone) {
             let together = strokes[*n].2.grown(now[*n], *alone, bars, sides, |high, p, most| nearest(&drawn, others, p, most, &|m| now[m].max(high)));
-            long[strokes[*n].0] = now[*n].max(((together - SEEN) * 6.0).min(together));
+            long[strokes[*n].0] = now[*n].max(((together - SEEN) * BORN).min(together));
         }
     }
     let now: Vec<Real> = strokes.iter().map(|(at, _, _)| long[*at]).collect();

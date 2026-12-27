@@ -432,12 +432,27 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let trunk_blocked = blocked(p, joint.go(out, reach), -out, reach.max(0.0));
     let trunk = grown.min(trunk_blocked.0);
     let rooted = |f: usize| Real::new(1.0) - (seen[f] * (1.0 / (0.6 * THIN))).soft();
+    // One if this end of an edge is nearer to being hidden than the other one.
+    let hides = |v: usize, axis: usize| ((seen[face(v, axis)] - seen[face(v ^ 1 << axis, axis)]) * (1.0 / SHIFT) + 0.5).ramp();
     let branches = [0, 1].map(|n| {
         let axis = across[n];
         let edge = frame.edge(w, axis);
         let (along, long) = (edge.unit(), edge.norm());
-        let near = frame.hub(w | 1 << axis, Kind::Back) - PLUG / 2.0;
-        let half_way = if w >> axis & 1 == 0 { long - near } else { near };
+        // It is closed at the end that is nearer to being hidden, and that changes while they are equally near.
+        // Where the other two edges run nearly straight on and are not closed too, it leaves place for the strokes that go on past it,
+        // and does not begin on their other side. For each end this is where it begins, and where it ends when it comes from the other one.
+        let ends = [w, w ^ 1 << axis].map(|v| {
+            let others = others(axis);
+            let straight = (-frame.edge(v, others[0]).unit().dot(frame.edge(v, others[1]).unit()) * 5.0 - 3.75).ramp();
+            let alone = others.into_iter().fold(straight, |alone, next| alone.min(-rooted(2 * next).min(rooted(2 * next + 1)) * hides(v, next) + 1.0));
+            let close = frame.hub(v, Kind::Back) - PLUG / 2.0;
+            let far = frame.passed(v, axis) + PASSED;
+            [close.mix(-PLUG, alone), close.mix(far - PLUG, alone)]
+        });
+        let share = hides(w ^ 1 << axis, axis);
+        let [near, far] = [0, 1].map(|side| ends[0][side].mix(ends[1][side], share));
+        let on_the_way = (share.min(-share + 1.0) * 4.0).ramp();
+        let half_way = ends[0][0].mix(long - ends[1][1], share) + (far - near) * on_the_way * 0.5;
         let cut = Real::new(-PLUG).mix((long + PLUG).mix(half_way, rooted(face(w ^ 1 << axis, axis))), rooted(face(w, axis)));
         let sound = deep[1 - n].min(-seen[face(w, p)]);
         let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, false) - PLUG) - (joint - at[w]).dot(along);
