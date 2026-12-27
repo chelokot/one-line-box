@@ -41,7 +41,7 @@ impl Row {
         let foot = p.go(run, -p.dot(run));
         let leans = frame.leans(foot, run, normal, kind, edge, along);
         let [low, high] = leans.map(|lean| Spot { x: Real::new(1.0), y: lean * 0.85 }.norm());
-        let tall = Real::new(frame.tall(kind)) * Real::new(1.0).mix(frame.near(edge), along);
+        let tall = Real::new(TURNED * frame.bold).mix(frame.tall(edge, kind), along);
         let knee = tall * KNEE + if kind == Kind::Rim { 0.0 } else { WIDE };
         // It bows to where its two halves already lead. Where they lead nowhere it bows as well, so no stroke is ever straight.
         // The more they lean against each other, the less it has to bow on its own. That is only seen if the knee is not close to an end.

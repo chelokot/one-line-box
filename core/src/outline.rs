@@ -453,7 +453,7 @@ impl Pencil {
         let counts = |stem: &Stem| if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way)) } else { stem.sure };
         let in_the_way: Weighted<&Stem> = self.stems.iter().map(|stem| (stem, counts(stem))).collect();
         let hangs: Weighted<&Stem> = self.hangs.iter().filter(|_| kind != Kind::Back).map(|stem| (stem, counts(stem))).collect();
-        let (tall, parts) = if kind != Kind::Back { (Real::new(LONG), 36) } else { (row.tall, 8) };
+        let (tall, parts) = (row.tall, 12);
         let limits = (kind == Kind::Rim).then(|| self.limits(&row, rim));
         // On a short side there are too few strokes to move them.
         let whole = (side.to - side.from).norm();
@@ -501,7 +501,7 @@ impl Pencil {
                     let p = place(high);
                     let least = match &limits {
                         Some(limits) => limits.room(&row, p, high),
-                        None => self.rims.iter().map(|other| other.normal.dot(p - other.from)).fold(Real::new(FAR), Real::min) - taken(high, Real::new(self.frame.tall(Kind::Rim)), Real::new(1.0)),
+                        None => self.rims.iter().map(|other| other.normal.dot(p - other.from) - taken(high, other.tall, Real::new(1.0))).fold(Real::new(FAR), Real::min),
                     };
                     least - slack
                 });
@@ -543,7 +543,7 @@ impl Pencil {
                 let seam = Seam {
                     at: joint.at,
                     border: middle.mix(if wins { rim.normal } else { -row.normal }, turn).unit(),
-                    behind: if wins { Real::new(FAR) } else { (-turn + 0.4).max(0.0) * (2.0 * AWAY) + self.frame.tall(Kind::Rim) },
+                    behind: if wins { Real::new(FAR) } else { (-turn + 0.4).max(0.0) * (2.0 * AWAY) + rim.tall },
                     // What is longer than the strokes are without need stays on its own side, but only where there is a bend.
                     straight: (Real::new(1.0) - (bend * 5.0).ramp()) * LONG,
                 };

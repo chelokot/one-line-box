@@ -175,9 +175,12 @@ impl Frame {
         self.axes.map(|[x, y, z]| run.cross(Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) }).abs())
     }
 
-    /// How long the strokes of a row are if it is as far away as the middle of the box.
-    pub fn tall(&self, kind: Kind) -> f64 {
-        TALL[kind as usize] * self.bold
+    /// How long the strokes of an edge are: up to the far side of its own bars, from their near side or from the silhouette.
+    pub fn tall(&self, edge: Edge, kind: Kind) -> Real {
+        let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
+        let [one, two] = others(edge.axis).map(|axis| across[axis]);
+        let bars = if kind == Kind::Rim { one.max(two) + (one + two) * 0.5 } else { one + two };
+        bars * self.near(edge) * (TALL[kind as usize] * self.bold) - self.pen(2.0 * HAIR)
     }
 
     /// The number of the last stroke that a row can have, however the box is turned.
@@ -419,7 +422,7 @@ impl Frame {
             let (v, end, axis) = chain[n];
             let (from, to) = (corner(n), corner((n + 1) % count));
             let run = (to - from).unit();
-            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), edge: (self.at[v], runs[n].left()), from, to, run, normal: run.left() }
+            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), edge: (self.at[v], runs[n].left()), from, to, run, normal: run.left(), tall: self.tall(Edge { v, axis }, Kind::Rim) }
         };
         (0..count).map(rim).collect()
     }
@@ -437,6 +440,7 @@ pub struct Rim {
     pub to: Spot,
     pub run: Spot,
     pub normal: Spot,
+    pub tall: Real,
 }
 
 /// How far along one way its wall begins, where the wall of the next way ends. Both ways start at the same place.

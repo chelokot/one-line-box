@@ -3,8 +3,9 @@ pub const CAMERA: f64 = 705.0;
 
 /// From one stroke of a row to the next.
 pub const PITCH: f64 = 8.85;
-/// How long the strokes are in front, on the silhouette and behind.
-pub const TALL: [f64; 3] = [15.0, 17.46, 17.87];
+/// How long the strokes are in front, on the silhouette and behind, for a unit of how wide their bars look, and where a way turns from one edge to another.
+pub const TALL: [f64; 3] = [14.7, 14.7, 14.7];
+pub const TURNED: f64 = 16.0;
 /// Where a stroke bends, as a part of its length.
 pub const KNEE: f64 = 0.58;
 /// How much each half of a stroke leans with the edges that it follows, in front, on the silhouette and behind.
