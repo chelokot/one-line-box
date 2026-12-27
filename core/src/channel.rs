@@ -388,7 +388,8 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         (far * steep).over(steep * steep, 0.09) * (steep.abs() * 4.0 - 1.0).ramp()
     });
     let (normal, far) = beyond(p);
-    let joint = at[w].go(normal, far);
+    let follows = (glide(deep[0]) * glide(deep[1]) * 4.0 - 3.0).ramp();
+    let joint = at[w].go(normal, far * follows);
     let joint = joint.go(out, (moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0)).min(exit(rims, joint, out, false) * 0.5));
     let wide = |edge: Edge| {
         let off = frame.edge(edge.v, edge.axis).unit().left().dot(joint - at[w]);
@@ -448,7 +449,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let cap = capped(trunk_blocked, grown.min(reach + 12.0));
     let alone = (branches[0].long.max(branches[1].long) * (-1.0 / 12.0)).ramp();
     let along = glide(deep[0]) * glide(deep[1]);
-    let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), wide: wide(Edge { v: u, axis: p }).map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
+    let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), wide: wide(Edge { v: u, axis: p }).map(|wide| Real::new(NARROW).mix(wide, follows)), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
     let tree = Tree { kind: Kind::Back, joint, out, reach, short: reach - trunk, half: Real::ZERO, sure: Real::ZERO, slid: Real::ZERO, trunk: way, slant: [Real::ZERO; 2], branches };
     let long = tree.long(far);
     tree.grow(long)

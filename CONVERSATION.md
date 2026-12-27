@@ -770,3 +770,12 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** both are there with room to spare. Over random angles the median fit went from 80.7% to 86.0%, the weakest 5% from 72.3% to 81.1%, and the worst of 4,000 angles is 77.6%. What did most of it is that the line now obeys perspective: near sides get longer strokes and wider channels, and the outline follows the outer side of the figure. A search over the shape numbers did the rest, and the comb of far too long strokes is gone.
 
 ![Three angles before and after](images/20-fit.png)
+
+> Good progress.
+> I do not like the concept of two edges that are "near" in the projection to be represented by the combined zigzags. just let one that is overlayed to have smaller and smaller zigzags up to the line
+
+![The two edges drawn as one](images/feedback-combined.png)
+
+**Claude:** done, everywhere and not only there. Every edge now draws only its own zigzag. The one that slides behind another gets smaller and smaller until it is a plain line. Long far edges that used to hide behind a front row now have a row of their own.
+
+![Before and after](images/21-own-rows.png)
