@@ -819,3 +819,9 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** the middle of the box was still empty where an edge behind passes a front row very close to its own end. The front row stopped there to let it through, although nothing could get through. Now the row simply goes on. The two angles that still crossed themselves are fixed too, but two new ones out of 5,000 appeared. With random sliders 8 of 1,500 cross instead of 19.
 
 ![The middle before and after](images/26-middle.png)
+
+> Yeah continue improving I want crossing never with any sliders
+
+**Claude:** NEVER it is. Two things caused all crossings that were left. Folds, where the line went a few steps ahead and came right back, are now pulled in before the corners get round. Pieces that run into each other push each other away, so that there is always white between them. And at the very end, should two pieces still cross, they change partners and turn away from each other. That makes the line shorter each time, so it has to end, and it only ends when nothing crosses. It even works for any random scribble. 0 of 38,000 boxes cross, with random sliders, usual ones, and all sliders at their ends.
+
+![Places where the line crossed itself, before and after](images/27-never.png)

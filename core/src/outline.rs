@@ -1,19 +1,21 @@
 //! The line itself: once around the silhouette, and in and out of every channel on the way.
 use crate::apart::{Step, Stroke, apart};
 use crate::channel::{Branch, Cap, Stem, Tree, Way, back_tree, exit, free, front_tree, fronts};
+use crate::fold::unfolded;
 use crate::frame::{Bar, Edge, Frame, Rim, View, begins, face, late};
 use crate::hand::{Dot, drawn};
 use crate::real::{Real, Spot, Weighted};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
 use crate::style::*;
+use crate::untie::clear;
 
 /// One closed line that shows the box as the eye sees it. The middle of the page is at zero.
 pub fn outline(view: &View) -> Vec<Dot> {
-    drawn(&rounded(&sharp(view), ROUND))
+    clear(drawn(&rounded(&unfolded(sharp(view)), ROUND)))
 }
 
-/// The same line before its corners are made round.
+/// The same line before its folds are pulled in and its corners are made round.
 pub fn sharp(view: &View) -> Vec<Dot> {
     let (way, bars) = way(view);
     let bars: Vec<Bar> = bars.into_iter().map(|bar| bar.zoomed(view.zoom)).collect();

@@ -4,15 +4,20 @@
 mod apart;
 mod channel;
 mod fill;
+mod fold;
 mod frame;
 mod hand;
+mod near;
 mod outline;
 mod real;
 mod round;
 mod row;
 mod style;
+mod untie;
 mod vector;
 
+#[cfg(test)]
+mod crossings;
 #[cfg(test)]
 mod measure;
 #[cfg(test)]

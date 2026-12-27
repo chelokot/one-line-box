@@ -7,7 +7,7 @@
 use crate::frame::View;
 use crate::hand::Dot;
 use crate::measure::{apart, between, moved, on_all_processors, random, random_view};
-use crate::outline::sharp;
+use crate::outline::{outline, sharp};
 use crate::real::{Fork, TAKEN};
 use std::collections::BTreeMap;
 
@@ -33,6 +33,8 @@ const FORKS: [Fork; 8] = [
 
 /// How many forks are looked for, unless the variable `COUNT` says otherwise.
 const COUNT: usize = 3000;
+/// How far a line that is drawn may lie from the exact one, because its curves are made of short straight pieces. The pen is more than ten times as wide.
+const SEEN: f64 = 0.1;
 /// How far the box turns at most between the two views of a pair, in radians.
 const TURN: f64 = 0.5;
 /// How many forks it visits on the way to a place where two of them meet, how much shorter every turn is than the one before,
@@ -46,6 +48,9 @@ const MOMENT: f64 = 1e-10;
 /// The most units per degree. A jump by a hundredth of a unit within a [`MOMENT`] would be faster.
 const LIGHTNING: f64 = 1.5e6;
 
+/// A fork, a view right next to it, and how far the line moves there: before it is made round, and as it is drawn.
+type Found = (View, Fork, [f64; 2]);
+
 fn decided(view: &View) -> (Vec<Dot>, Vec<(Fork, usize)>) {
     TAKEN.take();
     let line = sharp(view);
@@ -54,7 +59,7 @@ fn decided(view: &View) -> (Vec<Dot>, Vec<(Fork, usize)>) {
 
 /// Looks for a place where forks of two kinds meet: from one to the other and back, with smaller and smaller turns.
 /// The rarest jumps are there, where one fork is right only as long as the other one is far.
-fn at_forks(seed: usize) -> Vec<(View, Fork, f64)> {
+fn at_forks(seed: usize) -> Vec<Found> {
     let only = std::env::var("FORK").unwrap_or_default();
     let forks: Vec<Fork> = FORKS.into_iter().filter(|fork| format!("{fork:?}").starts_with(&only)).collect();
     let pair = [seed, seed / forks.len()].map(|n| forks[n % forks.len()]);
@@ -71,7 +76,7 @@ fn at_forks(seed: usize) -> Vec<(View, Fork, f64)> {
 }
 
 /// Turns the box a bit, finds a place in between where a decision of one kind changes, and compares the lines on both sides.
-fn at_a_fork(from: View, wanted: Fork, most: f64, seed: usize) -> Option<(View, Fork, f64)> {
+fn at_a_fork(from: View, wanted: Fork, most: f64, seed: usize) -> Option<Found> {
     let [.., far, side] = random(seed);
     let view = |turn: f64| moved(from, side, turn);
     let is_same = |one: &[(Fork, usize)], two: &[(Fork, usize)]| {
@@ -93,7 +98,7 @@ fn at_a_fork(from: View, wanted: Fork, most: f64, seed: usize) -> Option<(View, 
         }
     }
     let fork = before.1.iter().zip(&after.1).find(|(one, two)| one != two).unwrap().0.0;
-    Some((view(low), fork, apart(&before.0, &after.0)))
+    Some((view(low), fork, [apart(&before.0, &after.0), apart(&outline(&view(low)), &outline(&view(high)))]))
 }
 
 /// Looks for the place on a short turn where the line moves fastest, always in the half where it moves more.
@@ -134,16 +139,16 @@ fn nothing_moves_like_lightning() {
 #[test]
 fn both_ways_draw_the_same_line_where_they_part() {
     let count = std::env::var("COUNT").map_or(COUNT, |count| count.parse().unwrap());
-    let mut worst: BTreeMap<Fork, (usize, f64, View)> = BTreeMap::new();
-    for (at, fork, jump) in on_all_processors(count / ROUNDS, at_forks).into_iter().flatten() {
-        let entry = worst.entry(fork).or_insert((0, 0.0, at));
+    let mut worst: BTreeMap<Fork, (usize, [(f64, View); 2])> = BTreeMap::new();
+    for (at, fork, jumps) in on_all_processors(count / ROUNDS, at_forks).into_iter().flatten() {
+        let entry = worst.entry(fork).or_insert((0, [(0.0, at); 2]));
         entry.0 += 1;
-        if jump > entry.1 {
-            (entry.1, entry.2) = (jump, at);
+        for (most, jump) in entry.1.iter_mut().zip(jumps).filter(|(most, jump)| jump > &most.0) {
+            *most = (jump, at);
         }
     }
-    for (fork, (count, jump, at)) in &worst {
-        println!("{fork:?}: met {count} times, the line moved by {jump:.9} at most, at {at:?}");
+    for (fork, (count, [(jump, at), (seen, place)])) in &worst {
+        println!("{fork:?}: met {count} times, the line moved by {jump:.9} at most, at {at:?}, and as it is drawn by {seen:.9}, at {place:?}");
     }
-    assert!(worst.values().all(|(_, jump, _)| *jump < 1e-5));
+    assert!(worst.values().all(|(_, [(jump, _), (seen, _)])| *jump < 1e-5 && *seen < SEEN));
 }
