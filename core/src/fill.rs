@@ -69,7 +69,7 @@ impl Drawn {
             let share = (long - *begin).over(*end - *begin, 1e-9).ramp();
             Strand { to: strand.from.mix(strand.to, share), ..*strand }.away(p).max((*begin - long) * NEAR)
         };
-        self.strands.iter().map(part).fold(Real::new(FAR), Real::min) + (-long * (1.0 / FREE) + 1.0).max(0.0) * NEAR
+        self.strands.iter().map(part).fold(Real::new(FAR), Real::min) + (-long + 1.0).max(0.0) * NEAR
     }
 }
 
@@ -166,7 +166,7 @@ pub fn fill(steps: &[Step], long: &mut [Real], bars: &[Bar]) -> Vec<Slim> {
         }
         for ((n, (sides, others)), alone) in growing.iter().zip(&alone) {
             let together = strokes[*n].2.grown(now[*n], *alone, bars, sides, |high, p| nearest(&drawn, others, p, &|m| now[m].max(high)));
-            long[strokes[*n].0] = now[*n].max(((together - SEEN) * 3.0).min(together));
+            long[strokes[*n].0] = now[*n].max(((together - SEEN) * 6.0).min(together));
         }
     }
     let now: Vec<Real> = strokes.iter().map(|(at, _, _)| long[*at]).collect();

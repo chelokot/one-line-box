@@ -221,27 +221,38 @@ impl Pencil {
         // Next to the outside there is no room for a trunk, and the walls of the branches go on to the outside.
         let slid = (one.long.max(two.long) * (1.0 / EASE)).ramp() * ((-reach + 24.0) * (1.0 / 12.0)).ramp().max(tree.slid);
         let opens = |first: &Branch, second: &Branch| {
-            let toward = |out: Spot, branch: &Branch| out.mix(-branch.along, slid * (branch.long * (1.0 / EASE)).soft());
-            toward(toward(out, second), first).unit()
+            // While there is another branch, one that turns aside would lead across it.
+            let toward = |way: Spot, branch: &Branch, other: &Branch| {
+                let [own, others] = [branch, other].map(|branch| (branch.long * (1.0 / EASE)).soft());
+                way.mix(-branch.along, slid * own * Real::new(1.0).mix((-out.dot(branch.along) * 2.0).ramp(), others))
+            };
+            toward(toward(out, second, first), first, second).unit()
         };
         let (out_s, out_e) = (opens(&one, &two), opens(&two, &one));
         let lip = half.min(self.frame.pen(LIP));
         // The silhouette is cut straight across the channel, a bit wider than the channel.
-        let lips = |p: Spot, out: Spot, aside: Spot| {
-            let beside = p.go(aside, lip);
-            let [own, next] = [p, beside].map(|p| exit(&self.rims, p, out, false));
-            (own.min(next), beside.go(out, next), self.before(opening, beside, out))
+        let far = |p: Spot, along: Spot| exit(&self.rims, p, along, false);
+        let lips = |p: Spot, out: Spot, aside: Spot, wall: Spot| {
+            let long = far(p, out).min(far(p.go(aside, lip), out));
+            // Where the trunk would end outside already, the wall of the branch only begins where it comes into the box.
+            let inside = p.go(wall, (-far(p, -wall)).min(-long * STEEP).max(0.0));
+            let moved = inside.go(out, far(inside, out).min(0.0)) - p;
+            let lip_at = p.go(out, long.max(0.0)).go(moved, 1.0);
+            let beside = lip_at.go(aside, lip);
+            (long, moved, lip_at, beside.go(out, far(beside, out)), self.before(opening, beside, out))
         };
-        let [open_s, open_e] = [s[0].mix(s[1], slid), e[1].mix(e[0], slid)];
-        let (far_s, begin, before) = lips(open_s, out_s, -out_s.left());
-        let (far_e, end, before_end) = lips(open_e, out_e, out_e.left());
-        let (s_out, e_out) = (open_s.go(out_s, far_s), open_e.go(out_e, far_e));
-        let pull = |p: Spot, far: Real, slant: Real| p.go(out, (short - slant).min(far).max(far.min(0.0)));
+        // There is no trunk either on a side where its wall would end outside.
+        let [slid_s, slid_e] = [(s[0], out_s), (e[1], out_e)].map(|(p, out)| slid.max((-far(p, out) * 0.25).ramp()));
+        let [open_s, open_e] = [s[0].mix(s[1], slid_s), e[1].mix(e[0], slid_e)];
+        let wall = |[(one, a), (two, b)]: [(Spot, Real); 2]| (-out).mix(two, b).mix(one, a).unit();
+        let (far_s, moved_s, s_out, begin, before) = lips(open_s, out_s, -out_s.left(), wall([(one.along, a), (two.along, b)]));
+        let (far_e, moved_e, e_out, end, before_end) = lips(open_e, out_e, out_e.left(), wall([(two.along, b), (one.along, a)]));
+        let pull = |p: Spot, far: Real, slant: Real, moved: Spot| p.go(out, (short - slant).min(far).max(0.0)).go(moved, 1.0);
         // The wall of a branch begins on its own line.
         let back = |p: Spot, wall: Spot, along: Spot, share: Real| p.mix(wall.go(along, (p - wall).dot(along)), share);
-        let [ends_s, ends_e] = [s.map(|s| pull(s, far_s, tree.slant[0]).mix(s_out, slid)), e.map(|e| pull(e, far_e, tree.slant[1]).mix(e_out, slid))];
-        let s = [ends_s[0], back(back(ends_s[1], s[1], two.along, b), s[1], one.along, a)];
-        let e = [back(back(ends_e[0], e[0], one.along, a), e[0], two.along, b), ends_e[1]];
+        let [ends_s, ends_e] = [s.map(|s| pull(s, far_s, tree.slant[0], moved_s).mix(s_out, slid_s)), e.map(|e| pull(e, far_e, tree.slant[1], moved_e).mix(e_out, slid_e))];
+        let s = [ends_s[0], back(back(ends_s[1], s[1], two.along, b * (-a + 1.0)), s[1], one.along, a)];
+        let e = [back(back(ends_e[0], e[0], one.along, a * (-b + 1.0)), e[0], two.along, b), ends_e[1]];
         let base = tree.tip();
         self.stems[trunk].slant = [(s[0], 0), (e[1], 1)].map(|(p, side)| ((p - self.stems[trunk].from).dot(self.stems[trunk].run) - self.stems[trunk].long).max(tree.slant[side].min(0.0)));
         // Without branches the trunk ends here, and otherwise it does not reach any further.
@@ -251,7 +262,7 @@ impl Pencil {
         let ending = self.sew(ending, tree, -out, tree.trunk);
         // Between the branches. One of them alone takes all of the way from `s` to `e`.
         let [is_one, is_two] = [one, two].map(|branch| branch.long.max(0.0));
-        let m = corner(first_way, second_way).map(|corner| s[1].mix(e[0], is_one.over(is_one + is_two, 1e-9)).mix(corner, a * b));
+        let m = corner(first_way, second_way).map(|corner| s[1].mix(e[0], is_one.over(is_one + is_two, 1e-9)).mix(corner, (is_one.min(is_two) * (1.0 / 6.0)).soft()));
         let inward = |from: Spot, to: Spot, ends: [Real; 2], way: Way| Side { from, to, ends, grows: Grows::Channel(tree.kind, Way { wide: tree.wide(way), ..way }) };
         let outward = |from: Spot, to: Spot, [begin, end]: [Real; 2], way: Way| inward(from, to, [end, begin], Way { edge: way.edge.back(), wide: [way.wide[1], way.wide[0]], ..way });
         let bare = |from: Spot, to: Spot| Side { from, to, ends: [Real::ZERO; 2], grows: Grows::Nothing };
