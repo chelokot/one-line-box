@@ -77,6 +77,8 @@ pub const FLAT: f64 = 1.0;
 /// Over how much of their length two edges have to be beside each other for that.
 pub const PASSES: f64 = 4.0;
 pub const WHOLE: f64 = 30.0;
+/// How much of its strokes an edge in front keeps there at least.
+pub const CROWD: f64 = 0.7;
 /// How long before a channel opens the strokes begin to make room for it.
 pub const ROOM: f64 = 34.26;
 pub const EASE: f64 = 9.67;
