@@ -764,3 +764,9 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** all four are there. His box is longer and flatter than ours was and is seen from much closer, so the page now starts with his three lengths, his angle and his distance.
 
 ![The first frame](images/19-start.png)
+
+> okay good. no need for big checks, proofs etc for now. iterating fast, and extending methods and ideas we were working on with our initial angle. let's bring p50 to at least 85% and p5 to at least 75% for now
+
+**Claude:** both are there with room to spare. Over random angles the median fit went from 80.7% to 86.0%, the weakest 5% from 72.3% to 81.1%, and the worst of 4,000 angles is 77.6%. What did most of it is that the line now obeys perspective: near sides get longer strokes and wider channels, and the outline follows the outer side of the figure. A search over the shape numbers did the rest, and the comb of far too long strokes is gone.
+
+![Three angles before and after](images/20-fit.png)
