@@ -63,9 +63,12 @@ impl Row {
         Row { foot: Spot::ZERO.go(foot, zoom), base: base * zoom, knee: knee * zoom, bow: bow * zoom, pitch: pitch * zoom, tall: tall * zoom, fine: fine * zoom, ..self }
     }
 
-    /// The same row where there is little room, so its strokes bow less.
-    pub fn calm(self) -> Self {
-        Row { bow: self.bow * CALM, ..self }
+    /// The same row inside of a channel that leads along another way. Its strokes run along with the channel and bow less.
+    pub fn inside(self, along: Spot) -> Self {
+        let steep = along.dot(self.normal);
+        let lean = (along.dot(self.run) * steep).over(steep * steep, 0.09);
+        let pitch = Spot { x: Real::new(1.0), y: lean }.norm() * self.pen(PITCH);
+        Row { leans: [lean; 2], bow: self.bow * CALM, pitch, ..self }
     }
 
     /// Which of its strokes the way from `p` along another direction meets at some height.

@@ -779,3 +779,11 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** done, everywhere and not only there. Every edge now draws only its own zigzag. The one that slides behind another gets smaller and smaller until it is a plain line. Long far edges that used to hide behind a front row now have a row of their own.
 
 ![Before and after](images/21-own-rows.png)
+
+> what's up with the intersections? I thought we increased the % high enough? apaprently not?
+
+![A messy intersection](images/feedback-crossing-3.png)
+
+**Claude:** the percentage was high, but it looks at the whole picture, and intersections are only 6% of the figure. Measured on their own they were seven times emptier than the rest. Edges that cross at a slant were the problem: the strokes of the front row lean less than the edge behind it, so some of them had nothing to hang from, and others ran into each other and vanished. Now the line goes on along the front row up to the last stroke that needs it, and the strokes inside of the front channel run along with it.
+
+![Both intersections before and after](images/22-crossings.png)

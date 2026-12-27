@@ -1,5 +1,5 @@
 use crate::real::{Real, Spot};
-use crate::row::{Kind, Row};
+use crate::row::Kind;
 use crate::style::*;
 use crate::vector::Matrix;
 
@@ -442,18 +442,14 @@ impl Frame {
         if v == low { closed } else { closed.from_other_end(long) }
     }
 
-    /// The closing leans with the edge behind, so that on both walls it lies below the end of the channel there.
+    /// The closing leans with the edge behind, so its two ends lie on one line with the walls of the channel there.
     fn slant_near(&self, v: usize, axis: usize, crossing: &Crossing) -> [Real; 2] {
         let run = self.edge(v, axis).unit();
         let edge = Edge { v, axis };
         [(1.0, run, edge), (-1.0, -run, edge.back())].map(|(side, run, edge)| {
             let wide = self.wide(edge, Kind::Front)[0];
-            let row = Row::new(self, self.at[v].go(run.left(), wide), run, Kind::Front, edge, Real::new(1.0), wide);
-            let fall = crossing.along.dot(row.normal);
-            let steep = (crossing.along.dot(run) * fall).over(fall * fall, 0.09);
-            // The strokes of the row lean another way, but a small difference does not matter.
-            let more = steep * row.high() - row.sway(row.high());
-            ((steep * wide + more - more.clamp(-self.pen(SLIGHT), self.pen(SLIGHT))) * side).clamp(-SLANT, SLANT)
+            let fall = crossing.along.dot(run.left());
+            ((crossing.along.dot(run) * fall).over(fall * fall, 0.09) * wide * side).clamp(-SLANT, SLANT)
         })
     }
 

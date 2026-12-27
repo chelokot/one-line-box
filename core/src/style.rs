@@ -49,10 +49,10 @@ pub const OVER: f64 = 3.2;
 pub const BESIDE: f64 = 10.63;
 /// From a stroke that hangs to the other side of its row.
 pub const TIP: f64 = 6.04;
+/// How far before its end a channel behind turns aside to follow the row in front.
+pub const SLIT: f64 = 4.6;
 /// How far a closing may lean.
-pub const SLANT: f64 = 11.46;
-/// How far aside a closing may be from where the strokes of the row lead.
-pub const SLIGHT: f64 = 3.0;
+pub const SLANT: f64 = 60.0;
 
 /// How much longer a stroke gets when it has one more unit of room.
 pub const STEEP: f64 = 8.0;
