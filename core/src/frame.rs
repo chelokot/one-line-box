@@ -179,8 +179,9 @@ impl Frame {
     pub fn tall(&self, edge: Edge, kind: Kind) -> Real {
         let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
         let [one, two] = others(edge.axis).map(|axis| across[axis]);
-        let bars = if kind == Kind::Rim { one.max(two) + (one + two) * 0.5 } else { one + two };
-        let tall = bars * self.near(edge) * (TALL[kind as usize] * self.bold) - self.pen(2.0 * HAIR);
+        let size = self.near(edge) * self.bold * BAR;
+        let reach = if kind == Kind::Rim { one.max(two) * 0.5 * size + self.past(edge) } else { (one + two) * size };
+        let tall = reach - self.pen(2.0 * HAIR);
         if kind == Kind::Back { (tall - self.aside(edge).max(0.0)).max(0.0) } else { tall }
     }
 
@@ -207,6 +208,17 @@ impl Frame {
             }
         }
         aside
+    }
+
+    /// How far the bars reach that begin at an edge of the silhouette. Over a thin face that is up to the far side of the bars of the next edge.
+    fn past(&self, edge: Edge) -> Real {
+        let inner = |edge: Edge, outer: usize| if edge.left() == outer { self.top(edge.back()) } else { self.top(edge) };
+        let [j, k] = others(edge.axis);
+        [(j, k), (k, j)].into_iter().map(|(thin, to)| {
+            let (f, next) = (face(edge.v, thin), Edge { v: edge.v ^ 1 << to, ..edge });
+            let own = self.top(edge).max(self.top(edge.back()));
+            own.max((self.seen[f] + inner(next, f)) * ((self.seen[f] - THIN) * (-1.0 / THIN) + 1.0).ramp())
+        }).fold(Real::ZERO, Real::max)
     }
 
     /// How far the bars of an edge in front reach to its left.
