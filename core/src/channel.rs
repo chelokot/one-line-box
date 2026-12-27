@@ -370,19 +370,26 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     }
     let half = frame.widest(w, Kind::Back);
     let (least, most) = (deep[0].min(deep[1]), deep[0].max(deep[1]));
-    let left = |edge: Edge| (frame.tall(edge, Kind::Back).min(frame.tall(edge.back(), Kind::Back)) - frame.pen(FLAT)) * GROW;
-    let grown = ((least - SUNK).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW).min(left(Edge { v: w, axis: p }));
+    let spare = |edge: Edge| frame.tall(edge, Kind::Back).min(frame.tall(edge.back(), Kind::Back)) - frame.pen(FLAT);
+    let grown = ((least - SUNK).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW).min(spare(Edge { v: w, axis: p }) * GROW);
     (grown + ROOM).grows(|| Some(()))?;
     let glide = |deep: Real| (deep * (1.0 / SUNK)).soft();
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
-    // The corner goes along with the edges that step aside.
+    // The corner goes along with the channels that step aside, but it stays between their walls and in the box.
+    let beyond = |axis: usize| {
+        let edge = Edge { v: w, axis };
+        let [wide_left, wide_right] = frame.wide(edge, Kind::Back);
+        (frame.edge(w, axis).unit().left(), (wide_left.min(0.0) - wide_right.min(0.0)) * (spare(edge) * (GROW / ROOM) + 1.0).ramp())
+    };
     let moved = across.map(|axis| {
-        let steep = frame.edge(w, axis).unit().left().dot(out);
-        let [left, right] = frame.aside(Edge { v: w, axis });
-        ((left - right) * 0.5 * steep).over(steep * steep, 0.09)
+        let (normal, far) = beyond(axis);
+        let steep = normal.dot(out);
+        (far * steep).over(steep * steep, 0.09) * (steep.abs() * 4.0 - 1.0).ramp()
     });
-    let joint = at[w].go(out, moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0));
+    let (normal, far) = beyond(p);
+    let joint = at[w].go(normal, far);
+    let joint = joint.go(out, (moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0)).min(exit(rims, joint, out, false)));
     let wide = |edge: Edge| {
         let off = frame.edge(edge.v, edge.axis).unit().left().dot(joint - at[w]);
         let [left, right] = frame.wide(edge, Kind::Back);
@@ -394,7 +401,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         let edge = Edge { v: w, axis: stem.edge.axis };
         let [left, right] = wide(edge);
         let is_left = (frame.edge(w, edge.axis).unit().cross(stem.from - joint) * (1.0 / WIDE) + 0.5).ramp();
-        stem.away(joint) - right.mix(left, is_left) - stem.tall(joint) * CROWD
+        (stem.away(joint) - right.mix(left, is_left) - stem.tall(joint) * CROWD).min(spare(edge))
     };
     // Beside a channel in front there has to be less room than where it is in the way.
     let front = |along: Spot, stem: &Stem| half + stem.tallest().mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
@@ -413,7 +420,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
                 // It comes to the corner on this side of the edge, and there its branch goes on beside it.
                 let [here, there] = [joint, from].map(|at| stem.run.cross(at - stem.from));
                 let is_same = (here.min(there).max((-here).min(-there)) * (1.0 / WIDE)).ramp();
-                far.max(long + (clear(stem) * STEEP).min(AWAY) - (Real::new(1.0) - is_same) * (2.0 * FAR))
+                far.max(long + (clear(stem) * GROW).min(AWAY) - (Real::new(1.0) - is_same) * (2.0 * FAR))
             };
             (far, Cap { edge: stem.edge, sure: stem.sure })
         });
@@ -433,7 +440,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         let cut = Real::new(-PLUG).mix((long + PLUG).mix(half_way, rooted(face(w ^ 1 << axis, axis))), rooted(face(w, axis)));
         let sound = deep[1 - n].min(-seen[face(w, p)]);
         let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, false) - PLUG) - (joint - at[w]).dot(along);
-        let rest = closed.min((sound - DEEP) * GROW).min(left(Edge { v: w, axis })).min((trunk - reach) * STEEP);
+        let rest = closed.min((sound - DEEP) * GROW).min(spare(Edge { v: w, axis }) * GROW).min((trunk - reach) * STEEP);
         let blocked = blocked(axis, joint, along, long);
         let way = Way { edge: Edge { v: w, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: wide(Edge { v: w, axis }), cap: Some(capped(blocked, rest)) };
         Branch { along, long: rest.min(blocked.0), closed: closed.min(blocked.0), slant: [Real::ZERO; 2], way }
