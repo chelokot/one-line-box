@@ -1,3 +1,4 @@
+use crate::fill::Slim;
 use crate::frame::{Edge, Frame};
 use crate::hand::{Look, look};
 use crate::real::{Real, Spot};
@@ -160,7 +161,7 @@ impl Row {
     ///
     /// No two strokes are the same, but one that is born does not differ from its place on the row yet.
     /// One that `hangs` stands between strokes of another kind and has no room to lean its own way.
-    pub fn stroke(&self, x: Real, from: Real, to: Real, hangs: bool) -> [(Spot, Real); STROKE] {
+    pub fn stroke(&self, x: Real, from: Real, to: Real, hangs: bool, slim: Slim) ->[(Spot, Real); STROKE] {
         let number = (x - self.aside(self.base)).over(self.pitch, PITCH);
         let grown = ((to - from).abs() * (1.0 / FREE)).ramp();
         let look = |which: Look| look(which, number, [self.foot.x, self.foot.y, self.run.x, self.run.y]) * grown;
@@ -172,7 +173,7 @@ impl Row {
             let is_back = n >= STROKE / 2;
             let at = if is_back { STROKE - 1 - n } else { n };
             let share = at as f64 / (heights.len() - 1) as f64;
-            let wide = self.pitch * 0.25 * ((full * share + (BODY[at] - 1.0) * free) * grown + 1.0);
+            let wide = self.pitch * 0.25 * ((full * share + (BODY[at] - 1.0) * free) * grown + 1.0) * slim.at((heights[at] - from).abs());
             // Told by the height and not by the length, or a long stroke would come close to a short one next to it.
             let high = heights[at].over(self.tall, 1.0).ramp();
             let aside = tilt * high + bow * (high * (-high + 1.0)) * 4.0 + if is_back { wide } else { -wide };

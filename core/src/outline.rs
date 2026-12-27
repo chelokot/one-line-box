@@ -445,7 +445,7 @@ impl Pencil {
         let row = Row::plain(&self.frame, side.from, run);
         let from = side.from.dot(run);
         row.shared(long).into_iter().filter_map(move |(at, is_there)| {
-            let most = ((at.min(long - at) - row.pitch * 0.35) * QUICK).min(row.tall) * sure * is_there;
+            let most = ((at.min(long - at) - row.pitch * INSET) * QUICK).min(row.tall) * sure * is_there;
             most.grows(|| Some((at, Step::Stroke(Stroke { row, x: from + at, foot: Real::ZERO, hangs: false, back: false, long: Real::ZERO, most }))))
         })
     }
@@ -506,7 +506,7 @@ impl Pencil {
         // How long a stroke may get where the rules leave place to nobody, but not where a channel opens or a corner of the silhouette is about to be.
         let most = |x: Real| {
             let foot = row.place(x, Real::ZERO);
-            let clear = (x - edges[0].0).min(edges[1].0 - x) - row.pitch * 0.35;
+            let clear = (x - edges[0].0).min(edges[1].0 - x) - row.pitch * INSET;
             let clear = limits.iter().flat_map(|limits| limits.beside_corners(foot)).fold(clear, |clear, room| clear.min(room - slack));
             (clear * QUICK).min(row.tall * MORE).up_to(|most| in_the_way.least(most, |most, stem| {
                 let open = stem.half * (2.0 / WIDE) - 1.0;
@@ -516,7 +516,7 @@ impl Pencil {
         let stroke = |x: Real, long: Real, most: Real| long.max(most).grows(|| Some(Step::Stroke(Stroke { row, x, foot: Real::ZERO, hangs: false, back: false, long, most })));
         // The row goes on beyond its ends with strokes that only may grow.
         let beyond = |n: usize| {
-            let places = row.shared((margins[n] - row.pitch * 0.5).max(0.0)).map(|(at, is_there)| (edges[n].0 + at * edges[n].1, is_there));
+            let places = row.shared((margins[n] - row.pitch * 0.4).max(0.0)).map(|(at, is_there)| (edges[n].0 + at * edges[n].1, is_there));
             places.into_iter().filter_map(|(x, is_there)| stroke(x, Real::ZERO, most(x) * is_there)).collect::<Vec<_>>()
         };
         let mut strokes = beyond(0);
@@ -561,7 +561,9 @@ impl Pencil {
                     most.least(1, |_| clear(most, stem), |_| free(tall, parts, most, |high| (stem.beside(place(high), stem.rows[0].high()) - slack).max(-high + row.tall)))
                 })
             });
-            strokes.extend(long.grows(|| stroke(x, long, most(x).min(long * STEEP))));
+            // As soon as the others have made room for it.
+            let is_there = before[0].min(before[1]);
+            strokes.extend(is_there.grows(|| stroke(x, long, most(x).min(is_there * QUICK))));
         }
         strokes.extend(beyond(1).into_iter().rev());
         self.line.extend(strokes);

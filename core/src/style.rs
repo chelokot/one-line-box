@@ -118,6 +118,10 @@ pub const TURN: [f64; 2] = [1.43, 6.24];
 pub const GAPS: f64 = 1.9;
 pub const EDGE: f64 = 1.5;
 pub const SEEN: f64 = 4.0;
+/// How much of its width is left at least where the place is narrow.
+pub const THINNEST: f64 = 0.6;
+/// How far from the end of its side it stands at least, in steps of its row.
+pub const INSET: f64 = 0.35;
 /// How much longer than its row it may get, and from where on it is far away from something.
 pub const MORE: f64 = 1.4;
 pub const NEAR: f64 = 12.0;

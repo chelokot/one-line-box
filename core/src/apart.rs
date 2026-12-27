@@ -3,7 +3,7 @@
 //! The line is a way around the silhouette and through all channels, with strokes that stand on it.
 //! Two strokes of one row are parallel. Any other two that come too close to each other both get shorter,
 //! and so does a stroke that comes too close to the way. A shorter stroke is a part of the longer one, so nothing else gets closer by that.
-use crate::fill::fill;
+use crate::fill::{Slim, fill};
 use crate::frame::Bar;
 use crate::hand::Dot;
 use crate::real::{Path, Real, Spot};
@@ -134,8 +134,8 @@ impl Stroke {
         self.foot + if self.hangs { -far } else { far }
     }
 
-    fn around(&self) -> [(Spot, Real); STROKE] {
-        let mut places = self.row.stroke(self.x, self.foot, self.up(self.long), self.hangs);
+    fn around(&self, slim: Slim) -> [(Spot, Real); STROKE] {
+        let mut places = self.row.stroke(self.x, self.foot, self.up(self.long), self.hangs, slim);
         if self.back {
             places.reverse();
         }
@@ -232,12 +232,12 @@ pub fn apart(steps: Vec<Step>, bars: &[Bar]) -> Vec<Dot> {
             }
         }
     }
-    fill(&steps, &mut long, bars);
+    let slims = fill(&steps, &mut long, bars);
     let mut line = Path::new();
-    for (step, long) in steps.into_iter().zip(long) {
+    for ((step, long), slim) in steps.into_iter().zip(long).zip(slims) {
         match step {
             Step::Go(to) => line.go(to),
-            Step::Stroke(stroke) => line.detour(long, || Stroke { long, ..stroke }.around()),
+            Step::Stroke(stroke) => line.detour(long, || Stroke { long, ..stroke }.around(slim)),
         }
     }
     line.dots()
