@@ -28,7 +28,7 @@ pub struct Row {
     /// Half of how far the middle of a stroke bows out.
     bow: Real,
     pub pitch: Real,
-    pub tall: f64,
+    pub tall: Real,
     /// How large a unit of the pencil is here.
     fine: f64,
 }
@@ -41,11 +41,11 @@ impl Row {
         let foot = p.go(run, -p.dot(run));
         let leans = frame.leans(foot, run, normal, kind, edge, along);
         let [low, high] = leans.map(|lean| Spot { x: Real::new(1.0), y: lean * 0.85 }.norm());
-        let tall = frame.tall(kind);
-        let knee = Real::new(if kind == Kind::Rim { 0.0 } else { WIDE } + tall * KNEE);
+        let tall = Real::new(frame.tall(kind)) * Real::new(1.0).mix(frame.near(edge), along);
+        let knee = tall * KNEE + if kind == Kind::Rim { 0.0 } else { WIDE };
         // It bows to where its two halves already lead. Where they lead nowhere it bows as well, so no stroke is ever straight.
         // The more they lean against each other, the less it has to bow on its own. That is only seen if the knee is not close to an end.
-        let share = ((knee - base) * (1.0 / tall)).ramp();
+        let share = (knee - base).over(tall, 1.0).ramp();
         let bend = (leans[0] - leans[1]) * share * (-share + 1.0) * 4.0;
         let bow = (bend * (2.0 / AGAINST) + 2.0).clamp(-1.0, 1.0) * (-bend.abs() + 1.3).clamp(0.6, 1.0);
         let bow = bow.over(low.max(high), 1.0) * (BOW * 0.5 * frame.bold);
@@ -85,18 +85,18 @@ impl Row {
     }
 
     /// Where a channel behind ends that reaches for this row.
-    pub fn high(&self) -> f64 {
+    pub fn high(&self) -> Real {
         self.tall + self.pen(OVER)
     }
 
     /// How far a stroke has moved along the row at some height.
     pub fn sway(&self, high: Real) -> Real {
-        self.aside(self.base + high) - self.aside(self.base) + self.bow * ((high * (1.0 / self.tall)).ramp().wave() + 1.0)
+        self.aside(self.base + high) - self.aside(self.base) + self.bow * (high.over(self.tall, 1.0).ramp().wave() + 1.0)
     }
 
     /// How far a stroke moves along the row at most while it gets one unit higher.
     pub fn steepest(&self) -> Real {
-        self.leans[0].abs().max(self.leans[1].abs()) + self.bow.abs() * (6.0 / self.tall)
+        self.leans[0].abs().max(self.leans[1].abs()) + (self.bow.abs() * 6.0).over(self.tall, 1.0)
     }
 
     /// Where a stroke stands. All rows of one edge have the same strokes, no matter how far from the edge they begin.
@@ -160,7 +160,7 @@ impl Row {
             let share = at as f64 / (heights.len() - 1) as f64;
             let wide = self.pitch * 0.25 * ((full * share + (BODY[at] - 1.0) * free) * grown + 1.0);
             // Told by the height and not by the length, or a long stroke would come close to a short one next to it.
-            let high = (heights[at] * (1.0 / self.tall)).ramp();
+            let high = heights[at].over(self.tall, 1.0).ramp();
             let aside = tilt * high + bow * (high * (-high + 1.0)) * 4.0 + if is_back { wide } else { -wide };
             // The pen is told by how far the foot and the tip are, so no place has two of these numbers.
             let [from_foot, from_tip] = [from, to].map(|end| ((heights[at] - end).abs() * (1.0 / FREE)).ramp());

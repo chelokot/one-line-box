@@ -367,7 +367,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
     let [reach, far] = [0.0, HAIR].map(|inside| exit(rims, at[w], out, inside));
     // Beside a channel in front there has to be less room than where it is in the way.
-    let front = |along: Spot, stem: &Stem| half + Real::new(frame.tall(Kind::Front) + frame.pen(OVER)).mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
+    let front = |along: Spot, stem: &Stem| half + stem.rows[0].high().mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
     // How far a channel can go before the first edge in front, and which edge that is.
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });

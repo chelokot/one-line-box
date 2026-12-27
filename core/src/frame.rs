@@ -31,6 +31,8 @@ pub struct Frame {
     pub seen: [Real; 6],
     pub shows: [bool; 6],
     axes: [[Real; 3]; 3],
+    /// How large everything looks at each corner.
+    near: [Real; 8],
     /// How large a unit of the pencil is, and how wide the sides are.
     pub fine: f64,
     pub bold: f64,
@@ -43,7 +45,8 @@ pub struct Bar {
     from: Spot,
     run: Spot,
     long: Real,
-    half: Real,
+    /// At its beginning and at its end. What is near looks larger.
+    half: [Real; 2],
     /// One if it lies on the silhouette.
     outer: Real,
 }
@@ -57,7 +60,8 @@ impl Bar {
             let bar = &bars[n];
             let from = p - bar.from;
             let along = from.dot(bar.run);
-            let (beyond, aside) = ((-along).max(along - bar.long).max(0.0), (bar.run.cross(from).abs() - bar.half).max(0.0));
+            let half = bar.half[0].mix(bar.half[1], along.over(bar.long, 1.0).ramp());
+            let (beyond, aside) = ((-along).max(along - bar.long).max(0.0), (bar.run.cross(from).abs() - half).max(0.0));
             let turn = bar.run.cross(run);
             (beyond * beyond + aside * aside) * (turn * turn * ASKEW + 1.0) + if kind == Kind::Rim { Real::ZERO } else { bar.outer * bar.outer * (4.0 * SPAN * SPAN) }
         };
@@ -140,10 +144,8 @@ impl Frame {
         let m = turn.map(Real::new);
         let half = sides.map(|side| side / 2.0);
         let toward = |v: usize, row: usize| -> Real { (0..3).map(|i| m[row * 3 + i] * if v >> i & 1 == 1 { half[i] } else { -half[i] }).sum() };
-        let at = std::array::from_fn(|v| {
-            let zoom = Real::new(CAMERA).over(-toward(v, 2) + CAMERA, 1.0);
-            Spot { x: toward(v, 0) * zoom, y: toward(v, 1) * zoom }
-        });
+        let near = std::array::from_fn(|v| Real::new(CAMERA).over(-toward(v, 2) + CAMERA, 1.0));
+        let at = std::array::from_fn(|v| Spot { x: toward(v, 0) * near[v], y: toward(v, 1) * near[v] });
         let seen = std::array::from_fn(|f| {
             let (axis, side) = (f / 2, f % 2);
             let [j, k] = others(axis);
@@ -153,7 +155,7 @@ impl Frame {
             let area = (ring[2] - ring[0]).cross(ring[3] - ring[1]);
             area.over(around, 1.0) * if side == 1 { 1.0 } else { -1.0 }
         });
-        Frame { at, seen, shows: seen.map(|seen| seen.is_turned_to_the_eye()), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]), fine: 1.0 / zoom, bold, half }
+        Frame { at, seen, shows: seen.map(|seen| seen.is_turned_to_the_eye()), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]), near, fine: 1.0 / zoom, bold, half }
     }
 
     /// A length that belongs to the pencil and not to the box.
@@ -161,7 +163,12 @@ impl Frame {
         long * self.fine
     }
 
-    /// How long the strokes of a row are.
+    /// How large everything looks at an edge. When one of its faces is seen from its own edge, nobody can tell which of four edges it is.
+    pub fn near(&self, edge: Edge) -> Real {
+        Real::new(1.0).mix((self.near[edge.v] + self.near[edge.back().v]) * 0.5, self.firm(edge))
+    }
+
+    /// How long the strokes of a row are if it is as far away as the middle of the box.
     pub fn tall(&self, kind: Kind) -> f64 {
         TALL[kind as usize] * self.bold
     }
@@ -202,10 +209,13 @@ impl Frame {
             let ends = [2 * axis, 2 * axis + 1].map(|end| (-self.gap(f, end).max(self.gap(to, end)) + self.half[axis]) * sign(end));
             let [from, end] = ends.map(|along| place(along, bar / 2.0, 0.0));
             let run = (end - from).unit();
-            let wide = |deep: f64, thick: f64| run.cross(place(Real::ZERO, bar / 2.0 + deep, thick) - place(Real::ZERO, bar / 2.0, 0.0)).abs();
+            let half = ends.map(|along| {
+                let wide = |deep: f64, thick: f64| run.cross(place(along, bar / 2.0 + deep, thick) - place(along, bar / 2.0, 0.0)).abs();
+                wide(bar / 2.0, 0.0) + wide(0.0, bar / 2.0)
+            });
             let [low, high] = [self.seen[f].min(self.seen[to]), self.seen[f].max(self.seen[to])];
             let outer = (high.min(-low) * (1.0 / THIN)).ramp();
-            Bar { outer, from, run, long: (end - from).norm(), half: wide(bar / 2.0, 0.0) + wide(0.0, bar / 2.0) }
+            Bar { outer, from, run, long: (end - from).norm(), half }
         };
         pairs.map(piece).collect()
     }
@@ -242,7 +252,9 @@ impl Frame {
         let [one, two] = others(axis).map(|i| face(v, i));
         let left = if kind == Kind::Back { edge.back().left() } else { edge.left() };
         let gap = self.gap(one, two);
-        let wide = [left, one + two - left].map(|f| gap * across[3 - axis - f / 2] - across[f / 2] * (BAR * self.bold / 2.0));
+        // A far channel does not get so narrow that it looks like the place between two strokes.
+        let near = self.near(edge).max(LEAST);
+        let wide = [left, one + two - left].map(|f| (gap * across[3 - axis - f / 2] - across[f / 2] * (BAR * self.bold / 2.0)) * near);
         let more = (-(wide[0] + wide[1]) * 0.5 + NARROW).max(0.0);
         wide.map(|wide| wide + more)
     }
@@ -365,7 +377,7 @@ impl Frame {
             let fall = crossing.along.dot(row.normal);
             let steep = (crossing.along.dot(run) * fall).over(fall * fall, 0.09);
             // The strokes of the row lean another way, but a small difference does not matter.
-            let more = steep * row.high() - row.sway(Real::new(row.high()));
+            let more = steep * row.high() - row.sway(row.high());
             ((steep * wide + more - more.clamp(-self.pen(SLIGHT), self.pen(SLIGHT))) * side).clamp(-SLANT, SLANT)
         })
     }
