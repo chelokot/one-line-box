@@ -205,26 +205,30 @@ impl Pencil {
             let on = |along: Spot, normal: Spot, wide: Real, far: Real| joint.go(normal, wide).go(along, far);
             [on(a, -a.left(), one[1], begins(a, b, 1, one, two)), on(b, b.left(), two[0], begins(b, a, 0, two, one))]
         };
-        let shift = |[trunk, branch]: [Spot; 2], along: Spot, far: Real| [trunk.go(out, -far), branch.go(along, far)];
-        let enters = |way: (Spot, [Real; 2])| shift(corner(outside, way), way.0, late(out, way.0, left_wide - way.1[0], begins(way.0, out, 0, way.1, outside.1)));
-        let leaves = |way: (Spot, [Real; 2])| {
+        // Where a branch goes nearly straight on, their walls may meet only beyond its end.
+        let shift = |[trunk, branch]: [Spot; 2], along: Spot, far: Real, long: Real| {
+            let within = |p: Spot, along: Spot| p.go(along, ((joint - p).dot(along) + long.max(0.0)).min(0.0));
+            [within(trunk.go(out, -far), -out), within(branch.go(along, far), along)]
+        };
+        let enters = |way: (Spot, [Real; 2]), long: Real| shift(corner(outside, way), way.0, late(out, way.0, left_wide - way.1[0], begins(way.0, out, 0, way.1, outside.1)), long);
+        let leaves = |way: (Spot, [Real; 2]), long: Real| {
             let [branch, trunk] = corner(way, outside);
-            let [trunk, branch] = shift([trunk, branch], way.0, late(out, way.0, right_wide - way.1[1], begins(way.0, out, 1, way.1, outside.1)));
+            let [trunk, branch] = shift([trunk, branch], way.0, late(out, way.0, right_wide - way.1[1], begins(way.0, out, 1, way.1, outside.1)), long);
             [branch, trunk]
         };
         let (a, b) = ((one.long * (1.0 / 16.0)).soft(), (two.long * (1.0 / 16.0)).soft());
         let blend = |none: Spot, first: [Spot; 2], second: [Spot; 2], both: [Spot; 2]| [0, 1].map(|n| none.mix(first[n], a).mix(second[n].mix(both[n], a), b));
         let left = joint.go(out.left(), -left_wide);
         let right = joint.go(out.left(), right_wide);
-        let s = blend(left, enters(first_way), enters(second_way), enters(first_way));
-        let e = blend(right, leaves(first_way), leaves(second_way), leaves(second_way));
+        let s = blend(left, enters(first_way, one.long), enters(second_way, two.long), enters(first_way, one.long));
+        let e = blend(right, leaves(first_way, one.long), leaves(second_way, two.long), leaves(second_way, two.long));
         // Next to the outside there is no room for a trunk, and the walls of the branches go on to the outside.
         let slid = (one.long.max(two.long) * (1.0 / EASE)).ramp() * ((-reach + 24.0) * (1.0 / 12.0)).ramp().max(tree.slid);
         let opens = |first: &Branch, second: &Branch| {
-            // While there is another branch, one that turns aside would lead across it.
+            // While there is another branch that turns less, this one would lead across it.
             let toward = |way: Spot, branch: &Branch, other: &Branch| {
                 let [own, others] = [branch, other].map(|branch| (branch.long * (1.0 / EASE)).soft());
-                way.mix(-branch.along, slid * own * Real::new(1.0).mix((-out.dot(branch.along) * 2.0).ramp(), others))
+                way.mix(-branch.along, slid * own * Real::new(1.0).mix((out.dot(other.along - branch.along) * 2.0).ramp(), others))
             };
             toward(toward(out, second, first), first, second).unit()
         };
@@ -335,7 +339,7 @@ impl Pencil {
         let [new_from, new_to] = [(from, ends[0]), (to, ends[1])].map(|(p, end)| p.mix(end, (sure * 1.5).ramp()));
         let more = [(new_from - from).dot(along), (new_to - to).dot(along)];
         let closed = self.frame.closed(edge.v, edge.axis);
-        let parted = if closed.behind.is_same(way.edge) { closed.sure } else { Real::ZERO };
+        let parted = if closed.behind.is_same(way.edge) { closed.parted } else { Real::ZERO };
         // How much farther the channel goes aside over the height of the row than its strokes do.
         let steep = -along.dot(row.normal);
         let sway = (-along.dot(row.run) * steep).over(steep * steep, 0.09) * row.high();
@@ -400,8 +404,11 @@ impl Pencil {
             (run.left().dot(along), (edge, run))
         };
         let (_, (edge, run), _) = Real::first([faces(edge), faces(edge.back())]);
-        let base = self.frame.wide(edge, Kind::Back)[0];
-        let row = Row::new(&self.frame, self.frame.at[edge.v].go(run.left(), base), run, Kind::Back, edge, Real::new(1.0), base).inside(along);
+        let begin = self.frame.at[edge.v];
+        let base = (side.from.mix(side.to, 0.5) - begin).dot(run.left());
+        let row = Row::new(&self.frame, begin.go(run.left(), base), run, Kind::Back, edge, Real::new(1.0), base).inside(along);
+        // Where the channel behind does not pass, its two rows begin next to each other, and still end at the outer sides of its bars.
+        let tall = row.tall + (self.frame.wide(edge, Kind::Back)[0] - base).max(0.0);
         let [end, begin] = [side.from, side.to].map(|p| row.meets(p, along, Real::ZERO));
         let whole = (end - begin).max(0.0);
         // The rows in front lean, so next to them it goes aside to where there is place between their strokes.
@@ -418,7 +425,7 @@ impl Pencil {
         let corner = |from: Spot, to: Spot, turn: Real, x: Real| from.mix(to, turn.over(whole, 1.0) * is_along).mix(row.place(x, Real::ZERO), is_along);
         let bare = Side { from: corner(side.from, side.to, turns[0], last), to: corner(side.to, side.from, turns[1], first), ends: side.ends, grows: Grows::Nothing };
         self.line.push(Step::Go(bare.from));
-        let grown = (sure * 5.0 - 4.0).ramp() * (last - first - row.pitch * 0.5).ramp() * (long * 0.5).min(row.tall);
+        let grown = (sure * 5.0 - 4.0).ramp() * (last - first - row.pitch * 0.5).ramp() * (long * 0.5).min(tall);
         // Next to the walls there is as much room as between two of its strokes.
         let strokes = row.shared((whole - row.pitch * 0.5).max(0.0)).map(|(at, is_there)| (begin + row.pitch * 0.25 + at, is_there));
         for n in (0..SHARED).rev() {

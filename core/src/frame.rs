@@ -107,9 +107,11 @@ pub struct Closed {
     pub slant: [Real; 2],
     /// How far from there the channels end, the one from that end and the one from the other end.
     pub gap: [Real; 2],
-    /// The edge behind that passes there, and how surely the channels end along the sides of its channel.
+    /// The edge behind that passes there, and how surely the channels end along it.
     pub behind: Edge,
     pub sure: Real,
+    /// How surely the channel behind passes there. Too close to its own end it does not get there.
+    pub parted: Real,
 }
 
 /// Whether something is where it should be, if it is so far away from there.
@@ -446,14 +448,15 @@ impl Frame {
             let passes = ((self.edge(v, axis).unit().cross(crossing.along).abs() - 0.35) * 5.0).ramp()
                 * ((crossing.off.abs() - 10.0) * (1.0 / 30.0)).soft()
                 * ((crossing.at.min(at) - self.hub(v, Kind::Front)) * (1.0 / 20.0)).soft();
-            let gap = crossing.wide.map(|wide| Real::new(PLUG / 2.0).mix(wide, passes));
-            Closed { at, slant: self.slant_near(v, axis, &crossing).map(|slant| slant * passes), gap, behind: crossing.behind, sure: passes * crossing.sure * is_there(crossing.at - at) }
+            let parts = passes * ((crossing.off.abs() - self.tall(Edge { v, axis }, Kind::Front) - REACHES) * (1.0 / 16.0)).soft();
+            let gap = crossing.wide.map(|wide| Real::new(PLUG / 2.0).mix(wide, parts));
+            Closed { at, slant: self.slant_near(v, axis, &crossing).map(|slant| slant * passes), gap, behind: crossing.behind, sure: passes * crossing.sure * is_there(crossing.at - at), parted: parts * crossing.sure * is_there(crossing.at - at) }
         });
         let two = two.from_other_end(long);
         let at = two.at.mix(one.at, share);
-        let (_, (behind, sure), ahead) = Real::first([(share, &two), (-share + 1.0, &one)].map(|(rest, closed)| (rest, (closed.behind, closed.sure * is_there(closed.at - at)))));
+        let (_, (behind, sure, parted), ahead) = Real::first([(share, &two), (-share + 1.0, &one)].map(|(rest, closed)| (rest, (closed.behind, closed.sure * is_there(closed.at - at), closed.parted * is_there(closed.at - at)))));
         let [slant, gap] = [(one.slant, two.slant), (one.gap, two.gap)].map(|(one, two)| [0, 1].map(|n| two[n].mix(one[n], share)));
-        let closed = Closed { at, slant, gap, behind, sure: sure * ahead };
+        let closed = Closed { at, slant, gap, behind, sure: sure * ahead, parted: parted * ahead };
         if v == low { closed } else { closed.from_other_end(long) }
     }
 

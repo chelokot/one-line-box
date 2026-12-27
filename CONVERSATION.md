@@ -813,3 +813,9 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 ![The four places before and after](images/24-spots.png)
 
 ![The first frame on the page](images/25-centre.png)
+
+> Nice! Okay go on
+
+**Claude:** the middle of the box was still empty where an edge behind passes a front row very close to its own end. The front row stopped there to let it through, although nothing could get through. Now the row simply goes on. The two angles that still crossed themselves are fixed too, but two new ones out of 5,000 appeared. With random sliders 8 of 1,500 cross instead of 19.
+
+![The middle before and after](images/26-middle.png)

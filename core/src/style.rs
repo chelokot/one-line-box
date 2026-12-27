@@ -47,6 +47,8 @@ pub const LIP: f64 = 5.6;
 pub const OVER: f64 = 3.2;
 /// From the wall of a channel in front to a channel behind that runs beside it.
 pub const BESIDE: f64 = 10.63;
+/// How far behind a row in front the far corner of the box is at least when the channel from there still gets to that row.
+pub const REACHES: f64 = 31.0;
 /// From a stroke that hangs to the other side of its row.
 pub const TIP: f64 = 6.04;
 /// How far before its end a channel behind turns aside to follow the row in front.
@@ -121,7 +123,7 @@ pub const SEEN: f64 = 4.0;
 /// How much of its width is left at least where the place is narrow.
 pub const THINNEST: f64 = 0.6;
 /// How far from the end of its side it stands at least, in steps of its row.
-pub const INSET: f64 = 0.35;
+pub const INSET: f64 = 0.4;
 /// How much longer than its row it may get, and from where on it is far away from something.
 pub const MORE: f64 = 1.4;
 pub const NEAR: f64 = 12.0;
