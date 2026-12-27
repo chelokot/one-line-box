@@ -31,8 +31,8 @@ pub struct Frame {
     pub seen: [Real; 6],
     pub shows: [bool; 6],
     axes: [[Real; 3]; 3],
-    /// How large everything looks at each corner.
-    near: [Real; 8],
+    /// How large everything looks along each edge, by its axis and one of its corners.
+    near: [[Real; 8]; 3],
     /// How large a unit of the pencil is, and how wide the sides are.
     pub fine: f64,
     pub bold: f64,
@@ -155,6 +155,7 @@ impl Frame {
             let area = (ring[2] - ring[0]).cross(ring[3] - ring[1]);
             area.over(around, 1.0) * if side == 1 { 1.0 } else { -1.0 }
         });
+        let near = nearest(near, seen);
         Frame { at, seen, shows: seen.map(|seen| seen.is_turned_to_the_eye()), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]), near, fine: 1.0 / zoom, bold, half }
     }
 
@@ -163,9 +164,15 @@ impl Frame {
         long * self.fine
     }
 
-    /// How large everything looks at an edge. When one of its faces is seen from its own edge, nobody can tell which of four edges it is.
-    pub fn near(&self, edge: Edge) -> Real {
-        Real::new(1.0).mix((self.near[edge.v] + self.near[edge.back().v]) * 0.5, self.firm(edge))
+    /// How large everything looks at an edge.
+    pub fn near(&self, Edge { v, axis }: Edge) -> Real {
+        self.near[axis][v]
+    }
+
+    /// How large each axis looks across the line through a place along `run`.
+    fn across(&self, p: Spot, run: Spot) -> [Real; 3] {
+        let foot = p.go(run, -p.dot(run));
+        self.axes.map(|[x, y, z]| run.cross(Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) }).abs())
     }
 
     /// How long the strokes of a row are if it is as far away as the middle of the box.
@@ -247,8 +254,7 @@ impl Frame {
     pub fn wide(&self, edge: Edge, kind: Kind) -> [Real; 2] {
         let Edge { v, axis } = edge;
         let run = self.edge(v, axis).unit();
-        let foot = self.at[v].go(run, -self.at[v].dot(run));
-        let across = self.axes.map(|[x, y, z]| run.cross(Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) }).abs());
+        let across = self.across(self.at[v], run);
         let [one, two] = others(axis).map(|i| face(v, i));
         let left = if kind == Kind::Back { edge.back().left() } else { edge.left() };
         let gap = self.gap(one, two);
@@ -403,10 +409,15 @@ impl Frame {
         }
         let count = chain.len();
         let runs: Vec<Spot> = chain.iter().map(|side| (self.at[side.1] - self.at[side.0]).unit()).collect();
-        let corner = |n: usize| mitre(self.at[chain[n].0], runs[(n + count - 1) % count].left(), runs[n].left(), Real::new(-HAIR));
+        // It runs along the outer side of the bars of the figure.
+        let hairs: Vec<Real> = chain.iter().zip(&runs).map(|(&(v, _, axis), &run)| self.across(self.at[v], run).into_iter().fold(Real::ZERO, Real::max) * self.near(Edge { v, axis }) * (BAR * self.bold / 2.0) - self.pen(HAIR)).collect();
+        let corner = |n: usize| {
+            let before = (n + count - 1) % count;
+            mitre(self.at[chain[n].0], [runs[before], runs[n]].map(Spot::left), [-hairs[before], -hairs[n]])
+        };
         let rim = |n: usize| {
             let (v, end, axis) = chain[n];
-            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), from: corner(n), to: corner((n + 1) % count), run: runs[n], normal: runs[n].left() }
+            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), hair: hairs[n], from: corner(n), to: corner((n + 1) % count), run: runs[n], normal: runs[n].left() }
         };
         (0..count).map(rim).collect()
     }
@@ -418,6 +429,8 @@ pub struct Rim {
     pub axis: usize,
     /// Zero when one of the two faces that meet here is seen from its edge.
     pub firm: Real,
+    /// How far outside of the box it runs.
+    pub hair: Real,
     pub from: Spot,
     pub to: Spot,
     pub run: Spot,
@@ -443,8 +456,25 @@ pub fn late(out: Spot, along: Spot, closer: Real, begins: Real) -> Real {
     (closer * ((-out.dot(along) - 0.7) * 4.0).ramp() - begins.max(0.0)).max(0.0)
 }
 
-/// Where the two lines meet that lie `wide` away from a place along two unit normals.
-pub fn mitre(p: Spot, one: Spot, two: Spot, wide: Real) -> Spot {
-    let share = wide.over(one.dot(two) + 1.0, 0.12);
-    p.go(one, share).go(two, share)
+/// Where the two lines meet that lie so `wide` away from a place along two unit normals.
+fn mitre(p: Spot, [one, two]: [Spot; 2], wide: [Real; 2]) -> Spot {
+    let turn = one.dot(two);
+    let both = ((wide[0] + wide[1]) * 0.5).over(turn + 1.0, 0.12);
+    let apart = ((wide[0] - wide[1]) * 0.5).over(-turn + 1.0, 0.03);
+    p.go(one, both + apart).go(two, both - apart)
+}
+
+/// How large everything looks along each edge, if it looks so large at each corner.
+///
+/// Where a face is thin its edges lie next to each other, and what is seen there is as large as the nearest one of them.
+fn nearest(near: [Real; 8], seen: [Real; 6]) -> [[Real; 8]; 3] {
+    let edges: [[Real; 8]; 3] = std::array::from_fn(|axis| std::array::from_fn(|v| (near[v] + near[v ^ 1 << axis]) * 0.5));
+    // From one edge to any other one it is no more than three faces.
+    (0..3).fold(edges, |edges, _| {
+        let faces: [Real; 6] = std::array::from_fn(|f| {
+            let around = others(f / 2).into_iter().flat_map(|axis| (0..8).filter(move |&v| face(v, f / 2) == f).map(move |v| edges[axis][v]));
+            around.fold(Real::ZERO, Real::max) - seen[f].abs() * (1.0 / THIN)
+        });
+        std::array::from_fn(|axis| std::array::from_fn(|v| others(axis).into_iter().fold(edges[axis][v], |near, i| near.max(faces[face(v, i)]))))
+    })
 }

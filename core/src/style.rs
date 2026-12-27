@@ -4,9 +4,9 @@ pub const CAMERA: f64 = 705.0;
 /// From one stroke of a row to the next.
 pub const PITCH: f64 = 8.85;
 /// How long the strokes are in front, on the silhouette and behind.
-pub const TALL: [f64; 3] = [22.74, 17.26, 14.65];
+pub const TALL: [f64; 3] = [19.0, 15.99, 18.78];
 /// Where a stroke bends, as a part of its length.
-pub const KNEE: f64 = 0.66;
+pub const KNEE: f64 = 0.67;
 /// How much each half of a stroke leans with the edges that it follows, in front, on the silhouette and behind.
 pub const LEAN: [[f64; 2]; 3] = [[1.45, 1.35], [1.45, 1.35], [1.35, 1.35]];
 pub const SOFT: f64 = 0.29;
@@ -17,20 +17,20 @@ pub const ROUND: f64 = 3.2;
 
 /// Half of the width of a channel.
 pub const WIDE: f64 = 10.0;
-/// How far outside of the box the silhouette runs.
-pub const HAIR: f64 = 6.04;
+/// From the outer side of the figure to the middle of the line there.
+pub const HAIR: f64 = 1.2;
 /// From the end of one channel to the end of the next.
-pub const PLUG: f64 = 6.02;
+pub const PLUG: f64 = 5.86;
 /// How far from the corner nearest to the eye the channels end while all of them are closed.
-pub const HUB: f64 = 12.52;
+pub const HUB: f64 = 11.99;
 /// The farthest that they end from any corner.
-pub const FARTHEST: f64 = 40.0;
+pub const FARTHEST: f64 = 39.39;
 /// From a stroke to what it must not touch.
-pub const SLIP: f64 = 2.24;
+pub const SLIP: f64 = 2.34;
 /// How much closer than that its foot may stand to what it leans away from.
-pub const FOOT: f64 = 4.02;
+pub const FOOT: f64 = 4.17;
 /// From a stroke to the end of its side before it starts to grow.
-pub const WHITE: f64 = 0.82;
+pub const WHITE: f64 = 0.6;
 /// How many strokes make room so that a row goes on up to its end, over how much of the way they go back when there is place for one more,
 /// after how much of it that one begins to grow, and how much longer it gets when its side goes on one unit farther.
 pub const FOLLOW: usize = 4;
@@ -40,43 +40,43 @@ pub const QUICK: f64 = 50.0;
 /// How much more room than it needs the last stroke of a row has, so that it can be long.
 pub const EASY: f64 = 3.0;
 /// From where on a channel is wide enough for a stroke in it, until that is as long as it can be.
-pub const WHITE_ASIDE: f64 = 4.0;
+pub const WHITE_ASIDE: f64 = 3.58;
 /// How much wider than the channel its opening is, on each side.
-pub const LIP: f64 = 4.67;
+pub const LIP: f64 = 5.34;
 /// From the strokes in front to the end of a channel behind them.
-pub const OVER: f64 = 4.62;
+pub const OVER: f64 = 4.3;
 /// From the wall of a channel in front to a channel behind that runs beside it.
-pub const BESIDE: f64 = 14.12;
+pub const BESIDE: f64 = 11.7;
 /// From a stroke that hangs to the other side of its row.
-pub const TIP: f64 = 4.75;
+pub const TIP: f64 = 5.35;
 /// How far a closing may lean.
-pub const SLANT: f64 = 11.83;
+pub const SLANT: f64 = 9.8;
 /// How far aside a closing may be from where the strokes of the row lead.
 pub const SLIGHT: f64 = 3.0;
 
 /// How much longer a stroke gets when it has one more unit of room.
 pub const STEEP: f64 = 8.0;
 /// How much longer a channel gets when its face looks one unit thicker.
-pub const GROW: f64 = 70.71;
+pub const GROW: f64 = 74.47;
 /// How thick a face has to look for channels on it, for a channel to its third side, and for channels behind it.
-pub const THIN: f64 = 13.3;
-pub const SLID: f64 = 1.1;
+pub const THIN: f64 = 12.0;
+pub const SLID: f64 = 1.12;
 /// How much thicker it looks from the moment when a channel begins to close at an end until it is closed,
 /// and how long it stays closed there, until another channel comes from the outside.
-pub const SHUT: f64 = 4.5;
+pub const SHUT: f64 = 5.0;
 pub const STAY: f64 = 3.0;
 /// Over how much of its thickness a face that gets thin turns the way out of a channel to go straight through it.
 pub const SWING: f64 = 8.0;
-pub const SUNK: f64 = 13.22;
-pub const OPEN: f64 = 53.4;
+pub const SUNK: f64 = 12.87;
+pub const OPEN: f64 = 53.78;
 /// How long before a channel opens the strokes begin to make room for it.
-pub const ROOM: f64 = 32.9;
-pub const EASE: f64 = 9.18;
+pub const ROOM: f64 = 37.47;
+pub const EASE: f64 = 9.32;
 /// How fast two branches grow while they turn away from each other.
 pub const APART: f64 = 14.0;
 
 pub const PAST: f64 = 60.0;
-pub const AWAY: f64 = 80.0;
+pub const AWAY: f64 = 82.12;
 pub const FAR: f64 = 400.0;
 /// How far beyond the corners of the box a stroke may be that leans back to it.
 pub const BEYOND: f64 = 60.0;
@@ -87,11 +87,11 @@ pub const GAP: f64 = 19.2;
 /// How thick a face looks when the gaps next to it are fully open.
 pub const AJAR: f64 = 40.0;
 /// How large a channel looks at least, however far away it is, and half of its least width.
-pub const LEAST: f64 = 1.1;
-pub const NARROW: f64 = 3.05;
+pub const LEAST: f64 = 0.97;
+pub const NARROW: f64 = 3.11;
 /// How long the strokes on the silhouette may get, and over what they go on.
 pub const LONG: f64 = 116.92;
-pub const SPAN: f64 = 10.99;
+pub const SPAN: f64 = 9.51;
 /// How much farther a bar counts that runs across a row.
 pub const ASKEW: f64 = 60.0;
 
@@ -104,7 +104,7 @@ pub const FREE: f64 = 3.0;
 pub const NEXT: f64 = 8.0;
 /// How many strokes share the way across a channel at most, and how far from its walls that way may go aside.
 pub const SHARED: usize = 14;
-pub const TURN: [f64; 2] = [2.0, 6.5];
+pub const TURN: [f64; 2] = [1.48, 6.88];
 
 /// How far the middle of a stroke bows out, and how much its two halves have to lean against each other to turn that around.
 pub const BOW: f64 = 3.2;
@@ -112,7 +112,7 @@ pub const AGAINST: f64 = 0.4;
 /// How much of that is left inside of a crossing.
 pub const CALM: f64 = 0.15;
 /// How different the strokes of a row are: how much of its length a stroke may lack, and how far it leans and bows aside.
-pub const SHORT: f64 = 0.14;
+pub const SHORT: f64 = 0.1;
 pub const ASIDE: f64 = 0.42;
 /// How wide a stroke is from its foot over its knee to its tip, and how much the last ones differ.
 pub const BODY: [f64; 6] = [1.0, 0.9, 0.95, 1.1, 0.92, 0.92];
