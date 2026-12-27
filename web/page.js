@@ -2,11 +2,13 @@ const SIDE = 640
 const WIDTH = 1.56
 const [SCROLL, LINE, PINCH] = [800, 33, 8]
 const [INK, PAPER] = ['#16161a', '#fdfcf9']
-const HEARD = { frame: 0, resized: 1, slid: 2, spin: 3, trace: 4, held: 5, dragged: 6, save: 7, scrolled: 8, reset: 9 }
+const HEARD = { frame: 0, resized: 1, slid: 2, spin: 3, trace: 4, held: 5, dragged: 6, save: 7, scrolled: 8, chosen: 9, reset: 10 }
 
 const [canvas, facts] = ['page', 'facts'].map((id) => document.getElementById(id))
 const sliders = ['yaw', 'pitch', 'roll', 'a', 'b', 'c', 'zoom', 'width', 'pen'].map((id) => document.getElementById(id))
 const buttons = ['spin', 'trace', 'reset', 'save'].map((id) => document.getElementById(id))
+const shapes = [...document.querySelectorAll('#shapes button')]
+const sides = ['a', 'b', 'c'].map((id) => document.getElementById(id))
 const context = canvas.getContext('2d')
 const text = (at, count) => new TextDecoder().decode(new Uint8Array(blood.memory.buffer, at >>> 0, count))
 const numbers = (at, count) => new Float64Array(blood.memory.buffer, at >>> 0, count)
@@ -15,9 +17,9 @@ let count = 0
 
 const page = {
   page_now: () => performance.now(),
-  page_draws(at, size) {
+  page_draws(shape, at, size) {
     new Float64Array(core.memory.buffer, core.view(), size).set(numbers(at, size))
-    count = core.draw()
+    count = core.draw(shape)
     return count
   },
   page_points: (at) => numbers(at, 3 * count).set(line()),
@@ -55,6 +57,10 @@ const page = {
     sliders[slider].valueAsNumber = value
     sliders[slider].nextElementSibling.textContent = text(at, size)
   },
+  page_chooses(shape, least) {
+    shapes.forEach((button, n) => button.setAttribute('aria-pressed', n === shape))
+    sides.forEach((side) => { side.min = least })
+  },
   page_presses: (button, isOn) => buttons[button].setAttribute('aria-pressed', isOn === 1),
   page_tells(at, size) { facts.textContent = text(at, size) },
   page_saves(name, nameSize, at, size) {
@@ -76,6 +82,7 @@ const hears = (kind, a = 0, b = 0) => blood.hears(desk, HEARD[kind], a, b)
 
 sliders.forEach((slider, n) => slider.addEventListener('input', () => hears('slid', n, slider.valueAsNumber)))
 buttons.forEach((button) => button.addEventListener('click', () => hears(button.id)))
+shapes.forEach((button, n) => button.addEventListener('click', () => hears('chosen', n)))
 canvas.addEventListener('pointerdown', (event) => {
   canvas.setPointerCapture(event.pointerId)
   hears('held')

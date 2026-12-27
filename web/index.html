@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>One line box</title>
-<meta name="description" content="Turn a box that is drawn as one closed line, at any angle.">
+<meta name="description" content="Turn a box, a star, a knot and other shapes, each drawn as one closed line, at any angle.">
 <style>
   :root { color-scheme: light; --paper: #fdfcf9; --ink: #16161a; --faint: #16161a99; --rule: #16161a26; }
   * { box-sizing: border-box; }
@@ -15,7 +15,7 @@
   label { display: grid; grid-template-columns: 3rem 1fr 3.25rem; align-items: center; gap: 0.75rem; }
   output { text-align: right; font-variant-numeric: tabular-nums; }
   input { width: 100%; height: 1.5rem; margin: 0; accent-color: var(--ink); }
-  footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+  footer, nav { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
   button { font: inherit; color: inherit; background: none; border: 1px solid var(--ink); border-radius: 999px; padding: 0.4rem 0.75rem; cursor: pointer; }
   button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -24,8 +24,16 @@
 </style>
 </head>
 <body>
-<canvas id="page" aria-label="A box drawn as one closed line. Drag to turn it."></canvas>
+<canvas id="page" aria-label="A shape drawn as one closed line. Drag to turn it."></canvas>
 <form>
+  <nav id="shapes" aria-label="Shape">
+    <button type="button" aria-pressed="true">Box</button>
+    <button type="button" aria-pressed="false">Stairs</button>
+    <button type="button" aria-pressed="false">Triangle</button>
+    <button type="button" aria-pressed="false">Star</button>
+    <button type="button" aria-pressed="false">Spring</button>
+    <button type="button" aria-pressed="false">Knot</button>
+  </nav>
   <label>Turn <input id="yaw" type="range" min="0" max="360" step="any" value="327.6"><output></output></label>
   <label>Tilt <input id="pitch" type="range" min="-90" max="90" step="any" value="-33.9"><output></output></label>
   <label>Roll <input id="roll" type="range" min="-180" max="180" step="any" value="-3.5"><output></output></label>

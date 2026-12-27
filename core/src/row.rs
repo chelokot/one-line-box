@@ -38,19 +38,24 @@ impl Row {
     /// The row that begins at `p` and runs along an edge of the box `base` away from it, with its strokes to the left.
     /// `along` is one if it really runs there, and less if it only turns to it.
     pub fn new(frame: &Frame, p: Spot, run: Spot, kind: Kind, edge: Edge, along: Real, base: Real) -> Self {
-        let normal = run.left();
         let foot = p.go(run, -p.dot(run));
-        let leans = frame.leans(foot, run, normal, kind, edge, along);
-        let [low, high] = leans.map(|lean| Spot { x: Real::new(1.0), y: lean * 0.85 }.norm());
+        let leans = frame.leans(foot, run, run.left(), kind, edge, along);
         let tall = Real::new(TURNED * frame.bold).mix(frame.tall(edge, kind), along);
         let knee = tall * KNEE + if kind == Kind::Rim { 0.0 } else { WIDE };
+        Row::leaning(foot, run, leans, tall, knee, base, frame.bold, frame.fine)
+    }
+
+    /// The row on the line through `foot` along `run`, whose strokes lean so much below their knee and above it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn leaning(foot: Spot, run: Spot, leans: [Real; 2], tall: Real, knee: Real, base: Real, bold: f64, fine: f64) -> Self {
+        let [low, high] = leans.map(|lean| Spot { x: Real::new(1.0), y: lean * 0.85 }.norm());
         // It bows to where its two halves already lead. Where they lead nowhere it bows as well, so no stroke is ever straight.
         // The more they lean against each other, the less it has to bow on its own. That is only seen if the knee is not close to an end.
         let share = (knee - base).over(tall, 1.0).ramp();
         let bend = (leans[0] - leans[1]) * share * (-share + 1.0) * 4.0;
         let bow = (bend * (2.0 / AGAINST) + 2.0).clamp(-1.0, 1.0) * (-bend.abs() + 1.3).clamp(0.6, 1.0);
-        let bow = bow.over(low.max(high), 1.0) * (BOW * 0.5 * frame.bold);
-        Row { foot, run, normal, leans, base, knee, bow, pitch: low.max(high) * frame.pen(PITCH), tall, fine: frame.fine }
+        let bow = bow.over(low.max(high), 1.0) * (BOW * 0.5 * bold);
+        Row { foot, run, normal: run.left(), leans, base, knee, bow, pitch: low.max(high) * (PITCH * fine), tall, fine }
     }
 
     /// The strokes of a piece of the way that no edge tells anything. They stand straight on it.

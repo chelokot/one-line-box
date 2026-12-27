@@ -833,3 +833,23 @@ And it was worth waiting: it **just found one more jump, by 1.55 units** (the bo
 **Claude:** all three are fixed. In the green places two strokes wanted the same free spot and blocked each other, so nobody took it. Now the one that carries the zigzag on goes first. In the red place the gap was closed at the wrong end. It has to be closed somewhere, or the figure would fall into two lines, and now that is at the end that hides behind the edge in front. While checking that nothing jumps I found that since the strokes grow into empty places, some of them could shoot out within a tiny part of a degree. Now they grow much more calmly.
 
 ![The three places before and after](images/28-gap.png)
+
+> how universal is our engine? could be have different shapes too (all formed by some non self-intersectiong in 3d cubic "line"?
+
+**Claude:** the end of it already is: strokes, pen, filling and the guarantee that nothing crosses work for any closed line. Only the layout knows that it draws a box. Any bar that follows a path through space needs a second, general layout.
+
+> are non right angles potentially possible as well?
+
+**Claude:** yes. Only the layout of the box needs right angles.
+
+> ok let's improve it and add a choice from few some interesting shape
+
+> wait are we getting mogged? how is their so clean? or is their not physically accurate
+
+**Claude:** no. That was [another drawing after Foust](https://x.com/mikekinasi/status/2136516451469025747), of a circle, a square and a triangle woven into each other. It is one line that does not cross itself, but it is flat and does not turn. It looks so clean because one zigzag fills every band from edge to edge. I wanted to do the same on our narrow sides.
+
+> wait explain what you are saying? doesn't it contradict what I asked for earlier + copying Foust style?
+
+**Claude:** it does, both, so I dropped it. Every edge of the new shapes keeps its own row of strokes, as on the box. Where a side gets narrow, the row of the farther edge gets smaller until only its line is left. The page now has six shapes to choose from: box, stairs, triangle, star, spring and knot. Each is one closed line that never crosses itself. They are solid, so only what the eye sees of them is drawn. While they turn they still jump in places, which the box does not.
+
+![The six shapes](images/29-shapes.png)

@@ -6,10 +6,11 @@ const TRACE_S: f64 = 12.0
 const LONGEST_STEP_S: f64 = 0.1
 
 pub extern service Page {
-    fn draws(view: [f64]) -> u32 = "page_draws";
+    fn draws(shape: u32, view: [f64]) -> u32 = "page_draws";
     fn points(mut points: [box.Dot]) = "page_points";
     fn paints(edges: [box.Point], is_closed: u32) = "page_paints";
     fn slides(slider: u32, value: f64, label: [u8]) = "page_slides";
+    fn chooses(shape: u32, least_side: f64) = "page_chooses";
     fn presses(button: u32, is_on: u32) = "page_presses";
     fn tells(words: [u8]) = "page_tells";
     fn saves(name: [u8], text: [u8]) = "page_saves";
@@ -31,10 +32,23 @@ const TRACES: u32 = 1
 
 /// How a drawing of Foust shows his box.
 const START: [f64; 9] = [327.6, -33.9, -3.5, box.USUAL.sides[0], box.USUAL.sides[1], box.USUAL.sides[2], 100.0 * box.USUAL.zoom, 100.0 * box.USUAL.bold, 100.0]
+/// Everything that can be drawn: what it is called, how long it is along each axis, and how short one may make it.
+struct Shape { name: str, sides: [f64; 3], least: f64 }
+
+const SHAPES: [Shape; 6] = [
+    Shape { name: "box", sides: box.USUAL.sides, least: 100.0 },
+    Shape { name: "stairs", sides: [400.0, 335.0, 55.0], least: 40.0 },
+    Shape { name: "triangle", sides: [360.0, 320.0, 85.0], least: 40.0 },
+    Shape { name: "star", sides: [400.0, 385.0, 50.0], least: 40.0 },
+    Shape { name: "spring", sides: [230.0, 390.0, 230.0], least: 40.0 },
+    Shape { name: "knot", sides: [330.0, 330.0, 330.0], least: 40.0 },
+]
+const BOX: u32 = 0
 const LEAST_ZOOM: f64 = 50.0
 const MOST_ZOOM: f64 = 250.0
 
 struct Desk {
+    shape: u32,
     /// Turn, tilt and roll in degrees, the three lengths of the box, and in percent how large it is, how wide its sides are,
     /// and how much of the line the pen has drawn.
     sliders: [f64; 9],
@@ -60,6 +74,15 @@ fn Desk.traces(mut desk: Desk, is_on: bool) needs { Page } {
     Page.presses(TRACES, one_if(is_on))
 }
 
+fn Desk.chooses(mut desk: Desk, shape: u32) needs { Page } {
+    let Shape { sides, least, .. } = SHAPES[shape]
+    desk.shape = shape
+    desk.view = .None
+    desk.is_stale = true
+    for n in 0..3 { desk.sliders[A + n.to_u32()] = sides[n] }
+    Page.chooses(shape, least)
+}
+
 /// Draws the line in the middle of the page if the box has changed. It begins at its highest point, where the pen starts.
 fn Desk.draws(mut desk: Desk) needs { Page } {
     let radians = std.f64.PI / 180.0
@@ -68,13 +91,13 @@ fn Desk.draws(mut desk: Desk) needs { Page } {
     if desk.view == Option.Some(view) { return }
     desk.view = .Some(view)
     let begun = Page.now()
-    let count = Page.draws(view.numbers()).to_u64()
+    let count = Page.draws(desk.shape, view.numbers()).to_u64()
     let spent = Page.now() - begun
     let points = Vec.filled(count, box.Dot { at: box.Point { x: 0.0, y: 0.0 }, wide: 0.0 })
     Page.points(mut points)
     let top: u64 = 0
     for n in 0..count { if points[n].at.y < points[top].at.y { top = n } }
-    let middle = view.middle()
+    let middle = if desk.shape == BOX { view.middle() } else { box.Point { x: 0.0, y: 0.0 } }
     desk.line.clear()
     for n in 0..count {
         let box.Dot { at, wide } = points[(top + n) % count]
@@ -108,11 +131,11 @@ fn Desk.steps(mut desk: Desk, now_ms: f64) needs { Page } {
 
 fn Desk.saves(desk: Desk) needs { Page } {
     let shown = [std.text.fmt_f64_fixed(desk.sliders[slider], 1) for slider in 0..8]
-    Page.saves(std.bytes.of_str("one-line-box ${std.text.join(shown, " ")}.svg"), std.bytes.of_str(box.svg(desk.line)))
+    Page.saves(std.bytes.of_str("one-line-${SHAPES[desk.shape].name} ${std.text.join(shown, " ")}.svg"), std.bytes.of_str(box.svg(desk.line)))
 }
 
 @export("opens") pub fn opens() -> u64 {
-    std.hot.box_new(Desk { sliders: START, is_spinning: true, is_tracing: false, is_stale: true, before_ms: 0.0, view: .None, line: [] })
+    std.hot.box_new(Desk { shape: BOX, sliders: START, is_spinning: true, is_tracing: false, is_stale: true, before_ms: 0.0, view: .None, line: [] })
 }
 
 /// Something happened on the page: `kind` says what, and the numbers how much.
@@ -147,6 +170,7 @@ fn Desk.saves(desk: Desk) needs { Page } {
             desk.is_stale = true
         }
         7 => desk.saves(),
+        9 => desk.chooses(a.to_u32()),
         8 => {
             desk.sliders[ZOOM] = std.f64.clamp(desk.sliders[ZOOM] * a, LEAST_ZOOM, MOST_ZOOM)
             desk.is_stale = true
@@ -154,7 +178,7 @@ fn Desk.saves(desk: Desk) needs { Page } {
         _ => {
             desk.traces(false)
             desk.sliders = START
-            desk.is_stale = true
+            desk.chooses(desk.shape)
         }
     }
     std.hot.box_put<Desk>(handle, move desk)

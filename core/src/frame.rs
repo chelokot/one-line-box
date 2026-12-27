@@ -53,7 +53,19 @@ pub struct Bar {
     outer: Real,
 }
 
+/// How a stroke leans that runs along an axis from an edge on the line through `foot` along `run`.
+pub fn lean([x, y, z]: [Real; 3], foot: Spot, run: Spot, normal: Spot) -> Real {
+    let axis = Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) };
+    let (along, up) = (axis.dot(run), axis.dot(normal));
+    (along * up).over(up * up + (along * along + up * up) * SOFT + 0.015, 0.015)
+}
+
 impl Bar {
+    /// A bar from one place to another that is so wide on both sides of the way between them.
+    pub fn new(from: Spot, to: Spot, half: Real) -> Self {
+        Bar { from, run: (to - from).unit(), long: (to - from).norm(), half: [half; 2], outer: Real::ZERO }
+    }
+
     /// The same bar on a page where the box is so much larger.
     pub fn zoomed(self, zoom: f64) -> Self {
         Bar { from: Spot::ZERO.go(self.from, zoom), long: self.long * zoom, half: self.half.map(|half| half * zoom), ..self }
@@ -321,11 +333,7 @@ impl Frame {
     /// When one of the two faces at the edge is seen from its own edge, four edges of the box lie on one line,
     /// so there this depends only on the line.
     pub fn leans(&self, foot: Spot, run: Spot, normal: Spot, kind: Kind, edge: Edge, along: Real) -> [Real; 2] {
-        let each = self.axes.map(|[x, y, z]| {
-            let axis = Spot { x: x + foot.x * z * (1.0 / CAMERA), y: y + foot.y * z * (1.0 / CAMERA) };
-            let (along, up) = (axis.dot(run), axis.dot(normal));
-            (along * up).over(up * up + (along * along + up * up) * SOFT + 0.015, 0.015)
-        });
+        let each = self.axes.map(|axis| lean(axis, foot, run, normal));
         let behind = if kind == Kind::Back { edge.back().left() } else { edge.left() } / 2;
         let both = each.into_iter().sum::<Real>() * 0.5;
         let firm = self.firm(edge) * along;

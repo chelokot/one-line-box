@@ -1,10 +1,11 @@
-// Compares the core of the page with the proved one: every bit of every line, at random views.
+// Compares the core of the page with the proved one: every bit of every line, of every shape in turn, at random views.
 // node web/same.mjs [HOW MANY]
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 const VIEWS = Number(process.argv[2] ?? 1000)
-const AT_ONCE = 100
+const AT_ONCE = 20
+const SHAPES = 6
 const NUMBER = 8
 
 const { instance: { exports: core } } = await WebAssembly.instantiate(readFileSync('build/web/core.wasm'))
@@ -21,16 +22,17 @@ const turned = () => {
 }
 
 for (let done = 0; done < VIEWS; done += AT_ONCE) {
+  const shape = done / AT_ONCE % SHAPES
   const views = Array.from({ length: Math.min(AT_ONCE, VIEWS - done) }, turned)
-  const { stdout } = spawnSync('build/one-line-core', { input: Buffer.from(new Float64Array(views.flat()).buffer), maxBuffer: 2 ** 30 })
+  const { stdout } = spawnSync('build/one-line-core', [shape], { input: Buffer.from(new Float64Array(views.flat()).buffer), maxBuffer: 2 ** 30 })
   let at = 0
   for (const view of views) {
     new Float64Array(core.memory.buffer, core.view(), view.length).set(view)
-    const count = core.draw()
+    const count = core.draw(shape)
     const line = Buffer.from(core.memory.buffer, core.points(), 3 * count * NUMBER)
     const end = at + NUMBER * (1 + 3 * count)
     if (Number(stdout.readBigUInt64LE(at)) !== count || !line.equals(stdout.subarray(at + NUMBER, end))) {
-      console.log(`the lines differ at ${view}`)
+      console.log(`the lines of shape ${shape} differ at ${view}`)
       process.exit(1)
     }
     at = end

@@ -7,17 +7,35 @@ use crate::hand::{Dot, drawn};
 use crate::real::{Real, Spot, Weighted};
 use crate::round::rounded;
 use crate::row::{Kind, Row};
+use crate::solid;
 use crate::style::*;
 use crate::untie::clear;
 
 /// One closed line that shows the box as the eye sees it. The middle of the page is at zero.
 pub fn outline(view: &View) -> Vec<Dot> {
-    clear(drawn(&rounded(&unfolded(sharp(view)), ROUND)))
+    finished(sharp(view))
+}
+
+/// The same for the shape with this number, in the middle of the page. The box is number zero, and it is drawn with everything that is behind it.
+pub fn shape(shape: usize, view: &View) -> Vec<Dot> {
+    if shape == 0 {
+        return outline(view);
+    }
+    let (way, bars, [x, y]) = solid::way(shape, view);
+    finished(laid((way, bars), view).into_iter().map(|[over, down, wide]| [over - x * view.zoom, down - y * view.zoom, wide]).collect())
+}
+
+fn finished(sharp: Vec<Dot>) -> Vec<Dot> {
+    clear(drawn(&rounded(&unfolded(sharp), ROUND)))
 }
 
 /// The same line before its folds are pulled in and its corners are made round.
 pub fn sharp(view: &View) -> Vec<Dot> {
-    let (way, bars) = way(view);
+    laid(way(view), view)
+}
+
+/// All strokes on their way, as long as there is place for them.
+fn laid((way, bars): (Vec<Step>, Vec<Bar>), view: &View) -> Vec<Dot> {
     let bars: Vec<Bar> = bars.into_iter().map(|bar| bar.zoomed(view.zoom)).collect();
     apart(way.into_iter().map(|step| step.zoomed(view.zoom)).collect(), &bars)
 }

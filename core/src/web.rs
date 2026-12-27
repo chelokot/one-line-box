@@ -10,6 +10,7 @@ mod outline;
 mod real;
 mod round;
 mod row;
+mod solid;
 mod style;
 mod untie;
 mod vector;
@@ -27,10 +28,10 @@ pub extern "C" fn view() -> *mut f64 {
     VIEW.with_borrow_mut(|view| view.as_mut_ptr())
 }
 
-/// Draws the box and returns how many points the line has.
+/// Draws the shape with this number and returns how many points the line has. Zero is the box.
 #[unsafe(no_mangle)]
-pub extern "C" fn draw() -> usize {
-    LINE.replace(outline::outline(&VIEW.with_borrow(|view| (*view).into())));
+pub extern "C" fn draw(shape: usize) -> usize {
+    LINE.replace(outline::shape(shape, &VIEW.with_borrow(|view| (*view).into())));
     LINE.with_borrow(Vec::len)
 }
 
