@@ -180,7 +180,45 @@ impl Frame {
         let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
         let [one, two] = others(edge.axis).map(|axis| across[axis]);
         let bars = if kind == Kind::Rim { one.max(two) + (one + two) * 0.5 } else { one + two };
-        bars * self.near(edge) * (TALL[kind as usize] * self.bold) - self.pen(2.0 * HAIR)
+        let tall = bars * self.near(edge) * (TALL[kind as usize] * self.bold) - self.pen(2.0 * HAIR);
+        if kind == Kind::Back { (tall - self.aside(edge).max(0.0)).max(0.0) } else { tall }
+    }
+
+    /// How far to the left the channel along an edge behind goes, so that it does not lie behind the strokes of an edge in front that runs beside it.
+    pub fn aside(&self, edge: Edge) -> Real {
+        let Edge { v, axis } = edge;
+        let ends = [edge, edge.back()].map(|edge| self.at[edge.v]);
+        let run = (ends[1] - ends[0]).unit();
+        let wide = self.opening(edge, Kind::Back);
+        let [j, k] = others(axis);
+        let mut aside = Real::ZERO;
+        for u in [v ^ 1 << j, v ^ 1 << k, v ^ 1 << j ^ 1 << k] {
+            let front = Edge { v: u, axis };
+            let sees = ((self.seen[face(u, j)].max(self.seen[face(u, k)])) * (1.0 / SHY)).ramp();
+            let others = [front, front.back()].map(|edge| self.at[edge.v]);
+            let other = (others[1] - others[0]).unit();
+            let [low, high] = others.map(|at| (at - ends[0]).dot(run));
+            let (from, to) = (low.min(high).max(0.0), low.max(high).min((ends[1] - ends[0]).norm()));
+            let far = (ends[0].go(run, (from + to) * 0.5) - others[0]).dot(other.left());
+            let near = sees * ((to - from) * (1.0 / WHOLE)).ramp() * (run.cross(other).abs() * -8.0 + 2.0).ramp();
+            for (side, own, edge) in [(1.0, wide[1], front), (-1.0, wide[0], front.back())] {
+                let push = (self.top(edge) + own + self.pen(PASSES) - far * side).max(0.0);
+                aside = aside + push * near * (far * (side / SHY) + 1.0).ramp() * side;
+            }
+        }
+        aside
+    }
+
+    /// How far the bars of an edge in front reach to its left.
+    fn top(&self, edge: Edge) -> Real {
+        let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
+        let [one, two] = others(edge.axis).map(|i| face(edge.v, i));
+        let left = edge.left();
+        let right = one + two - left;
+        let (deep, thick) = (across[right / 2], across[left / 2]);
+        let folds = (self.seen[right] * (-1.0 / SHY)).clamp(-1.0, 1.0);
+        let bars = (deep + thick * 0.5).max(thick * folds + deep * 0.5);
+        (self.gap(one, two) * deep + bars * (BAR * self.bold)) * self.near(edge)
     }
 
     /// The number of the last stroke that a row can have, however the box is turned.
@@ -255,6 +293,12 @@ impl Frame {
     /// How wide a channel along an edge is on its left and on its right side: up to the bars of the figure there.
     /// Next to a thin face the bars cover the edge, so there the channel is beside it, and one side is negative.
     pub fn wide(&self, edge: Edge, kind: Kind) -> [Real; 2] {
+        let [left, right] = self.opening(edge, kind);
+        let aside = if kind == Kind::Back { self.aside(edge) } else { Real::ZERO };
+        [left + aside, right - aside]
+    }
+
+    fn opening(&self, edge: Edge, kind: Kind) -> [Real; 2] {
         let Edge { v, axis } = edge;
         let run = self.edge(v, axis).unit();
         let across = self.across(self.at[v], run);

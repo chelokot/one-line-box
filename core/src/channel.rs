@@ -42,6 +42,15 @@ impl Stem {
         outside(Real::ZERO, Real::ZERO).min(outside(self.begin[1].mix(self.begin[0], side), tall))
     }
 
+    /// How long its strokes are on the side where a place is.
+    pub fn tall(&self, p: Spot) -> Real {
+        self.rows[1].tall.mix(self.rows[0].tall, (self.run.cross(p - self.from) * (1.0 / WIDE) + 0.5).ramp())
+    }
+
+    pub fn tallest(&self) -> Real {
+        self.rows[0].high().max(self.rows[1].high())
+    }
+
     /// Nothing within `radius` of a place is nearer to the channel than this, together with strokes up to some length.
     pub fn least_beside(&self, p: Spot, radius: Real, tall: Real) -> Real {
         let from = p - self.from;
@@ -360,15 +369,27 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         }
     }
     let half = frame.widest(w, Kind::Back);
-    let (least, most) = (deep[0].min(deep[1]), deep[0].max(deep[1]));
-    let grown = (least - SUNK).max(inside - half - BESIDE).min(seen[f] - OPEN).min(most - SUNK).min(least + 0.6 * THIN) * GROW;
+    let least = deep[0].min(deep[1]);
+    let left = |edge: Edge| (frame.tall(edge, Kind::Back).min(frame.tall(edge.back(), Kind::Back)) - frame.pen(FLAT)) * GROW;
+    let grown = ((least - DEEP).min(seen[f] - OPEN) * GROW).min(left(Edge { v: w, axis: p }));
     (grown + ROOM).grows(|| Some(()))?;
     let glide = |deep: Real| (deep * (1.0 / SUNK)).soft();
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
-    let [reach, far] = [false, true].map(|is_box| exit(rims, at[w], out, is_box));
+    // The corner goes along with the edges that step aside.
+    let moved = across.map(|axis| {
+        let steep = frame.edge(w, axis).unit().left().dot(out);
+        (frame.aside(Edge { v: w, axis }) * steep).over(steep * steep, 0.09)
+    });
+    let joint = at[w].go(out, moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0));
+    let wide = |edge: Edge| {
+        let off = frame.edge(edge.v, edge.axis).unit().left().dot(joint - at[w]);
+        let [left, right] = frame.wide(edge, Kind::Back);
+        [left - off, right + off]
+    };
+    let [reach, far] = [false, true].map(|is_box| exit(rims, joint, out, is_box));
     // Beside a channel in front there has to be less room than where it is in the way.
-    let front = |along: Spot, stem: &Stem| half + stem.rows[0].high().mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
+    let front = |along: Spot, stem: &Stem| half + stem.tallest().mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
     // How far a channel can go before the first edge in front, and which edge that is.
     let blocked = |from: Spot, along: Spot, long: Real| {
         let nothing = (Real::new(2.0 * FAR), Cap { edge: Edge { v: 0, axis: 0 }, sure: Real::ZERO });
@@ -380,7 +401,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         (far, Cap { sure: cap.sure * (ahead * (1.0 / 12.0)).ramp(), ..cap })
     };
     let capped = |(long, cap): (Real, Cap), rest: Real| Cap { sure: cap.sure * ((rest - long) * (1.0 / 12.0)).ramp() * (long * (1.0 / 12.0)).ramp(), ..cap };
-    let trunk_blocked = blocked(at[w].go(out, reach), -out, reach.max(0.0));
+    let trunk_blocked = blocked(joint.go(out, reach), -out, reach.max(0.0));
     let trunk = grown.min(trunk_blocked.0);
     let rooted = |f: usize| Real::new(1.0) - (seen[f] * (1.0 / (0.6 * THIN))).soft();
     let branches = [0, 1].map(|n| {
@@ -391,17 +412,17 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         let half_way = if w >> axis & 1 == 0 { long - near } else { near };
         let cut = Real::new(-PLUG).mix((long + PLUG).mix(half_way, rooted(face(w ^ 1 << axis, axis))), rooted(face(w, axis)));
         let sound = deep[1 - n].min(-seen[face(w, p)]);
-        let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, false) - PLUG);
-        let rest = closed.min((sound - SUNK) * GROW).min((trunk - reach) * STEEP);
-        let blocked = blocked(at[w], along, long);
-        let way = Way { edge: Edge { v: w, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: frame.wide(Edge { v: w, axis }, Kind::Back), cap: Some(capped(blocked, rest)) };
+        let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, false) - PLUG) - (joint - at[w]).dot(along);
+        let rest = closed.min((sound - DEEP) * GROW).min(left(Edge { v: w, axis })).min((trunk - reach) * STEEP);
+        let blocked = blocked(joint, along, long);
+        let way = Way { edge: Edge { v: w, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: wide(Edge { v: w, axis }), cap: Some(capped(blocked, rest)) };
         Branch { along, long: rest.min(blocked.0), closed: closed.min(blocked.0), slant: [Real::ZERO; 2], way }
     });
     let cap = capped(trunk_blocked, grown.min(reach + 12.0));
     let alone = (branches[0].long.max(branches[1].long) * (-1.0 / 12.0)).ramp();
     let along = glide(deep[0]) * glide(deep[1]);
-    let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), wide: frame.wide(Edge { v: u, axis: p }, Kind::Back).map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
-    let tree = Tree { kind: Kind::Back, joint: at[w], out, reach, short: reach - trunk, half: Real::ZERO, sure: Real::ZERO, slid: Real::ZERO, trunk: way, slant: [Real::ZERO; 2], branches };
+    let way = Way { edge: Edge { v: u, axis: p }, along, rank: Real::new(1.0).mix(RANK[p], along), wide: wide(Edge { v: u, axis: p }).map(|wide| Real::new(NARROW).mix(wide, (along * 4.0 - 3.0).ramp())), cap: Some(Cap { sure: cap.sure * alone, ..cap }) };
+    let tree = Tree { kind: Kind::Back, joint, out, reach, short: reach - trunk, half: Real::ZERO, sure: Real::ZERO, slid: Real::ZERO, trunk: way, slant: [Real::ZERO; 2], branches };
     let long = tree.long(far);
     tree.grow(long)
 }

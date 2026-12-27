@@ -433,21 +433,23 @@ impl Pencil {
         let axis = side.from.go(row.normal, -way.wide[0]);
         let slack = row.pitch * 0.25 + row.pen(SLIP);
         // Two rows that meet share the place between them, and the one of higher rank keeps nearly all of it.
-        let taken = |high: Real, other: Real, rank: Real| {
-            let lead = ((way.rank - rank) * 0.6).clamp(-0.9, 0.9);
+        // Where they run side by side that is the one that is nearer.
+        let taken = |high: Real, other: Real, rank: Real, along: Spot, ahead: f64| {
+            let beside = (run.cross(along).abs() * -8.0 + 2.0).ramp();
+            let lead = ((way.rank - rank) * 0.6).clamp(-0.9, 0.9).mix(((way.rank - rank) * 0.6 + ahead * 9.0).clamp(-0.9, 0.9), beside);
             let shared = (high * (Real::new(1.0) - lead.max(0.0))).over(Real::new(1.0) + lead.min(0.0), 0.1).min(other);
             // What is longer than the strokes of a row are without need gives way to all others.
             shared.max(((high - row.tall + 1.0) * LONG).min(high.max(other)))
         };
         // How much room there is between a place at some height in a stroke and a channel with its strokes.
         let beside = |stem: &Stem, p: Spot, high: Real| match (kind, stem.kind) {
-            (Kind::Back, Kind::Front) => stem.beside(p, stem.rows[0].tall) - slack,
+            (Kind::Back, Kind::Front) => stem.beside(p, stem.tall(p)) - slack,
             // A channel behind ends before the row in front, and where it ends the strokes of that row are not long.
             (Kind::Front, Kind::Back) => {
-                let [channel, strokes] = [Real::ZERO, stem.rows[0].tall].map(|tall| stem.beside(p, tall) - slack);
+                let [channel, strokes] = [Real::ZERO, stem.tall(p)].map(|tall| stem.beside(p, tall) - slack);
                 strokes.max(channel.min(-high + row.tall))
             }
-            _ => stem.beside(p, taken(high, stem.rows[0].tall, stem.rank)) - slack,
+            _ => stem.beside(p, taken(high, stem.tall(p), stem.rank, stem.run, if kind == Kind::Rim && stem.kind == Kind::Back { 1.0 } else { 0.0 })) - slack,
         };
         // The channels in the way, and how much they already are there. The one from whose side the strokes grow is not in the way.
         let counts = |stem: &Stem| if stem.kind == kind { stem.sure * (Real::new(1.0) - stem.goes_on(axis, run, way)) } else { stem.sure };
@@ -468,7 +470,7 @@ impl Pencil {
                 let x = edge + (ahead - far) * inward;
                 let place = |high: Real| row.place(x + row.sway(high), high);
                 let half = row.tall * 0.5;
-                let clear = |stem: &Stem| stem.least_beside(place(half), half * (row.steepest() + 1.0), stem.rows[0].tall.max(half * 2.0)) - slack;
+                let clear = |stem: &Stem| stem.least_beside(place(half), half * (row.steepest() + 1.0), stem.tallest().max(half * 2.0)) - slack;
                 let hung = self.hems.iter().map(|hem| hem.beside(way.edge, x)).fold(Real::new(FAR), Real::min) - slack + row.pen(EASY);
                 in_the_way.least(hung, |most, stem| {
                     most.least(1, |_| clear(stem), |_| {
@@ -501,14 +503,14 @@ impl Pencil {
                     let p = place(high);
                     let least = match &limits {
                         Some(limits) => limits.room(&row, p, high),
-                        None => self.rims.iter().map(|other| other.normal.dot(p - other.from) - taken(high, other.tall, Real::new(1.0))).fold(Real::new(FAR), Real::min),
+                        None => self.rims.iter().map(|other| other.normal.dot(p - other.from) - taken(high, other.tall, Real::new(1.0), other.run, if kind == Kind::Back { -1.0 } else { 0.0 })).fold(Real::new(FAR), Real::min),
                     };
                     least - slack
                 });
                 // Nearly all channels are too far away to matter, and this tells most of them without a closer look.
                 let clear = |long: Real, stem: &Stem| {
                     let radius = long * 0.5 * (row.steepest() + 1.0);
-                    (stem.least_beside(place(long * 0.5), radius, long.max(stem.rows[0].high())) - slack) * STEEP
+                    (stem.least_beside(place(long * 0.5), radius, long.max(stem.tallest())) - slack) * STEEP
                 };
                 // The same channel may be told twice, from both of its ends.
                 let long = in_the_way.least(long, |most, stem| {

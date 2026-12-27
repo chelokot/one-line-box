@@ -69,7 +69,15 @@ pub const STAY: f64 = 3.0;
 /// Over how much of its thickness a face that gets thin turns the way out of a channel to go straight through it.
 pub const SWING: f64 = 5.0;
 pub const SUNK: f64 = 13.58;
-pub const OPEN: f64 = 46.99;
+pub const OPEN: f64 = 25.0;
+pub const DEEP: f64 = 4.0;
+/// Over how much of their thickness faces that turn to the eye begin to count, and how short strokes get before their row goes away.
+pub const SHY: f64 = 3.0;
+pub const FLAT: f64 = 1.0;
+/// From the strokes of an edge in front to the channel along an edge that runs beside it farther away.
+/// Over how much of their length two edges have to be beside each other for that.
+pub const PASSES: f64 = 4.0;
+pub const WHOLE: f64 = 30.0;
 /// How long before a channel opens the strokes begin to make room for it.
 pub const ROOM: f64 = 34.26;
 pub const EASE: f64 = 9.67;
