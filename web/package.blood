@@ -1,0 +1,9 @@
+Package {
+    name: "web"
+    caps: []
+    ffi: Ffi {
+        symbols: ["page_*", "opens", "hears"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+    deps: [Dep { name: "box", caps: [] }]
+}

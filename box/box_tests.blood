@@ -1,0 +1,79 @@
+namespace box
+
+/// Goes up and down so often, with this much between the middles of its strands, and back below them.
+fn comb(strands: u64, apart: f64) -> Vec<Point> {
+    let line: Vec<Point> = []
+    for n in 0..strands {
+        let x = n.to_f64() * apart
+        let ends = [Point { x, y: 0.0 }, Point { x, y: 100.0 }]
+        line.push(ends[n % 2])
+        line.push(ends[1 - n % 2])
+    }
+    line.push(Point { x: (strands - 1).to_f64() * apart, y: -50.0 })
+    line.push(Point { x: 0.0, y: -50.0 })
+    line
+}
+
+fn inked(line: [Point]) -> Vec<Dot> { [Dot { at, wide: PEN } for at in line] }
+
+test "the gap is the distance between the strands" {
+    let found = order(comb(10, 3.0))
+    assert found.crossings == 0
+    assert (found.gap - 3.0).abs() < 0.000001
+}
+
+test "a line through itself crosses" {
+    let bow = [Point { x: 0.0, y: 0.0 }, Point { x: 90.0, y: 70.0 }, Point { x: 90.0, y: 0.0 }, Point { x: 0.0, y: 70.0 }]
+    assert order(bow).crossings == 1
+}
+
+test "a strand leaves as much ink as it is long and wide" {
+    let picture = Picture.new(1280, 1.0)
+    let (thin, thick) = (1.0f64, 5.0f64)
+    picture.draw([Dot { at: Point { x: -200.0, y: -90.0 }, wide: thin }, Dot { at: Point { x: 210.0, y: 137.0 }, wide: thick }])
+    let sum = 0.0
+    for cover in picture.pixels() { sum = sum + cover.to_f64() / 255.0 }
+    let ink = std.f64.hypot(410.0, 227.0) * (thin + thick) / 2.0 + std.f64.PI * (thin * thin + thick * thick) / 8.0
+    assert (sum / 4.0 / ink - 1.0).abs() < 0.01
+}
+
+test "the edges are as far apart as the line is wide" {
+    let line = [Dot { at: Point { x: 0.0, y: 0.0 }, wide: 2.0 }, Dot { at: Point { x: 30.0, y: 40.0 }, wide: 3.0 }]
+    let edges = edges(line, false)
+    assert (edges[0].minus(edges[3]).norm() - 2.0).abs() < 0.000001
+    assert (edges[1].minus(edges[2]).norm() - 3.0).abs() < 0.000001
+}
+
+test "short gaps are filled and long ones are not" {
+    let gaps = gaps_of(inked(comb(9, 12.0)))
+    let row = (50 + PAGE / 2) * PAGE + PAGE / 2
+    assert (gaps[row + 18].to_f64() / FINE - 12.0).abs() < 1.5
+    assert gaps[row - 6].to_u64() >= LONGEST
+}
+
+test "the figure fits itself" {
+    let view = orient(0.7, 0.5, 0.0)
+    let figure = figure(view)
+    let gaps = [if black == 1 { 0i16 } else { std.i16.MAX } for black in figure]
+    assert judge(gaps, figure).share == 1.0
+}
+
+test "the box stands in the middle of the page from every side" {
+    for seed in 0..200 {
+        let view = random_view(seed)
+        let half = view.half()
+        let middle = view.middle()
+        let (left, right, top, bottom) = (0.0f64, 0.0f64, 0.0f64, 0.0f64)
+        for n in 0..8 {
+            let corner = put(view, [sign(n & 1) * half[0], sign(n >> 1 & 1) * half[1], sign(n >> 2) * half[2]])
+            let (x, y) = (corner.x * view.size.zoom - middle.x, corner.y * view.size.zoom - middle.y)
+            left = std.f64.max(left, -x)
+            right = std.f64.max(right, x)
+            top = std.f64.max(top, -y)
+            bottom = std.f64.max(bottom, y)
+        }
+        assert (left - right).abs() < SIDE / 10.0
+        assert (top - bottom).abs() < SIDE / 10.0
+        assert std.f64.max(top, bottom) < SIDE / 2.0
+    }
+}

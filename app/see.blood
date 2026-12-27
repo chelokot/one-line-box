@@ -1,0 +1,72 @@
+namespace app
+
+const MARGIN: f32 = 0.92
+/// How many views one core draws before the next one starts. All the questions about them fit into a pipe.
+const TURN: u64 = 32
+
+/// What one wants to know about a line.
+trait Look<T> { fn look(l: Self, line: [box.Dot], view: box.View) -> T }
+
+@derive(Copy) struct Frame { size: u64 }
+@derive(Copy) struct Print { size: u64 }
+@derive(Copy) struct Beside {}
+@derive(Copy) struct Drawing {}
+@derive(Copy) struct Order {}
+@derive(Copy) struct Fit {}
+
+impl Look<Vec<u8>> for Frame {
+    fn look(l: Frame, line: [box.Dot], view: box.View) -> Vec<u8> {
+        let picture = box.Picture.new(l.size, MARGIN)
+        picture.draw(line)
+        picture.yuv()
+    }
+}
+
+impl Look<Vec<u8>> for Print {
+    fn look(l: Print, line: [box.Dot], view: box.View) -> Vec<u8> {
+        let picture = box.Picture.new(l.size, 1.0)
+        picture.draw(line)
+        picture.rgb()
+    }
+}
+
+impl Look<Vec<u8>> for Beside {
+    fn look(l: Beside, line: [box.Dot], view: box.View) -> Vec<u8> { box.compared(line, view) }
+}
+
+impl Look<str> for Drawing {
+    fn look(l: Drawing, line: [box.Dot], view: box.View) -> str { box.svg(line) }
+}
+
+impl Look<box.Order> for Order {
+    fn look(l: Order, line: [box.Dot], view: box.View) -> box.Order { box.order(box.middle(line)) }
+}
+
+impl Look<box.Fit> for Fit {
+    fn look(l: Fit, line: [box.Dot], view: box.View) -> box.Fit { box.fit(line, view) }
+}
+
+/// How many parts of this size it takes for so many.
+fn parts(count: u64, size: u64) -> u64 { (count + size - 1) / size }
+
+/// Draws all these views on all processors and looks at each of them, in order.
+fn see<T: std.Portable, L: Look<T> + std.Shareable>(views: [box.View], as: L) -> Vec<T> needs { std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError } {
+    let starts = [n * TURN for n in 0..parts(views.len(), TURN)]
+    let turns = std.tasks.par_map_dynamic(starts, 1) { start =>
+        try {
+            let core = Core.open()?
+            defer core.close()
+            let turn = views[start..std.num.min(start + TURN, views.len())]
+            for view in turn { core.asks(view)? }
+            let (line, found) = (Vec.new<box.Dot>(), Vec.with_capacity<T>(turn.len()))
+            for view in turn {
+                core.hears(mut line)?
+                found.push(as.look(line, view))
+            }
+            found
+        }
+    }
+    let found = Vec.with_capacity<T>(views.len())
+    for turn in move turns { found.append_move(move turn?) }
+    found
+}

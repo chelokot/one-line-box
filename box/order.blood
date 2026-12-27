@@ -1,0 +1,98 @@
+namespace box
+
+const SQUARE: f64 = 5.0
+const ACROSS: u64 = 148
+/// Two places on the line count as two strands when there is more line than this between them.
+const LOOP: f64 = 10.0
+const NEVER: u64 = std.u64.MAX
+
+/// How a line keeps to itself.
+@derive(Copy) pub struct Order {
+    /// How many pairs of its pieces cross.
+    pub crossings: u64,
+    /// The least distance between the middles of two strands, five at most.
+    pub gap: f64,
+}
+
+/// The squares of the page that a piece of the line may touch.
+@derive(Copy) struct Room { left: u64, right: u64, top: u64, bottom: u64 }
+
+/// The pieces of a line, sorted into the squares of the page.
+struct Pieces { starts: Vec<u64>, sorted: Vec<u64> }
+
+fn square(v: f64) -> u64 { std.num.min((v / SQUARE + ACROSS.to_f64() / 2.0).to_u64(), ACROSS - 1) }
+
+fn room(from: Point, to: Point, margin: f64) -> Room {
+    Room {
+        left: square(std.f64.min(from.x, to.x) - margin), right: square(std.f64.max(from.x, to.x) + margin) + 1,
+        top: square(std.f64.min(from.y, to.y) - margin), bottom: square(std.f64.max(from.y, to.y) + margin) + 1,
+    }
+}
+
+fn Pieces.new(line: [Point]) -> Pieces {
+    let starts = Vec.filled<u64>(ACROSS * ACROSS + 1, 0)
+    for n in 0..line.len() {
+        let room = room(line[n], next(line, n), 0.0)
+        for y in room.top..room.bottom {
+            for x in room.left..room.right { starts[y * ACROSS + x + 1] = starts[y * ACROSS + x + 1] + 1 }
+        }
+    }
+    for at in 0..ACROSS * ACROSS { starts[at + 1] = starts[at + 1] + starts[at] }
+    let ends = starts.clone()
+    let sorted = Vec.filled<u64>(starts[ACROSS * ACROSS], 0)
+    for n in 0..line.len() {
+        let room = room(line[n], next(line, n), 0.0)
+        for y in room.top..room.bottom {
+            for x in room.left..room.right {
+                sorted[ends[y * ACROSS + x]] = n
+                ends[y * ACROSS + x] = ends[y * ACROSS + x] + 1
+            }
+        }
+    }
+    Pieces { starts, sorted }
+}
+
+/// How far a place is from a piece of a line.
+fn far(p: Point, a: Point, b: Point) -> f64 {
+    let along = b.minus(a)
+    let share = std.f64.clamp(p.minus(a).dot(along) / std.f64.max(along.dot(along), 0.000000000001), 0.0, 1.0)
+    p.minus(Point { x: a.x + along.x * share, y: a.y + along.y * share }).norm()
+}
+
+fn sides(a: Point, b: Point, c: Point, d: Point) -> f64 { b.minus(a).cross(c.minus(a)) * b.minus(a).cross(d.minus(a)) }
+
+/// Looks at every two pieces of a closed line that are close to each other.
+pub fn order(line: [Point]) -> Order {
+    let count = line.len()
+    let pieces = Pieces.new(line)
+    let ways = Vec.with_capacity<f64>(count + 1)
+    let way = 0.0
+    for n in 0..count {
+        ways.push(way)
+        way = way + next(line, n).minus(line[n]).norm()
+    }
+    ways.push(way)
+    let seen = Vec.filled<u64>(count, NEVER)
+    let found = Order { crossings: 0, gap: SQUARE }
+    for n in 0..count {
+        let (a, b) = (line[n], next(line, n))
+        let near = room(a, b, SQUARE)
+        for y in near.top..near.bottom {
+            for at in y * ACROSS + near.left..y * ACROSS + near.right {
+                for place in pieces.starts[at]..pieces.starts[at + 1] {
+                    let other = pieces.sorted[place]
+                    if other <= n || seen[other] == n { continue }
+                    seen[other] = n
+                    let (c, d) = (line[other], next(line, other))
+                    if sides(a, b, c, d) < 0.0 && sides(c, d, a, b) < 0.0 { found.crossings = found.crossings + 1 }
+                    let between = std.f64.min(ways[other] - ways[n + 1], way - ways[other + 1] + ways[n])
+                    if between > LOOP {
+                        let ends = std.f64.min(std.f64.min(far(a, c, d), far(b, c, d)), std.f64.min(far(c, a, b), far(d, a, b)))
+                        found.gap = std.f64.min(found.gap, ends)
+                    }
+                }
+            }
+        }
+    }
+    found
+}

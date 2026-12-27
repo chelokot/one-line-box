@@ -1,0 +1,149 @@
+namespace box
+
+/// How far away the eye is.
+const CAMERA: f64 = 705.0
+/// How thick the bars of the figure are and how far from the edge they begin next to an open gap, fitted to a drawing of Foust.
+const BAR: f64 = 14.7
+const GAP: f64 = 19.2
+/// How thick a face looks when the gaps next to it are fully open.
+const AJAR: f64 = 40.0
+
+/// How much farther out a corner of the box is that counts nearly three times as much for where its middle is.
+const EVEN: f64 = 73.0
+
+/// How many pixels of one unit the page of the judge has on each side.
+pub const PAGE: u64 = 720
+const MIDDLE: f64 = 360.0
+const PIXELS: u64 = PAGE * PAGE
+
+/// One of the six sides of the box: along which axis, and at which end of it.
+@derive(Copy, Eq) struct Face { axis: u64, end: u64 }
+
+const FACES: [Face; 6] = [
+    Face { axis: 0, end: 0 }, Face { axis: 0, end: 1 }, Face { axis: 1, end: 0 },
+    Face { axis: 1, end: 1 }, Face { axis: 2, end: 0 }, Face { axis: 2, end: 1 },
+]
+const RING: [(u64, u64); 4] = [(0, 0), (1, 0), (1, 1), (0, 1)]
+
+/// The box from one side, and how much of each of its faces looks at the eye.
+struct Sight { view: View, seen: [f64; 6] }
+
+fn sign(end: u64) -> f64 { if end == 1 { 1.0 } else { -1.0 } }
+
+fn View.half(view: View) -> [f64; 3] {
+    let sides = view.size.sides
+    [sides[0] / 2.0, sides[1] / 2.0, sides[2] / 2.0]
+}
+
+fn put(view: View, p: [f64; 3]) -> Point {
+    let m = view.rows
+    let zoom = CAMERA / (CAMERA - (m[6] * p[0] + m[7] * p[1] + m[8] * p[2]))
+    Point { x: (m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) * zoom, y: (m[3] * p[0] + m[4] * p[1] + m[5] * p[2]) * zoom }
+}
+
+/// About how far these places reach in some direction. All of them count, and one counts more the farther out it is,
+/// so while they move, nothing changes at once.
+fn reach(places: [Point], along: Point) -> f64 {
+    let (sum, all) = (0.0f64, 0.0f64)
+    for place in places {
+        let far = place.dot(along)
+        let counts = (far / EVEN).exp()
+        sum = sum + far * counts
+        all = all + counts
+    }
+    sum / all
+}
+
+/// Where the middle of the box is on the page.
+pub fn View.middle(view: View) -> Point {
+    let half = view.half()
+    let corners = [put(view, [sign(n & 1) * half[0], sign(n >> 1 & 1) * half[1], sign(n >> 2) * half[2]]) for n in 0..8]
+    let (right, left) = (reach(corners, Point { x: 1.0, y: 0.0 }), reach(corners, Point { x: -1.0, y: 0.0 }))
+    let (down, up) = (reach(corners, Point { x: 0.0, y: 1.0 }), reach(corners, Point { x: 0.0, y: -1.0 }))
+    Point { x: (right - left) / 2.0 * view.size.zoom, y: (down - up) / 2.0 * view.size.zoom }
+}
+
+fn Sight.new(view: View) -> Sight {
+    let half = view.half()
+    let seen = [0.0f64; 6]
+    for n in 0..6 {
+        let face = FACES[n]
+        let ring = [Point { x: 0.0, y: 0.0 }; 4]
+        for corner in 0..4 {
+            let p = [0.0f64; 3]
+            p[face.axis] = sign(face.end) * half[face.axis]
+            p[(face.axis + 1) % 3] = sign(RING[corner].0) * half[(face.axis + 1) % 3]
+            p[(face.axis + 2) % 3] = sign(RING[corner].1) * half[(face.axis + 2) % 3]
+            ring[corner] = put(view, p)
+        }
+        let around = 0.0
+        for corner in 0..4 { around = around + next(ring, corner).minus(ring[corner]).norm() }
+        seen[n] = ring[2].minus(ring[0]).cross(ring[3].minus(ring[1])) / around * sign(face.end)
+    }
+    Sight { view, seen }
+}
+
+/// The gap between the frames of two faces, which is only open while both look to the same side.
+fn Sight.gap(sight: Sight, one: Face, two: Face) -> f64 {
+    let (here, there) = (sight.seen[2 * one.axis + one.end], sight.seen[2 * two.axis + two.end])
+    if here * there > 0.0 { GAP * std.f64.smoothstep(0.0, AJAR, std.f64.min(here.abs(), there.abs())) } else { 0.0 }
+}
+
+/// The corners of the bar on one face that runs beside another one.
+fn Sight.bar(sight: Sight, face: Face, to: Face) -> [Point; 8] {
+    let along = 3 - face.axis - to.axis
+    let begin = sight.gap(face, to)
+    let Size { zoom, bold, .. } = sight.view.size
+    let half = sight.view.half()
+    let wide = BAR * bold
+    let places = [Point { x: 0.0, y: 0.0 }; 8]
+    for n in 0..8 {
+        let end = Face { axis: along, end: n & 1 }
+        let p = [0.0f64; 3]
+        p[along] = sign(end.end) * (half[along] - std.f64.max(sight.gap(face, end), sight.gap(to, end)))
+        p[to.axis] = sign(to.end) * (half[to.axis] - begin - wide * (n >> 1 & 1).to_f64())
+        p[face.axis] = sign(face.end) * (half[face.axis] + wide * ((n >> 2).to_f64() - 0.5))
+        let place = put(sight.view, p)
+        places[n] = Point { x: place.x * zoom, y: place.y * zoom }
+    }
+    places
+}
+
+/// The first pixel whose middle is not before this place.
+fn pixel(v: f64) -> u64 { std.num.min((v + MIDDLE - 0.5).ceil().to_u64(), PAGE) }
+
+/// Paints everything between these places.
+fn paint_between(mut page: [u8], places: [Point]) {
+    let (top, bottom) = (places[0].y, places[0].y)
+    for p in places {
+        top = std.f64.min(top, p.y)
+        bottom = std.f64.max(bottom, p.y)
+    }
+    for row in pixel(top)..pixel(bottom) {
+        let y = row.to_f64() + 0.5 - MIDDLE
+        let (from, to) = (std.f64.MAX, std.f64.MIN)
+        for n in 0..places.len() {
+            for m in n + 1..places.len() {
+                let (p, q) = (places[n], places[m])
+                if (p.y < y) == (q.y < y) { continue }
+                let x = p.x + (q.x - p.x) * ((y - p.y) / (q.y - p.y))
+                from = std.f64.min(from, x)
+                to = std.f64.max(to, x)
+            }
+        }
+        for at in row * PAGE + pixel(from)..row * PAGE + pixel(to) { page[at] = 1 }
+    }
+}
+
+/// The figure that the line draws: every face of the box carries a frame of four square bars.
+/// One for every pixel that is black, and zero for the others.
+fn figure(view: View) -> Vec<u8> {
+    let sight = Sight.new(view)
+    let page = Vec.zeroed_u8(PIXELS)
+    for face in FACES {
+        for to in FACES {
+            if to.axis != face.axis { paint_between(mut page, sight.bar(face, to)) }
+        }
+    }
+    page
+}
