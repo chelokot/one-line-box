@@ -33,6 +33,8 @@ pub struct Frame {
     axes: [[Real; 3]; 3],
     /// How large everything looks along each edge, by its axis and one of its corners.
     near: [[Real; 8]; 3],
+    /// How far the bars reach that begin at each edge, if it is one of the silhouette.
+    past: [[Real; 8]; 3],
     /// How large a unit of the pencil is, and how wide the sides are.
     pub fine: f64,
     pub bold: f64,
@@ -144,7 +146,7 @@ impl Frame {
         let m = turn.map(Real::new);
         let half = sides.map(|side| side / 2.0);
         let toward = |v: usize, row: usize| -> Real { (0..3).map(|i| m[row * 3 + i] * if v >> i & 1 == 1 { half[i] } else { -half[i] }).sum() };
-        let near = std::array::from_fn(|v| Real::new(CAMERA).over(-toward(v, 2) + CAMERA, 1.0));
+        let near: [Real; 8] = std::array::from_fn(|v| Real::new(CAMERA).over(-toward(v, 2) + CAMERA, 1.0));
         let at = std::array::from_fn(|v| Spot { x: toward(v, 0) * near[v], y: toward(v, 1) * near[v] });
         let seen = std::array::from_fn(|f| {
             let (axis, side) = (f / 2, f % 2);
@@ -155,8 +157,10 @@ impl Frame {
             let area = (ring[2] - ring[0]).cross(ring[3] - ring[1]);
             area.over(around, 1.0) * if side == 1 { 1.0 } else { -1.0 }
         });
-        let near = nearest(near, seen);
-        Frame { at, seen, shows: seen.map(|seen| seen.is_turned_to_the_eye()), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]), near, fine: 1.0 / zoom, bold, half }
+        let near = nearest(std::array::from_fn(|axis| std::array::from_fn(|v| (near[v] + near[v ^ 1 << axis]) * 0.5)), seen, 1.0 / THIN);
+        let frame = Frame { at, seen, shows: seen.map(|seen| seen.is_turned_to_the_eye()), axes: std::array::from_fn(|i| [m[i], m[3 + i], m[6 + i]]), near, past: [[Real::ZERO; 8]; 3], fine: 1.0 / zoom, bold, half };
+        let past = std::array::from_fn(|axis| std::array::from_fn(|v| frame.past(Edge { v, axis })));
+        Frame { past: nearest(past, seen, STEEP), ..frame }
     }
 
     /// A length that belongs to the pencil and not to the box.
@@ -180,7 +184,7 @@ impl Frame {
         let across = self.across(self.at[edge.v], self.edge(edge.v, edge.axis).unit());
         let [one, two] = others(edge.axis).map(|axis| across[axis]);
         let size = self.near(edge) * self.bold * BAR;
-        let reach = if kind == Kind::Rim { one.max(two) * 0.5 * size + self.past(edge) } else { (one + two) * size };
+        let reach = if kind == Kind::Rim { one.max(two) * 0.5 * size + self.past[edge.axis][edge.v] } else { (one + two) * size };
         let tall = reach - self.pen(2.0 * HAIR);
         if kind == Kind::Back { (tall - self.aside(edge)[0].max(0.0)).max(0.0) } else { tall }
     }
@@ -217,12 +221,14 @@ impl Frame {
     /// How far the bars reach that begin at an edge of the silhouette. Over a thin face that is up to the far side of the bars of the next edge.
     fn past(&self, edge: Edge) -> Real {
         let inner = |edge: Edge, outer: usize| if edge.left() == outer { self.top(edge.back()) } else { self.top(edge) };
+        let run = self.edge(edge.v, edge.axis).unit();
         let [j, k] = others(edge.axis);
-        [(j, k), (k, j)].into_iter().map(|(thin, to)| {
+        let own = self.top(edge).max(self.top(edge.back()));
+        [(j, k), (k, j)].into_iter().fold(own, |past, (thin, to)| {
             let (f, next) = (face(edge.v, thin), Edge { v: edge.v ^ 1 << to, ..edge });
-            let own = self.top(edge).max(self.top(edge.back()));
-            own.max((self.seen[f] + inner(next, f)) * ((self.seen[f] - THIN) * (-1.0 / THIN) + 1.0).ramp())
-        }).fold(Real::ZERO, Real::max)
+            let far = run.cross(self.at[next.v] - self.at[edge.v]).abs() * (self.seen[f] * (1.0 / SHY)).clamp(-1.0, 1.0);
+            past.max((far + inner(next, f)) * ((far - THIN) * (-1.0 / THIN) + 1.0).ramp())
+        })
     }
 
     /// How far the bars of an edge in front reach to its left.
@@ -530,16 +536,15 @@ fn mitre(p: Spot, [one, two]: [Spot; 2], wide: [Real; 2]) -> Spot {
     p.go(one, both + apart).go(two, both - apart)
 }
 
-/// How large everything looks along each edge, if it looks so large at each corner.
+/// The same lengths along each edge, but where a face is thin, all of its edges have the largest one of theirs.
 ///
-/// Where a face is thin its edges lie next to each other, and what is seen there is as large as the nearest one of them.
-fn nearest(near: [Real; 8], seen: [Real; 6]) -> [[Real; 8]; 3] {
-    let edges: [[Real; 8]; 3] = std::array::from_fn(|axis| std::array::from_fn(|v| (near[v] + near[v ^ 1 << axis]) * 0.5));
+/// They lie next to each other there, and on one line when the face is seen from its own edge. `slope` is how much shorter they are for each unit of its thickness.
+fn nearest(edges: [[Real; 8]; 3], seen: [Real; 6], slope: f64) -> [[Real; 8]; 3] {
     // From one edge to any other one it is no more than three faces.
     (0..3).fold(edges, |edges, _| {
         let faces: [Real; 6] = std::array::from_fn(|f| {
             let around = others(f / 2).into_iter().flat_map(|axis| (0..8).filter(move |&v| face(v, f / 2) == f).map(move |v| edges[axis][v]));
-            around.fold(Real::ZERO, Real::max) - seen[f].abs() * (1.0 / THIN)
+            around.fold(Real::ZERO, Real::max) - seen[f].abs() * slope
         });
         std::array::from_fn(|axis| std::array::from_fn(|v| others(axis).into_iter().fold(edges[axis][v], |near, i| near.max(faces[face(v, i)]))))
     })

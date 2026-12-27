@@ -389,7 +389,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     });
     let (normal, far) = beyond(p);
     let joint = at[w].go(normal, far);
-    let joint = joint.go(out, (moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0)).min(exit(rims, joint, out, false)));
+    let joint = joint.go(out, (moved[0].max(moved[1]).max(0.0) + moved[0].min(moved[1]).min(0.0)).min(exit(rims, joint, out, false) * 0.5));
     let wide = |edge: Edge| {
         let off = frame.edge(edge.v, edge.axis).unit().left().dot(joint - at[w]);
         let [left, right] = frame.wide(edge, Kind::Back);
