@@ -4,6 +4,8 @@ namespace web
 const SPIN: f64 = 21.6
 const TRACE_S: f64 = 12.0
 const LONGEST_STEP_S: f64 = 0.1
+/// How long it takes to go back to the start.
+const BACK_S: f64 = 0.5
 
 pub extern service Page {
     fn draws(shape: u32, view: [f64]) -> u32 = "page_draws";
@@ -55,6 +57,9 @@ struct Desk {
     is_spinning: bool,
     is_tracing: bool,
     is_stale: bool,
+    /// Where the sliders were when they began to go back to the start, and how much of that time is left.
+    left_from: [f64; 9],
+    left: f64,
     before_ms: f64,
     view: Option<box.View>,
     line: Vec<box.Dot>,
@@ -79,8 +84,25 @@ fn Desk.chooses(mut desk: Desk, shape: u32) needs { Page } {
     desk.shape = shape
     desk.view = .None
     desk.is_stale = true
+    desk.left = 0.0
     for n in 0..3 { desk.sliders[A + n.to_u32()] = sides[n] }
     Page.chooses(shape, least)
+}
+
+/// Goes back to the start on the shorter way around.
+fn Desk.returns(mut desk: Desk) {
+    desk.left = 1.0
+    desk.left_from = desk.sliders
+    desk.left_from[YAW] = START[YAW] + wrapped(desk.sliders[YAW] - START[YAW] + 180.0) - 180.0
+}
+
+fn Desk.goes_back(mut desk: Desk, passed: f64) {
+    let start = START
+    for n in 0..3 { start[A + n.to_u32()] = SHAPES[desk.shape].sides[n] }
+    desk.left = std.f64.max(desk.left - passed / BACK_S, 0.0)
+    let share = desk.left * desk.left * (3.0 - 2.0 * desk.left)
+    for n in 0..9 { desk.sliders[n] = start[n] + (desk.left_from[n] - start[n]) * share }
+    desk.sliders[YAW] = wrapped(desk.sliders[YAW])
 }
 
 /// Draws the line in the middle of the page if the box has changed. It begins at its highest point, where the pen starts.
@@ -112,7 +134,8 @@ fn Desk.steps(mut desk: Desk, now_ms: f64) needs { Page } {
     let passed = if desk.view == Option.None { 0.0 } else { std.f64.min((now_ms - desk.before_ms) / 1000.0, LONGEST_STEP_S) }
     desk.before_ms = now_ms
     if desk.is_spinning { desk.sliders[YAW] = wrapped(desk.sliders[YAW] + SPIN * passed) }
-    let moves = desk.is_spinning || desk.is_tracing
+    let moves = desk.is_spinning || desk.is_tracing || desk.left > 0.0
+    if desk.left > 0.0 { desk.goes_back(passed) }
     if desk.is_tracing {
         desk.sliders[PEN] = std.f64.min(desk.sliders[PEN] + 100.0 * passed / TRACE_S, 100.0)
         if desk.sliders[PEN] == 100.0 { desk.traces(false) }
@@ -135,7 +158,7 @@ fn Desk.saves(desk: Desk) needs { Page } {
 }
 
 @export("opens") pub fn opens() -> u64 {
-    std.hot.box_new(Desk { shape: BOX, sliders: START, is_spinning: true, is_tracing: false, is_stale: true, before_ms: 0.0, view: .None, line: [] })
+    std.hot.box_new(Desk { shape: BOX, sliders: START, is_spinning: true, is_tracing: false, is_stale: true, left_from: START, left: 0.0, before_ms: 0.0, view: .None, line: [] })
 }
 
 /// Something happened on the page: `kind` says what, and the numbers how much.
@@ -147,6 +170,7 @@ fn Desk.saves(desk: Desk) needs { Page } {
         2 => {
             let slider = a.to_u32()
             desk.sliders[slider] = b
+            desk.left = 0.0
             desk.is_stale = true
             if slider == YAW { desk.spins(false) }
             if slider == PEN { desk.traces(false) }
@@ -163,7 +187,10 @@ fn Desk.saves(desk: Desk) needs { Page } {
                 desk.sliders[PEN] = 0.0
             }
         }
-        5 => desk.spins(false),
+        5 => {
+            desk.spins(false)
+            desk.left = 0.0
+        }
         6 => {
             desk.sliders[YAW] = wrapped(desk.sliders[YAW] + a)
             desk.sliders[PITCH] = std.f64.clamp(desk.sliders[PITCH] - b, -90.0, 90.0)
@@ -177,8 +204,7 @@ fn Desk.saves(desk: Desk) needs { Page } {
         }
         _ => {
             desk.traces(false)
-            desk.sliders = START
-            desk.chooses(desk.shape)
+            desk.returns()
         }
     }
     std.hot.box_put<Desk>(handle, move desk)

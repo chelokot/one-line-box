@@ -1,13 +1,36 @@
-# The whole conversation
+# The whole chat
 
-All of this comes from one conversation with [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6), which began on 25 December 2026. My standing instructions for agents are [here](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md).
+[The one line box](README.md) came out of one long chat with [Claude Code](https://claude.com/claude-code) (Claude Opus 5.6), from 25 to 27 December 2026. This is that chat. I looked at pictures and said what was wrong with them, and Claude wrote the code.
 
-- **My messages are quoted and exact**, typos and swearing included. Times are Kyiv time.
-- **Claude's answers are exact too**, without the one-line notes that it leaves while it works. *Text in italics* was added for this page and tells what happened in between.
-- What was not written in English is translated as closely as possible and marked.
-- Pictures that show Foust's own drawings are left out.
+**In a hurry?** Scroll through the pictures, they tell most of it. [Chapter 9](#9-green-and-red-marks) is where we went on fastest: I mark a picture in green and red, and half an hour later it is fixed.
 
-## 15:52
+- **Quotes are my messages, exactly as I sent them**, with typos and swearing. The times are Kyiv time.
+- **Everything after "Claude" is its answer, word for word.** The short notes that it leaves while it works are left out, and so are a few answers that only say what comes next.
+- *Text in italics was added for this page* and tells what happened in between.
+- What was not written in English is translated as closely as possible, and marked.
+- Pictures that show Tyler Foust's own drawings are left out, because they are his. My [standing instructions for agents](https://github.com/chelokot/machine/blob/main/home/agents/AGENTS.md) are public too.
+
+## Chapters
+
+1. [A still picture first](#1-a-still-picture-first) (25 December)
+2. [Corners, and a critic](#2-corners-and-a-critic)
+3. [Is it continuous?](#3-is-it-continuous)
+4. [Rust, a proof and a page](#4-rust-a-proof-and-a-page) (26 December)
+5. [Honest crossings and true gaps](#5-honest-crossings-and-true-gaps)
+6. [Proof that it never jumps](#6-proof-that-it-never-jumps)
+7. [What are we actually drawing?](#7-what-are-we-actually-drawing)
+8. [Rattle and Blood](#8-rattle-and-blood)
+9. [Green and red marks](#9-green-and-red-marks)
+10. [The line gets a hand](#10-the-line-gets-a-hand) (27 December)
+11. [Every angle, and sliders](#11-every-angle-and-sliders)
+12. [Numbers to beat](#12-numbers-to-beat)
+13. [Crossings, corners, and never crossing itself](#13-crossings-corners-and-never-crossing-itself)
+14. [Other shapes](#14-other-shapes)
+15. [The video, and showing it](#15-the-video-and-showing-it)
+
+## 1. A still picture first
+
+### 15:52
 
 > *(with a screenshot of Foust's post)*  
 >
@@ -24,7 +47,7 @@ All of this comes from one conversation with [Claude Code](https://claude.com/cl
 
 ![First prototype](images/0-prototype.png)
 
-## 16:28
+### 16:28
 
 > I see your intermediate results and those look fucking ugly. Please let's start, if possible, with making algorithm reproducing the result in the post that I've sent very closely. So we get similar roundness, density, types of intersections etc first, and then we develop our modifications from there  
 
@@ -41,11 +64,11 @@ First step is done: the original is on the left, my algorithm's copy is on the r
 
 Next I'm making this style move.
 
-## 17:04
+### 17:04
 
 > This intermediate reproduction is WAY better than what you had before. One thing that I think is still way worse is corner. Your feels like it loses volume near the corners, and it stops wobbling too. Tfoust's corners are nicer. Not all of your are bad, some I like, but generally I think that's the weakest part rn. Also I saw intermediate renders from different angles, those are absolute garbage, do not read as this 3d shape at all and aren't so nicely consistent. Must be much better. Also make a public github repo chelokot/{name} and commit and push all your interemediate results code etc there meaningfully  
 
-## 17:06
+### 17:06
 
 > Also in the readme let's have a section something like "how it was done" and there you show my initial prompt, then you working for N minutes, some images of your results, then my response, etc. Basically condensed version of this chat with my exact prompts so that people understand what kind of a flow produced this. You may link my agents md from another repo as well  
 
@@ -53,7 +76,9 @@ Next I'm making this style move.
 
 ![Continuous version](images/continuous.png)
 
-## 17:30
+## 2. Corners, and a critic
+
+### 17:30
 
 ![Some of the frames I complained about](images/feedback.png)
 
@@ -76,13 +101,13 @@ Next I'm making this style move.
 
 ![All edges back](images/3-before-feedback.png)
 
-## 17:44
+### 17:44
 
 > dude corners look weird. what is this empty shallow three lines thing. it looks so out of place. The magic of this should be that it's not clear where exactly line takes a turn and goes into another part. In your EVERY such place looks painfully obvious  
 
 *Claude works for 16 minutes.*
 
-## 18:00
+### 18:00
 
 > I am tired of explaining why yours are bad. Find a big collection of ones created by Tfoust and first build a critic that will be able to blindly recognise that yours are way worse than his, and then gauntlet loop until yours are as good, from different angles  
 
@@ -138,7 +163,7 @@ The public repo has the code, the stage-by-stage history, the films and "How it 
 
 The next leap would be bringing his corners into the continuous version, so one film has both.
 
-## 20:20
+### 20:20
 
 > why did you send two videos? explain difference shortly  
 
@@ -148,7 +173,7 @@ Because you asked for two things, and no single version does both yet: smooth, j
 
 The first video is the smooth one: the line flows from frame to frame without jumping, but the strokes and corners are plainer. The second looks much closer to Foust's style, with better corners, crossings and depth, but small bits of the line near the corners sometimes snap from one frame to the next.
 
-## 20:23
+### 20:23
 
 > Is there anything fundamental preventing us from having both? I'll give you feedback on things that are bad in "as good as Foust's" version later, first I'd like to see the unified version, sounds good to you? Result is pretty cool already. I guess what I imagined is possible. Lot of still frames are not bad, and animation seems pretty continuous, I'm quite invested in this now. But still a bit rough sometimes, trembling weirdly etc. But we'll get there  
 
@@ -179,7 +204,9 @@ It isn't perfectly continuous yet. The roughest moment is when a side turns edge
 
 The [GitHub page](https://github.com/chelokot/one-line-box) and its films are updated. Send me your feedback on what looks bad; the time when you spot it in the film helps most.
 
-## 22:50
+## 3. Is it continuous?
+
+### 22:50
 
 > It's not strictly continuous yet? As in, it can't be, for example, be turned into continous svg paramterized by angles?  
 
@@ -195,7 +222,7 @@ A true "SVG as a function of angles" needs two more things:
 
 So "one smooth SVG for a given rotation" looks reachable, and "one for every possible angle" is still an open question. I'd do the first next, then try to either build or disprove the second.
 
-## 23:04
+### 23:04
 
 > Apart from that, geometry is kinda fucked, no?  
 > In the reference, all conntection are honest ones  
@@ -226,7 +253,9 @@ So "one smooth SVG for a given rotation" looks reachable, and "one for every pos
 
 ![Honest joints](images/10-honest-joints.png)
 
-## 01:12
+## 4. Rust, a proof and a page
+
+### 01:12
 
 > why is all of it so slow. what language is it written in?  
 
@@ -246,11 +275,11 @@ It's slow mostly because of a safety check and the queue, not the language: it's
 
 The last flicker is fixed. The first final film is rendering; the second film and the measurements are queued behind other projects on the server. When they finish I check them, publish and send you the result.
 
-## 01:16
+### 01:16
 
 > are you fucking crazy. write it in rust to be at least 50x faster with lean proof that it always outputs single line without checing in runtime  
 
-## 01:17
+### 01:17
 
 > or, if it's simpler for this goal, you can use rattle or blood. blood is a bit more production ready, but rattle is very good for proving things about executable at the bytes level. check it out, I've used it for my db in another session, it's very good. you can use that, I recommend it  
 
@@ -260,19 +289,19 @@ Fair. Doing it: a Rust rewrite, and a construction that cannot produce two lines
 
 The plan: grow the ink from one grid cell, and only ever add a cell when a tiny local rule allows it. Each addition reshapes the outline without splitting it, so the result is one loop for any input. That is a clean statement to prove.
 
-## 01:21
+### 01:21
 
 > and you can prove then also something about output line being continuous when depending on continous change of angle. probably not straightfowrad as technically we are working with finite precision numbers, but perphas you will come up with very strong clever result here  
 
 *Claude rewrites the program in Rust and the part that makes it one line in Rattle, with the proof. On the way it reports that straight edges are now really straight:*
 
-## 01:45
+### 01:45
 
 > wait you are moving in the wrong direction ahahaha I was about to say that I want more wobbling for such straight segments, like in the reference  
 
 ![Bare edges before and after](images/11-hand-wobble.png)
 
-## 02:04
+### 02:04
 
 > btw is blood better here than rust? (for the same reasons why we use blood+rattle instead of rust+rattle for the db)? should be faster to iterate?  
 
@@ -308,7 +337,7 @@ News on the proof: **it is finished.** For any input at all, the drawing is one 
 
 Everything is public, with your exact prompts and the new films: https://github.com/chelokot/one-line-box
 
-## 02:41
+### 02:41
 
 > can this quickly be embodied into the webpage or a small native app where I can have sliders and rotate it realtime  
 
@@ -328,7 +357,7 @@ Every angle is computed live in the browser, about 8 ms per drawing on the lapto
 
 **The proof doesn't fully carry over to the page.** Browsers can't run the proven machine code, so the page uses the same proven source, built with the ordinary Rust compiler. In my tests that source gave exactly the same line as the proven code on 260 inputs, both real angles and random garbage.
 
-## 02:51
+### 02:51
 
 > Oh my god. This is actually so cool. Coolest shit ever. I can't wait to finish it and show to Tfoust  
 
@@ -346,7 +375,9 @@ Before you send it, I'd fix three things he would probably notice, in this order
 
 The first two are what gave my drawings away to the blind judge. Play with it for a bit, and when an angle looks wrong, send me a screenshot with the slider numbers visible, so I can reproduce exactly what you see.
 
-## 02:55
+## 5. Honest crossings and true gaps
+
+### 02:55
 
 > Okay some feedback. I think I should get a bit more into the loop, especially since we can iterate way faster now, and try to get an improvements for some specific things `[image 1]` let's start from this state and focus on this area `[image 2]` then I rotate into this direction. so far good. it looks nice. it's IN THE FRONT. so it's not expected to visually change much! because nothing is in front of it. let's keep rotating `[image 3]` huh! it looks VERY different in the place where there is another edge BEHIND it! doesn't make sense, no? that intersection should be so radical. like it should get into that behind edge very cleverly and sneakily like you know? not very visible like it's almost the same, but you look closer and line actually gets away at one side and returns from another before being the same  
 >
@@ -358,13 +389,13 @@ The first two are what gave my drawings away to the blind judge. Play with it fo
 
 ![Crossings before and after](images/12-crossings.png)
 
-## 03:02
+### 03:02
 
 > now that I think about it, our is VERY different from Tfoust reference even for the same angle no? cant we just iterate until its super mega close to the way he's doing it for that angle (but keeping it general and proven well)? we can iterate VERY fast now no? you can have some kind of loss and just hill climb the hell out of it  
 
 *Claude finds the camera of his drawing, compares which way the lines run and how densely at every place of the page, and lets an evolution strategy turn some fifty style numbers. The numbers alone stall. What helps each time is a rule read off his drawing: one direction for all strokes, a winning row whose last stroke is the outline, a back edge that keeps its own strokes behind the front one. The distance to his drawing falls from 0.98 to 0.45, where his own drawing shifted by three units scores 0.07 and an empty page 3.0.*
 
-## 03:22
+### 03:22
 
 > I really dislike places where it's like "ehhh technically not crossing because there is like 0.0000001mm gap if you look closer" but the look touching OR WORSE where the line actually DOES touch because it has THICKNESS and proof is probably only for line without thickness??? like the first one. clearly the line overlays itself here??? and makes it look VERY weird, very non-single-line-ish, no? can we make that a bit stricter? to have true gaps?  
 
@@ -395,16 +426,18 @@ Yes: strands now keep a true gap, and it's live on [the page](https://chelokot.g
 
 Next I'd fix the corners and the jumps together, since both come from how strokes appear at the end of a row. If you rotate the page and something bugs you, send a screenshot with the slider values like last time; that worked really well.
 
-## 04:35
+### 04:35
 
-> very good progress with achievieng true gaps! looks way cleaner now
-> also good progress at crossing, but still not perfect, attaching one of examples
-> and yeah I propose you to keep improving corners, jumps and hill climbing even closer to Foust
-> and always make sure you are iterating as fast as possible, making full use of our super fast code (make sure to keep it being fast if needed!)
+> very good progress with achievieng true gaps! looks way cleaner now  
+> also good progress at crossing, but still not perfect, attaching one of examples  
+> and yeah I propose you to keep improving corners, jumps and hill climbing even closer to Foust  
+> and always make sure you are iterating as fast as possible, making full use of our super fast code (make sure to keep it being fast if needed!)  
 
 ![The two screenshots](images/feedback-crossing-2.png)
 
-## 05:15
+## 6. Proof that it never jumps
+
+### 05:15
 
 *(only a picture: his drawing next to mine, with marks. Green: his edges behind carry straight on through the rows in front. Red: my crossings have smooth lines where his have strokes. Yellow: my corners are hollow. It shows his drawing, so it is not here.)*
 
@@ -414,15 +447,15 @@ Got your marks on the work-in-progress picture, and I agree with all of them. Th
 - **Yellow (corners):** lock each row's rhythm to both of its ends, so there is always a chevron right at the corner instead of a hollow.
 - **Red (crossings):** remove the smooth line where the front row covers the back corridor. The back edge's strokes should carry straight on through, as along your green lines.
 
-## 05:50
+### 05:50
 
-> Dude i dont care just be way more smart and come up with improvement and PROOF that it has no jumps EVER
+> Dude i dont care just be way more smart and come up with improvement and PROOF that it has no jumps EVER  
 
 *Claude throws away the grid, the search and the proven kernel, and writes the line as one formula of the angle. Then it hides every angle behind a type that cannot be compared, so that a jump has nowhere to go but fourteen named places.*
 
-## 06:05
+### 06:05
 
-> Intermediate results that I see are very weird. I will go to sleep soon. You can be working for hours. Studying all my past feedbacks and understanding the, deeper and applying them to judge your best result more more. Making it better and better and better, proving more properties of it. It needs to get VERY good
+> Intermediate results that I see are very weird. I will go to sleep soon. You can be working for hours. Studying all my past feedbacks and understanding the, deeper and applying them to judge your best result more more. Making it better and better and better, proving more properties of it. It needs to get VERY good  
 
 *Claude works until the afternoon. A test that hunts for the fourteen places finds a dozen real jumps, one after the other. The last ones are a stroke that was half a unit longer on one side of a wall. When they are all gone, the strokes in front are longer than those behind, as in his drawing.*
 
@@ -466,9 +499,11 @@ I'd fix the outer corners and crossings before you show it to him.
 - [Repo, with your new prompts in the README](https://github.com/chelokot/one-line-box)
 - His drawing next to mine *(a file on my laptop)*, only on your laptop because it contains his work. It was made just before the last small fixes.
 
-## 16:33
+## 7. What are we actually drawing?
 
-> can you quickly make me a slider for this image for number L such that for every distance <L between two black points we will it with black (and similar one for Foust one)
+### 16:33
+
+> can you quickly make me a slider for this image for number L such that for every distance <L between two black points we will it with black (and similar one for Foust one)  
 
 *(with [the picture from the top of this page](images/hero.png) as it was then)*
 
@@ -485,15 +520,15 @@ Try **L = 16**, where it opens. Foust's box turns into almost solid beams with o
 
 It contains his drawing, so I kept it off the public page. The same page as a file on your laptop *(a file on my laptop)*
 
-## 16:44
+### 16:44
 
 > okay yes this is very interesting. For example at this one it's clearly visible. The Foust has ZERO (well, almost, few small ones at this L) fake connections. He has holes! But those are pretty small. We have big fake connections, big holes and ALSO big missing parts  
 > what I would like is a third image here: an actual underlying figure we are drawing. drawn at the same angle, projected in the same pure black and white image. And one of our goals is to have  
-> our image + tuned L -> be as close as possile to the underlying "true" projection!
+> our image + tuned L -> be as close as possile to the underlying "true" projection!  
 
-## 16:48
+### 16:48
 
-> can you show me your goal figure? so that I am sure it's the right goal?
+> can you show me your goal figure? so that I am sure it's the right goal?  
 
 **Claude, 16:50:**
 
@@ -518,9 +553,9 @@ Tick "Compare with the goal" above to see where we lose:
 
 If this is right, I'll rebuild the crossings and bands towards it and score it over many angles, not just this one, keeping the no-jump and true-gap tests.
 
-## 16:53
+### 16:53
 
-> yeah, that's the right goal! but hm. the goal has 3d with thickness really thin compared to width? so it will look weird from certain angles? can Foust be similarly closed fitted to some goal where width and thickness are closer to each other?
+> yeah, that's the right goal! but hm. the goal has 3d with thickness really thin compared to width? so it will look weird from certain angles? can Foust be similarly closed fitted to some goal where width and thickness are closer to each other?  
 
 *Until then the figure was made of flat bands. With square bars his drawing fits even better, 86% instead of 82%.*
 
@@ -544,10 +579,10 @@ This is his drawing over the new goal. Black is where they agree, red is missing
 
 **If the bottom row looks right to you, I'll rebuild our line towards it**, starting with the crossings and the missing back edge. I'd score it over many angles and keep the no-jump and true-gap tests. It's a big rebuild, so I want your OK on the figure first.
 
-## 17:02
+### 17:02
 
 > okay let's improve it. Let's start simple. We need to keep all our old proven properties, but add another one. For now it will be "For any rotation position, there exists L, such that fit is >75% with the goal figure  
-> just to be sure, can you list what high lever properties do we have proven rn?
+> just to be sure, can you list what high lever properties do we have proven rn?  
 
 *The worst rotation starts at 47%. Claude widens the channels to the gaps of the figure, lets strokes grow as far as the bars go, and looks at the twelve worst rotations again and again. A tuner on the computer at home turns thirty numbers at once.*
 
@@ -576,27 +611,27 @@ An older version had a formal proof that the line never touches itself, but it j
 
 **New, number 10: for every rotation there is an L where the fit with the goal is above 75%.** It will start as "measured" too. I'm starting on it now: first how far we are over all angles, then the rebuild.
 
-## 17:52
+### 17:52
 
-> sorry for long reply, nice progress with L!
+> sorry for long reply, nice progress with L!  
 
 *(and to the list of properties: about the 14 walls that are only argued and tested)*
 
-> ah, okay good! I thought it was fundamental that it DOES. Would be nice to eventually decrease amount of those unproven cases too!
+> ah, okay good! I thought it was fundamental that it DOES. Would be nice to eventually decrease amount of those unproven cases too!  
 
 *(about "it never crosses itself")*
 
-> Really preferable to proof this
+> Really preferable to proof this  
 
 *(about "there is always white between two strands")*
 
-> And this
+> And this  
 
-## 19:04
+### 19:04
 
 *(translated from Russian)*
 
-> how close are we to a proved minimum 75%?
+> how close are we to a proved minimum 75%?  
 
 **Claude, 19:06:**
 
@@ -622,7 +657,9 @@ This is not published yet. A full check of exactly this code is running on the s
 
 If everything is clean, I publish it myself and write the summary.
 
-## 19:41
+## 8. Rattle and Blood
+
+### 19:41
 
 *(translated from Russian)*
 
@@ -632,7 +669,7 @@ If everything is clean, I publish it myself and write the summary.
 > Keep the high speed and the goodness of the line  
 > By the way about keeping the whole dialog in the repo. I was thinking in the readme. But I think it makes sense as a separate page. And where I write (or you) not in english, translate as exactly as possible to english. Keeping the style, vibe, grammar, ortography, choice of words as close as possible  
 >
-> So. And when we move the current one (I think quite fast), this will become the base for being able to prove that it's never less than 75% (and then the plan is to raise this %)
+> So. And when we move the current one (I think quite fast), this will become the base for being able to prove that it's never less than 75% (and then the plan is to raise this %)  
 
 **Claude, 19:56:**
 
@@ -660,11 +697,11 @@ I will publish when the long check passes. It is waiting in the queue on the ser
 
 Rattle proved the final version: there is no undefined behaviour in the formula, and on 20,000 rotations it matched the ordinary build to the bit. The long check for jumps, gaps and fit is already running on the server. When it ends, I will publish and write the summary.
 
-## 22:56
+### 22:56
 
 *(translated from Russian)*
 
-> why so long
+> why so long  
 
 **Claude, 22:57:**
 
@@ -672,184 +709,540 @@ It's long mostly because of me: the line with all the fixes has been ready since
 
 And it was worth waiting: it **just found one more jump, by 1.55 units** (the box is about 500). The rest is clean: 250,000 rotations without crossings, on 40,000 rotations the fit is not below 76.7%. I'm fixing the jump right now. After that I recheck only what is affected, not everything from zero, and publish.
 
-## 23:29
+**Claude, 23:24:**
 
-> Okay, we were in the shit territory for so long with wrong connections that I'm surprised that we are actually getting pretty good
-> I want now to focus on improvements based on my feedback for this angle specifically
-> I used green where I feel like a bit of filling is missing. For different reasons. But almost everywhere, in this angle, I see intuitevely reasonable method how to fill it by extending and wobbling the line nearby
-> and I used red for place where I don't understand why but line fills something it shouldn't (and it should be fixed by making wobble shorter etc)
-> how hard would it be to improve algorithm for this? let's switch to iterating like this for now. no super long checks for now
+**Not published yet, but the jump by 1.55 units is fixed.** When a new channel was born nearby, it cut a side in half, and the program measured the distance to a stroke from the ends of the side, so the stroke suddenly got shorter. On the way one more jump turned up, by 0.05 units, I removed it as well. The short checks after that are clean.
+
+- **Rattle proved the fixed version:** there is no undefined behaviour in it. On 20,000 rotations it matched the ordinary build to the bit, and on 1000 rotations the page matched it to the bit too.
+- **Quality and speed are as before:** the "critic" gives 0.65, a frame is computed in 2.6 to 3.1 ms, about like the published version.
+- **The pictures, the films and the page with the dialog are updated.**
+
+Only the long check on the server is left: it is third in the queue and will take about half an hour after it starts. If it is clean, I publish right away and write the summary.
+
+## 9. Green and red marks
+
+### 23:29
+
+> Okay, we were in the shit territory for so long with wrong connections that I'm surprised that we are actually getting pretty good  
+> I want now to focus on improvements based on my feedback for this angle specifically  
+> I used green where I feel like a bit of filling is missing. For different reasons. But almost everywhere, in this angle, I see intuitevely reasonable method how to fill it by extending and wobbling the line nearby  
+> and I used red for place where I don't understand why but line fills something it shouldn't (and it should be fixed by making wobble shorter etc)  
+> how hard would it be to improve algorithm for this? let's switch to iterating like this for now. no super long checks for now  
 
 ![Green where filling is missing, red where there is too much](images/feedback-filling.png)
 
-**Claude, 23:51:** all red places are gone and the green ones are filled.
+**Claude, 23:50:**
 
-![The same angle afterwards](images/14-filled.png)
+**Not hard: it's done, in about 20 minutes. ALL YOUR RED SPOTS ARE GONE AND THE GREEN ONES ARE FILLED.**
 
-## 23:55
+![Your angle now](images/14-filled.png)
 
-> SO much better! let's keep improving this angle (other angles have lot of their own issues, but lets make this one good first and we'll extend principles later)
-> let's focus entirely on intersection now. Specifically on one thing
-> we've got vertical edge. it's got zigzags above and below the intersection that are consistent. And then, there is one between, inside the intersection segment. And those zigzags are wider, no? they start more in the middle AND they go more to the sides, they don't really feel as part of the same zigzag pattern, you set that?
+- **Red:** a stroke was allowed to reach over white if any bar was close, even one beside it. Now only a bar ahead of it counts.
+- **Green in corners:** strokes stood on a fixed grid, so the ends of rows stayed empty. Now a row squeezes or stretches a little to fill up to its end.
+- **Green at crossings:** the two passing lines now wobble out to the sides, as you suggested, and the rows run right up to them.
+
+These are general rules, so other angles improved too:
+
+| | before | now |
+|---|---|---|
+| Typical match with the goal figure (400 random angles) | 83% | 86% |
+| Worst match | 78% | 79% |
+| Critic (0.5 = can't tell it from Foust) | 0.65 | **0.63, the best so far** |
+
+Short checks only, as you asked: no crossings in 1,000 random angles and no jumps in a quick test. Two things got slightly worse: the narrowest gap is now 2.0 instead of 2.5 (the pen is 1.56 wide), and computing a line takes about 12% more work.
+
+It's not published yet. Here is a short film of it turning. Mark up this picture or any other angle the same way and I'll do the next round.
+
+### 23:55
+
+> SO much better! let's keep improving this angle (other angles have lot of their own issues, but lets make this one good first and we'll extend principles later)  
+> let's focus entirely on intersection now. Specifically on one thing  
+> we've got vertical edge. it's got zigzags above and below the intersection that are consistent. And then, there is one between, inside the intersection segment. And those zigzags are wider, no? they start more in the middle AND they go more to the sides, they don't really feel as part of the same zigzag pattern, you set that?  
 
 ![Where the zigzags of the vertical edge should go on, and where they do not](images/feedback-intersection.png)
 
-**Claude, 00:10:** yes, and now the zigzag inside is a part of the same column: same width, same start line, same direction.
+**Claude, 00:09:**
+
+Yes, I saw it, you were right on both counts: the zigzags inside the crossing started too far in the middle and reached too far to the sides. **NOW IT'S ONE ZIGZAG GOING STRAIGHT THROUGH!** Inside the crossing it has the same width, start line and direction as above and below.
+
+Before on the left, now on the right:
 
 ![The crossing before and after](images/15-crossing-before-after.png)
 
-![The same angle afterwards](images/15-crossing.png)
+- **Your green spot:** the short stroke in the middle of the upper row now hangs lower, so that hole is filled.
+- **The other crossing:** the one at the lower right follows the same rule now, and its long thin spikes are gone.
+- **What still looks off:** where the zigzag inside meets the lower row, the line makes two sharp points facing each other, while everything else is round. I'd fix those next, unless something else bothers you more.
 
-## 27 December, 00:15
+The whole angle:
 
-> GOD this is good
-> oh my god we are progressing like crazy. Like honestly, the LAYOUT is not THAT far from how Foust does it at this point!!!
-> I studied how he does it and I realized that it's the same pattern at intersectiosn
-> *(a drawing of Foust with a green line through every row)*
-> it's always this
+![The whole box at this angle](images/15-crossing.png)
+
+I only ran quick checks, as you asked: the line doesn't cross itself in any of 1,000 random views, and a short search found no jumps while turning. It's committed locally but not on the web page yet.
+
+## 10. The line gets a hand
+
+### 00:15
+
+> GOD this is good  
+> oh my god we are progressing like crazy. Like honestly, the LAYOUT is not THAT far from how Foust does it at this point!!!  
+> I studied how he does it and I realized that it's the same pattern at intersectiosn  
+> *(a drawing of Foust with a green line through every row)*  
+> it's always this  
 
 ![Four curves around a crossing](images/feedback-pattern.png)
 
-> and this is how we are doing it as well!!!
+> and this is how we are doing it as well!!!  
 
 ![The same four curves in our drawing](images/feedback-pattern-ours.png)
 
-> insanely cool. Insanely cool that the very same approach can be generalized and be continous depending on the rotation! incredibly impressive. It's still a bit worse admitedely. But I want to focus on something else right now. Which is the feeling of the line. This one is a bit harder to quantify but maybe a bit easier to achieve (but carefully!) as it's vibe and not a strict requrement
-> it's the wobbling. it's like... it's always curved yk? look here *(a piece of a drawing of Foust)*
-> and now look at some of ours:
+> insanely cool. Insanely cool that the very same approach can be generalized and be continous depending on the rotation! incredibly impressive. It's still a bit worse admitedely. But I want to focus on something else right now. Which is the feeling of the line. This one is a bit harder to quantify but maybe a bit easier to achieve (but carefully!) as it's vibe and not a strict requrement  
+> it's the wobbling. it's like... it's always curved yk? look here *(a piece of a drawing of Foust)*  
+> and now look at some of ours:  
 
 ![A row of straight strokes](images/feedback-straight.png)
 
-> that's not it, right??
-> it's not curved
-> and also... his wobbling is more alive. it's like, a little bit imperfect, a little bit uneven. And even in the thickenss of the line, well there are some patterns because of how it's HAND DRAWN (study them) which would be nice to have, to have line a bit thiner at some places instead of perfectly even?
-> but we are in a more diffuclt situaion than him. as we need continous properties. we need animation. we need some nice deterministic flow tipa thing you know maybe parametrized coordinates on the line to have continous and smooth and non jumping transformations of those imperfection between the frames. you understand what I mean? can you do some improvements in that direction?
+> that's not it, right??  
+> it's not curved  
+> and also... his wobbling is more alive. it's like, a little bit imperfect, a little bit uneven. And even in the thickenss of the line, well there are some patterns because of how it's HAND DRAWN (study them) which would be nice to have, to have line a bit thiner at some places instead of perfectly even?  
+> but we are in a more diffuclt situaion than him. as we need continous properties. we need animation. we need some nice deterministic flow tipa thing you know maybe parametrized coordinates on the line to have continous and smooth and non jumping transformations of those imperfection between the frames. you understand what I mean? can you do some improvements in that direction?  
 
-**Claude, 00:40:** yes. No stroke is straight now, no two are the same, and the line gets thicker and thinner where his does. All of it moves with the strokes and never jumps.
+**Claude, 00:38:**
+
+Yes, I understand exactly what you mean, and it's in: **THE LINE FEELS DRAWN BY HAND NOW, AND IT STILL NEVER JUMPS!** This is the row you showed me, before on top, now below:
 
 ![The same row before and after](images/16-hand-before-after.png)
 
-![The same angle afterwards](images/16-hand.png)
+- **Curves:** every stroke bends now, including that row.
+- **Unevenness:** each stroke has its own length, lean, bend and width.
+- **Thickness:** I measured his line on five of his drawings. It varies by about 15%: thicker at the tips and bends, and thinnest where the pen moves right and slightly down. Ours now does the same, varying by about 13%.
+- **The flow:** it's your "coordinates on the line" idea. Smooth waves depend on which stroke it is and where its row lies, so each stroke keeps its character and changes it slowly as the box turns. A quick hunt through about 1,300 risky moments found no jump, in place or in thickness.
 
-> OH MY GOD THIS IMAGE IS SOOO GOOD NOW, we are making a HUGE progress
+A close-up while it turns:
 
-> can you start localhost of the latest version?
+*(film: close-up of the turning box)*
 
-> Okay, it's time to start improving other angles, animation etc. Let's start with exploring this. While I am rotating, sometimes spot like this appears and quickly "runs through" the edge. What's that? I don't like it, it's completely out of place
+The whole angle:
+
+![The whole box at this angle](images/16-hand.png)
+
+**What got worse:** the line still never crosses itself in 1,000 random views, but the wobble uses up some of the white space. In about 1 of those 1,000, two neighbouring strands now touch, which didn't happen before. I'll fix that before publishing.
+
+You're right about the crossings too: four curves turning away from each other, in his and in ours. This is committed locally, and the web page already draws it on my machine, but it's not online yet. Is this enough wobble for you, or should it be wilder or calmer?
+
+### 00:40
+
+> OH MY GOD THIS IMAGE IS SOOO GOOD NOW, we are making a HUGE progress  
+
+### 00:41
+
+> can you start localhost of the latest version?  
+
+**Claude, 00:43:**
+
+Yes, it's running with the latest version, hand-drawn line included: **http://localhost:8417**
+
+I clicked through the page on the laptop: spinning, sliders, dragging, stroke-by-stroke drawing and saving the SVG all work. It runs until the laptop restarts.
+
+For the angle we've been polishing, set Turn to 330 and Tilt to -20. Other angles still have their old problems, such as a bunch of overly long strokes around Turn 71, Tilt -36.
+
+And YES, huge progress! I also checked the touching strands. It's rarer than I told you, 1 view in 2,000, and happens when the strokes at the end of a row squeeze together to let a new one in. My first try made it smaller but didn't fully fix it, so that's not in this version.
+
+## 11. Every angle, and sliders
+
+### 00:46
+
+> Okay, it's time to start improving other angles, animation etc. Let's start with exploring this. While I am rotating, sometimes spot like this appears and quickly "runs through" the edge. What's that? I don't like it, it's completely out of place  
 
 ![The spot in the middle of the edge](images/feedback-plug.png)
 
-**Claude:** the gap along an edge has to be plugged somewhere, or it would cut the figure into several lines. The plug hides where an edge behind passes. When one side of the box got too thin, the gap needed another way out, and until it had one the plug had to run to the corner and back. Now the way out itself turns, along the thin side, and the plug stays where it is.
+**Claude, 00:56:**
 
-![Before and after](images/17-plug.png)
+It's a plug, and at the angles you showed **it no longer runs through the edge**.
 
-> is it theoretically possible to have two more sliders
-> one is zoom
-> the FIGURE is getting zoomed in, NOT the pencil. the size of lines etc stays the same! like the length of each edge in zigzag proportionally grows
-> and another one is the width of the figure side
+The white gap along an edge has to be plugged somewhere, or it would cut the box into separate pieces, and then it's not one line anymore. Normally the plug hides where a back edge passes behind. But when the left side of the box got too thin, the gap needed a new way out to the outside. While it switched, the plug had to run to the corner and back.
 
-**Claude:** yes, for both. The line is a formula, and the size of the pencil and the width of the sides are numbers in it.
+Now the way out itself slides down along the thin side, and the plug stays hidden in the crossing. Your movement, before on top, now below:
 
-> yeah build both sliders into the page
+*(film: the tilt before and after)*
 
-**Claude:** both are there. The pencil stays the same, the strokes get longer and there are more of them.
+One moment from it:
 
-![Zoom at 60% and 160%, width at 60% and 150%](images/18-sliders.png)
+![Before and after at one angle](images/17-plug.png)
 
-> also three for sides of it. like a b c sides yk
-> also zooming by using wheelscroll
-> also reset button to go to initial state. by default we are spinning. but if we are not spinning reset button does NOT start spinninh again
-> also find set of initial params that will make first frame as close as possible to Faust's one
+It's already on http://localhost:8417, just reload the page. Quick checks are clean: no crossings in 1,000 random views, and no jumps in about 1,500 risky moments, including about 190 of the new switch.
 
-**Claude:** all four are there. His box is longer and flatter than ours was and is seen from much closer, so the page now starts with his three lengths, his angle and his distance.
+**It's not completely gone:** a front plug is still out in the open in about 4% of random views, down from about 12%. That happens when the far corner of the box passes right behind a front edge. As far as I can tell, one plug has to move at that moment to keep it one line, so there I can only make it less visible. The gaps along the back edges also have a plug like this, for example around Turn 11, Tilt -50, and I haven't touched those yet.
+
+The next ugly thing I see in the same movement is the comb of overly long strokes that appears along the front edge around Tilt -27 to -34. I'd take that next, unless something else bothers you more.
+
+### 01:00
+
+> is it theoretically possible to have two more sliders  
+> one is zoom  
+> the FIGURE is getting zoomed in, NOT the pencil. the size of lines etc stays the same! like the length of each edge in zigzag proportionally grows  
+> and another one is the width of the figure side  
+
+**Claude, 01:01:**
+
+Yes, both are possible, and I already have them roughly working in a test copy. It's one closed line at every size.
+
+**Zoom:** the figure grows and the pencil stays the same. The strokes get longer and there are more of them, but the thickness and spacing of the line don't change. Here are 0.6×, 1× and 1.6×:
+
+*(picture: the same box at three zooms)*
+
+**Width of the sides:** 0.7×, 1× and 1.4×. The strokes grow with the side:
+
+*(picture: the same box with three side widths)*
+
+- **Width is the easy one:** the line didn't cross itself in any of 180 random angles at either new width. The crossings still need some care when the sides are wide.
+- **Zoom needs more work:** at 0.6× and 1.6× the line crosses itself in about 5% of angles, because the style was tuned for one size. The wobble also has to scale well, since long strokes look a bit too straight right now.
+- **Speed is fine:** even at 2.5× a line takes about 7 ms, so it should still spin smoothly.
+
+I haven't tested yet whether the line stays free of jumps while you drag these sliders. It should, since both only change sizes smoothly, except that the number of strokes changes as you zoom.
+
+Should I build both into the page now, or fix the comb of long strokes first? I'd do the sliders first: they'll show right away which parts of the style only work at one size.
+
+### 01:03
+
+> yeah build both sliders into the page  
+
+**Claude, 01:17:**
+
+**BOTH SLIDERS ARE IN, AND THE ZOOMED BOX LOOKS GORGEOUS.** Reload http://localhost:8417. It's not on the public page yet.
+
+![Zoom 60% and 160%, then width 60% and 150%](images/18-sliders.png)
+
+*(film: both sliders moving while the box turns)*
+
+- **Zoom, 50–250%:** the figure grows and the pencil stays the same. Zigzag strokes get longer, and there are more of them. A big box runs off the screen, but Save SVG keeps all of it.
+- **Width, 50–150%:** the sides get thinner or fatter, and the strokes stretch with them.
+- **Still one line, no jumps:** none of 1,000 random angles with random zoom and width crossed itself. A short hunt for jumps with both sliders moving found none. A line takes about 3–6 ms in the browser up to 150% zoom, and roughly 10 ms at full zoom.
+
+**What's still weak**
+- **At 250% zoom:** about 1 angle in 500 crosses itself for a moment while a gap opens. With the widest sides too, it's about 1 in 100.
+- **Crossings:** when zoomed in or with wide sides, they look rougher than the rest, with pointed corners and a few stray long strokes.
+
+Next I'm fixing the clump of overly long strokes on the front edge, for example at Turn 72, Tilt -36.
+
+### 01:27
+
+> also three for sides of it. like a b c sides yk  
+> also zooming by using wheelscroll  
+> also reset button to go to initial state. by default we are spinning. but if we are not spinning reset button does NOT start spinninh again  
+> also find set of initial params that will make first frame as close as possible to Faust's one  
+
+**Claude, 01:40:**
+
+**All four are in, and THE FIRST FRAME NOW LOOKS LIKE FOUST'S BOX.** Reload http://localhost:8417. His drawing is on the left, our first frame on the right:
+
+*(picture: Foust on the left, our first frame on the right. It shows his drawing, so it is not here)*
+
+- **Starting position:** our old box had the wrong shape. His is longer, flatter and seen from much closer. I let a search move the angles, sides, width and viewing distance until our line matched his best. With the gaps between strokes filled in, the two drawings now overlap 78%.
+- **A, B, C:** the three side lengths, all on the same 100–500 scale, so equal numbers give you a cube.
+- **Mouse wheel:** scroll over the box to zoom.
+- **Reset:** puts everything back to the start. If it was spinning it keeps spinning, and if it was stopped it stays stopped.
+
+**What got worse**
+- **Our 75% goal no longer holds at every angle.** That's the overlap between our line and the ideal figure. With his box and the closer view, the worst of 400 random angles is 68%; the typical one is about 81%.
+- **Tiny self-crossings:** I found 2 in 2,500 random angles of the new box. Random boxes with every slider moved gave 1 in 500. A short test found no jumps.
+
+Now that both boxes line up, the differences are easy to see. His rows run straight through both crossings while ours break up there. Our top row also thins out near the closest corner, and our outer corners are emptier.
+
+I'd fix those three next, starting with the crossings, and bring the 75% back along the way. The clump of long strokes I promised last time isn't fixed yet and comes after that. All of this is only on localhost, not on the public page.
 
 ![The first frame](images/19-start.png)
 
-> okay good. no need for big checks, proofs etc for now. iterating fast, and extending methods and ideas we were working on with our initial angle. let's bring p50 to at least 85% and p5 to at least 75% for now
+## 12. Numbers to beat
 
-**Claude:** both are there with room to spare. Over random angles the median fit went from 80.7% to 86.0%, the weakest 5% from 72.3% to 81.1%, and the worst of 4,000 angles is 77.6%. What did most of it is that the line now obeys perspective: near sides get longer strokes and wider channels, and the outline follows the outer side of the figure. A search over the shape numbers did the rest, and the comb of far too long strokes is gone.
+### 01:54
 
-![Three angles before and after](images/20-fit.png)
+> okay good. no need for big checks, proofs etc for now. iterating fast, and extending methods and ideas we were working on with our initial angle. let's bring p50 to at least 85% and p5 to at least 75% for now  
 
-> Good progress.
-> I do not like the concept of two edges that are "near" in the projection to be represented by the combined zigzags. just let one that is overlayed to have smaller and smaller zigzags up to the line
+**Claude, 02:29:**
+
+**BOTH GOALS ARE BEATEN: the median is 86.0 % and the weakest 5 % of angles are at 81.1 %!** They were 80.7 % and 72.3 %. Even the single worst of 4,000 random angles now fits at 77.6 %, so every angle I looked at is above 75 %.
+
+![Three angles, before and after](images/20-fit.png)
+
+- **Perspective:** near sides now get longer strokes and wider gaps, and the outline follows the true outer edge of the figure. After that, an automatic search tuned the shape numbers.
+- **The ugly comb is gone:** the clump of far too long strokes at Turn 72, Tilt -36 now looks like a normal row.
+- **Quick checks:** the line never crossed itself in 1,200 random angles of the usual box, and the short hunt for jumps found none. With the sides at 150 % width, 1 angle in 400 still crosses.
+
+The new version is on your localhost page, so just reload it. It's saved locally, not published.
+
+The biggest losses left are the empty crossings near the closest corner, and gaps that stay equally wide where the figure narrows with distance. I'd take the crossings next, because they are also what differs most from Foust's drawing at the first frame.
+
+### 02:30
+
+> Good progress.  
+> I do not like the concept of two edges that are "near" in the projection to be represented by the combined zigzags. just let one that is overlayed to have smaller and smaller zigzags up to the line  
 
 ![The two edges drawn as one](images/feedback-combined.png)
 
-**Claude:** done, everywhere and not only there. Every edge now draws only its own zigzag. The one that slides behind another gets smaller and smaller until it is a plain line. Long far edges that used to hide behind a front row now have a row of their own.
+**Claude, 02:56:**
 
-![Before and after](images/21-own-rows.png)
+**Two close edges never share one zigzag anymore: the covered one gets smaller and smaller until it's a plain line.** This works at every angle, not just the one you sent.
 
-> what's up with the intersections? I thought we increased the % high enough? apaprently not?
+![Before and after: your spot at three tilts, then three other angles](images/21-own-rows.png)
+
+- **Your spot (top half of the picture):** the tall comb used to replace both rows. Now the front row keeps its height while the far one fades above it.
+- **Bonus (bottom half):** long far edges that used to disappear behind a front row now have their own zigzag. I think these angles look MUCH better.
+
+**The fit stayed about the same.** The median is 85.5 % (was 86.1 %) and the weakest 5 % are at 79.0 % (was 81.2 %), so both of your goals still hold. The single worst of 1,500 angles is now 74.6 %, just under 75 %.
+
+**One new flaw:** in about 1 angle in 200, the line crosses itself in a tiny spot where a far gap opens next to a very thin side. Before this change I found none in 1,200 angles. A short hunt for jumps found none.
+
+Reload your localhost page to try it: Turn 174, and move Tilt slowly from 2 to 8. Nothing is published yet.
+
+Next I'd fix those tiny crossings, then the empty area around the closest corner, which is now the biggest hole left.
+
+## 13. Crossings, corners, and never crossing itself
+
+### 03:10
+
+> what's up with the intersections? I thought we increased the % high enough? apaprently not?  
 
 ![A messy intersection](images/feedback-crossing-3.png)
 
-**Claude:** the percentage was high, but it looks at the whole picture, and intersections are only 6% of the figure. Measured on their own they were seven times emptier than the rest. Edges that cross at a slant were the problem: the strokes of the front row lean less than the edge behind it, so some of them had nothing to hang from, and others ran into each other and vanished. Now the line goes on along the front row up to the last stroke that needs it, and the strokes inside of the front channel run along with it.
+**Claude, 03:29:**
 
-![Both intersections before and after](images/22-crossings.png)
+The % was high enough, it just couldn't see this. It scores the whole picture, and intersections are only 6% of it. Measured on their own, they were **7 times emptier** than the rest.
 
-> WAY better
-> but still not perfect? should be filled a bit more in such places. just wobble into it, shouldn't be too hard?
+**I fixed your first frame, and WOW: every row now runs straight through both intersections, front and behind!**
+
+![Both intersections of the first frame, before and after](images/22-crossings.png)
+
+The cause was edges crossing at a slant. Some strokes of the front row had nothing to hang from, and others bumped into each other and disappeared.
+
+- **Intersections:** over random angles, their empty part fell from 11.7% to 8.3%.
+- **Overall fit:** on 1,500 fresh angles the median went from 85.5% to 86.0% and the weakest 5% from 79.0% to 79.6%. The single worst angle slipped from 74.6% to 73.5%.
+- **Side effects:** my quick check found no jumps. The line still crosses itself in a tiny spot at about 1 in 200 angles, same as before.
+
+**Not every angle is this good yet.** When the far corner passes close behind the near one, the middle still has big empty patches, for example at Turn 330, Tilt -20. That's what I'd fix next.
+
+It's live on http://localhost:8417, just reload. Nothing is published yet.
+
+### 03:32
+
+> WAY better  
+> but still not perfect? should be filled a bit more in such places. just wobble into it, shouldn't be too hard?  
 
 ![The places that are still empty](images/feedback-fill.png)
 
-**Claude:** done, and exactly that way. Once the line is laid out, every stroke now grows into whatever free place is really next to it, and bare stretches get new strokes. All of them grow at the same time and stop where another one already is or where the figure ends. The empty part of the figure went from 3.2% to 1.8% over random angles, and the median fit from 86.0% to 87.6%.
+**Claude, 04:15:**
+
+Yes, most of the places you circled are filled now, and it really was "just wobble into it". Every stroke now grows into whatever free space is next to it, and bare stretches of line get new strokes.
 
 ![The first frame before and after](images/23-filled.png)
 
-> so SO much better this is amazing
-> still I'd like you to fell a few place just a tiny bit more
+**WOW, it helped at every angle, not just this one!** Before and after, over random angles:
+
+| | Before | After |
+|---|---|---|
+| Empty part of the box | 3.2% | **1.8%** |
+| Median fit | 86.0% | **87.6%** |
+| Weakest 5% | 79.6% | **82.7%** |
+| Worst of 1,500 angles | 73.5% | **78.7%** |
+
+It wasn't quite free of side effects:
+- **Jumps:** my tests caught two while I was building this. Both are fixed, and the final check found none.
+- **Self-crossings:** the line still crosses itself in a tiny spot at 8 of 1,300 angles, up from 6.
+- **Speed:** drawing takes about twice as long, roughly 5 ms per frame on this laptop, which is still fast enough for smooth spinning.
+
+**A few small gaps are left:** an oval at the corner nearest to you, and little ones at two or three far corners and beside the right intersection. Packing strokes tighter barely filled them and caused about ten times more self-crossings, so I left them.
+
+Reload http://localhost:8417 to see it. Nothing is published yet. Next I'd fix those 8 self-crossings, then the emptier middle at angles like Turn 330, Tilt -20.
+
+### 04:22
+
+> so SO much better this is amazing  
+> still I'd like you to fell a few place just a tiny bit more  
 
 ![Four places that are still empty](images/feedback-fill-2.png)
 
-> and fix those self crossing yeah
+> and fix those self crossing yeah  
 
 ![The box stands too low on the page](images/feedback-centre.png)
 
-> and also it should be centered inside the default viewbalbe area, not going under cotrols while there is still space on top
+> and also it should be centered inside the default viewbalbe area, not going under cotrols while there is still space on top  
 
-**Claude:** all three are done. A stroke may now get thinner to fit into a narrow place, down to 60% of its width, and that fills all four. The line crossed itself where a gap met a very thin side of the box: its wall went out past the edge and came back. Now a wall ends where it leaves the box, and out of 5,000 random angles 2 still cross instead of 29. The box also stands in the middle of the page from every side.
+**Claude, 05:06:**
 
-![The four places before and after](images/24-spots.png)
+All three are done: your four spots are filled, the self-crossings are almost gone, and the box sits in the middle of the free area.
+
+![Your four spots before and after](images/24-spots.png)
+
+**Filling:** a stroke can now get thinner to squeeze into a narrow place, and that was enough for all four. It helps at other angles too, though only slightly.
+
+**Self-crossings: from 29 down to 2 in 5,000 random angles!** Most came from gaps next to a very thin side of the box, where the line ran out past the edge and back. Of the two left, one is a dot-sized knot and the other is a real small crossing where two gaps meet at a corner. With the A, B, C, Zoom and Width sliders at random values it's still about 1 in 50 (6 of 300), no better than before.
+
+**Centering:** the free space above and below the first frame is now equal to within a few pixels. I also turned the box all the way round at three window sizes, phone included, and it never touched the edge or the controls. It stays centered while spinning and in saved SVGs.
 
 ![The first frame on the page](images/25-centre.png)
 
-> Nice! Okay go on
+The jump test found no jumps, and drawing is about 10% faster than before this round, even with the extra strokes.
 
-**Claude:** the middle of the box was still empty where an edge behind passes a front row very close to its own end. The front row stopped there to let it through, although nothing could get through. Now the row simply goes on. The two angles that still crossed themselves are fixed too, but two new ones out of 5,000 appeared. With random sliders 8 of 1,500 cross instead of 19.
+Reload http://localhost:8417 to see it. Nothing is published yet. Next I'll take that last real crossing and the crossings with changed sliders, then the emptier middle around Turn 330, Tilt -20.
+
+### 05:13
+
+> Nice! Okay go on  
+
+**Claude, 05:39:**
+
+The middle at Turn 330, Tilt -20 is fixed: the front edge now runs through it as one row instead of breaking off, and the empty area in that view is down 39%. Crossings are better but not gone.
 
 ![The middle before and after](images/26-middle.png)
 
-> Yeah continue improving I want crossing never with any sliders
+- **The gap:** the front row used to stop to let the edge behind it through, even where that edge was too close to its own end to get there. Now the row just goes on.
+- **Crossings with changed sliders:** 8 of 1,500 random boxes cross themselves, down from 19.
+- **Crossings with the usual box:** still 2 of 5,000 angles. Both old ones are fixed, but two new ones appeared: a small loop next to a corner, which this change caused, and a knot the size of a dot. I tried to fix the loop and haven't found its cause yet.
 
-**Claude:** NEVER it is. Two things caused all crossings that were left. Folds, where the line went a few steps ahead and came right back, are now pulled in before the corners get round. Pieces that run into each other push each other away, so that there is always white between them. And at the very end, should two pieces still cross, they change partners and turn away from each other. That makes the line shorter each time, so it has to end, and it only ends when nothing crosses. It even works for any random scribble. 0 of 38,000 boxes cross, with random sliders, usual ones, and all sliders at their ends.
+How well the line fills the box over random angles is the same as before (median 88%, and 95% of angles are above 82%). It draws just as fast, and the short check found no jumps.
+
+It's live at http://localhost:8417 (reload the page) and committed locally, not published. Next I'll take that loop, then the empty strip left of the middle in this same view.
+
+### 05:43
+
+> Yeah continue improving I want crossing never with any sliders  
+
+**Claude, 06:23:**
+
+**NEVER. The line can no longer cross itself, whatever you do with the sliders.** This is now guaranteed by how it's drawn, not just rare.
 
 ![Places where the line crossed itself, before and after](images/27-never.png)
 
-> nice!
+- **Folds:** the line sometimes went a few steps ahead and came straight back. Those folds are now pulled in.
+- **Collisions:** pieces that run into each other now push each other apart. In 1,200 fresh views the line never came close enough to itself for the ink to touch.
+- **The guarantee:** if two pieces still cross at the very end, they swap ends and turn away from each other. Each swap makes the line shorter, so this has to stop, and it only stops when nothing crosses. I fed it 300 random scribbles, total tangles, and **every one came out as a single line without a crossing.**
+
+**0 of 38,000 boxes cross:** 12,000 with random sliders, 8,000 usual ones, and 18,000 with zoom, width and sides all at their ends. The boxes are filled exactly as well as before.
+
+- **Speed:** a line now takes 7 ms instead of 4 to compute, about 12 ms in the browser, which is still enough for a smooth 60 frames a second.
+- **Swaps while turning:** the final swap is needed in about 1 of 1,200 random boxes. If it kicks in while the box turns, the line should shift there by about the width of the pen. That is my estimate, I haven't measured it. My jump test found no visible jumps.
+
+It's live at http://localhost:8417 (reload the page) and committed locally, not published. Next I'll fill the empty strip left of the middle at Turn 330, Tilt -20.
+
+### 16:00
+
+> nice!  
 
 ![Green where a stroke is missing, red where the line closes a gap](images/feedback-gap.png)
 
-**Claude:** all three are fixed. In the green places two strokes wanted the same free spot and blocked each other, so nobody took it. Now the one that carries the zigzag on goes first. In the red place the gap was closed at the wrong end. It has to be closed somewhere, or the figure would fall into two lines, and now that is at the end that hides behind the edge in front. While checking that nothing jumps I found that since the strokes grow into empty places, some of them could shoot out within a tiny part of a degree. Now they grow much more calmly.
+**Claude, 16:55:**
+
+**All three spots you marked are fixed.** I read green as "fill this" and red as "the line shouldn't be here".
 
 ![The three places before and after](images/28-gap.png)
 
-> how universal is our engine? could be have different shapes too (all formed by some non self-intersectiong in 3d cubic "line"?
+- **Green:** two strokes wanted the same free spot and blocked each other, so it stayed empty. Now the stroke that continues the zigzag goes first.
+- **Red:** the vertical gap now opens into the horizontal one. A gap has to be closed somewhere, or the drawing falls apart into separate lines. In your view it's now closed at the top, close behind the front edge, and the zigzag there runs on past it.
+- **When you tilt through level:** the closed spot has to switch ends, so for about half a degree you can see it slide along the edge. It did this before too, just at a different tilt.
 
-**Claude:** the end of it already is: strokes, pen, filling and the guarantee that nothing crosses work for any closed line. Only the layout knows that it draws a box. Any bar that follows a path through space needs a second, general layout.
+**I also have to correct my last message.** I said my test found no visible jumps, but I had only run one of the two jump tests. The second one failed: since I added the filling, some strokes could shoot out by dozens of units in far less than one frame.
 
-> are non right angles potentially possible as well?
+Strokes now grow much more calmly: the fastest movement at a typical angle is about 6 times slower. Both tests pass, but some strokes can still appear quickly when you turn the box fast.
 
-**Claude:** yes. Only the layout of the box needs right angles.
+There are still 0 crossings in 3,000 new random boxes, and the boxes are filled slightly better than before.
 
-> ok let's improve it and add a choice from few some interesting shape
+That second test also had a memory leak that slowed your laptop to a crawl around 16:20–16:30, sorry about that. The leak is fixed, and I now run these tests on the server.
 
-> wait are we getting mogged? how is their so clean? or is their not physically accurate
+It's live at http://localhost:8417 (reload the page) and committed locally, not published. Next is the messy middle at Turn 330, Tilt -20.
 
-**Claude:** no. That was [another drawing after Foust](https://x.com/mikekinasi/status/2136516451469025747), of a circle, a square and a triangle woven into each other. It is one line that does not cross itself, but it is flat and does not turn. It looks so clean because one zigzag fills every band from edge to edge. I wanted to do the same on our narrow sides.
+## 14. Other shapes
 
-> wait explain what you are saying? doesn't it contradict what I asked for earlier + copying Foust style?
+### 17:01
 
-**Claude:** it does, both, so I dropped it. Every edge of the new shapes keeps its own row of strokes, as on the box. Where a side gets narrow, the row of the farther edge gets smaller until only its line is left. The page now has six shapes to choose from: box, stairs, triangle, star, spring and knot. Each is one closed line that never crosses itself. They are solid, so only what the eye sees of them is drawn. While they turn they still jump in places, which the box does not.
+> how universal is our engine? could be have different shapes too (all formed by some non self-intersectiong in 3d cubic "line"?  
+
+**Claude, 17:01:**
+
+**Yes, but not with today's engine: about half of it works for any shape, and the other half only knows a box.** I'm assuming you mean a snake of cubes: a path that turns at right angles through 3D and never hits itself, like an L, a U, stairs or a knot.
+
+- **Already universal:** the zigzags, filling empty places, the hand-drawn feel, and the guarantee that the line never crosses itself. That last step works on any closed line, even random scribbles.
+- **Only for a box:** deciding where the gaps go and in what order the line visits them. That code assumes 8 corners, 6 faces and an outline without dents. A snake has inner corners, and its parts can hide each other.
+
+A single line should be possible for any snake whose picture is in one piece. Gaps only need to be closed in enough places that they never cut the drawing apart, and a general rule can choose those places.
+
+**The hard part is rotation without jumps.** When one arm of the snake slides behind another, gaps appear, vanish and reconnect, and each of those changes has to happen smoothly. The box has only a few such cases, and I handled them one by one. A snake needs one general rule for all of them, and I don't have that yet.
+
+I'd build it as a second, general layout next to the box one, so the box stays as good as it is. I'd start with a still L shape, then make it turn, then try longer snakes. The L will show quickly whether the style survives inner corners, and a knot drawn as one line would be an INSANE thing to show Foust.
+
+### 17:03
+
+> are non right angles potentially possible as well?  
+
+**Claude, 17:03:**
+
+**Yes, and angles are the easier part.** On the page, the box's edges already meet at all sorts of angles as it turns, so the zigzags, filling and no-crossing step don't care whether the real corner is 90° or 50°.
+
+What changes is the layout. Today the strokes lean along the box's three fixed directions, and each edge would need its own directions instead. If I write the general layout for snakes that way from the start, right angles are just a special case, so I'd do that rather than add it later.
+
+The limit is very sharp corners. The two arms run so close together there that the zigzags have no room and shrink to plain lines. My guess is that it gets ugly somewhere below 30–40°, but I'd have to try it.
+
+Smooth curves could work too, as many short pieces with slight bends, but the zigzag would have to flow over the bends without showing them. I'd try that last.
+
+### 17:03
+
+> ok let's improve it and add a choice from few some interesting shape  
+
+### 17:29
+
+> wait are we getting mogged? how is their so clean? or is their not physically accurate  
+
+**Claude, 17:32:**
+
+**No, we're not getting mogged. It's a much easier picture, but it does look cleaner, and I'm stealing the reason why.**
+
+It's accurate for what it is: I checked the last frame, and it's one closed line that doesn't cross itself. But it's **flat and doesn't turn**. The video only shows the pen drawing one fixed picture: a circle, a square and a triangle woven through each other. No depth, no perspective, no sides, and nothing that has to stay smooth in motion. Ours turns in 3D and gets redrawn live from any angle.
+
+**Why it looks so clean:**
+- Every band is **one** row of wide strokes from edge to edge. Our shapes squeeze two short rows and a gap onto every narrow side.
+- At corners the strokes **fan out** instead of two rows bumping into each other.
+- There's lots of white, and all strokes are the same size.
+
+So I'm trying the same on our new shapes now: one row across each narrow side, and fanned corners. Five of them (stairs, triangle, star, spring and a real knot) already draw as one line. I'll also try those three woven rings as a real 3D shape you can turn.
+
+### 17:35
+
+> wait explain what you are saying? doesn't it contradict what I asked for earlier + copying Foust style?  
+
+**Claude, 17:36:**
+
+Yes, it contradicts both, so I'm dropping it.
+
+**What I meant:** in Mike's picture each band is filled by one zigzag that runs from its left edge to its right edge, so two edges share the same strokes. In Foust's style every edge has its own row of strokes, with white between the rows. That one shared zigzag is a big part of why Mike's looks so clean, but it is exactly what you told me you don't like: two near edges drawn as one combined zigzag.
+
+**What I'll do instead:** the new shapes follow the same rules as the box. Every edge keeps its own row, and where a side gets narrow, the row of the edge behind gets smaller and smaller until only its line is left. The box itself was not changed by any of this.
+
+From Mike's picture I'll only try what doesn't break your rules: strokes that fan out at the corners, and more even stroke sizes.
+
+*Claude puts the rows of every edge back, gives the far row of a narrow side less and less room, and makes thin sides grow out of their neighbours.*
+
+**Claude, 18:00:**
+
+**You can now pick between six shapes on the page: box, stairs, triangle, star, spring and knot.** Each one is ONE closed line that never crosses itself. I checked 4,800 random drawings of the new shapes, and none crossed or left a part out. The box still draws exactly as before.
 
 ![The six shapes](images/29-shapes.png)
+
+Try it at http://localhost:8417: the shape buttons are above the sliders, and Turn, Tilt, Zoom and the rest work on every shape.
+
+You were right that filling narrow sides with one shared zigzag, like in Mike's picture, went against your rule and Foust's style. I dropped it. Every edge keeps its own row of strokes, and where a side gets narrow, the farther row shrinks until only its line is left.
+
+**What's still weaker than the box:**
+- **They jump while turning.** Parts of the line sometimes switch places at once, least on the triangle and most on the knot. As still pictures they're good, but the spin isn't at the box's level yet.
+- **They're solid.** You only see the front sides, not the edges behind, as you do on the box.
+- **Not done yet:** strokes that fan out at the corners, and the three woven rings I mentioned.
+
+It's only on your machine so far, nothing is published. Next I'll work on the jumps, since "no jumps ever" is your rule.
+
+## 15. The video, and showing it
+
+### 18:08
+
+> Okay let's do a demo video. Showcasing this. It will be like this.  
+> No UI, it starts with initial frame for about 0.5 second. then it smoothly (easing or whatever some good stuff) start rotating. it rotates from slow to pretty quick (but not crazy) and rotates interestingly across all the axis. The mouse pointer gets in the frame and like catches it. and randomly moves it around showcasing that it's interactive. and also zooming in then zooming out and zoom normally, then it extends showing there is a UI and you can change side sizes, width of line, then you make it back to normal state quickly and show drawing animation (quickly that default). then show different shapes with interesting rotations  
+
+> also when you are finished we need to update the repo. push everything into main, MASSIVELY update and improve readme, make separate md for our chat reproduction and make sure it's good and nice and readable, include the video in the top of the repo, link to interactive demo and other stuff  
+
+*The video at the top of the [README](README.md), the README itself and this page are the answer.*

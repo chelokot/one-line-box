@@ -223,19 +223,20 @@ impl Mason {
             if share >= 1.0 {
                 continue;
             }
-            let share = share.max(0.0);
+            let is_seen = share > 0.0;
             let Mouth { half, ways, .. } = self.mouths[door];
             let place = self.on(half, (ways[0] + ways[1]) / 2.0);
             let run = self.map.halves[longest].run();
-            let nearer = |p: Point| along(p, run, dot(minus(place, p), run) * (1.0 - share));
+            let nearer = |p: Point| along(p, run, dot(minus(place, p), run) * (1.0 - share.max(0.0)));
             let halves = self.map.loops.iter().find(|(halves, _)| halves.contains(&half)).unwrap().0.clone();
             for half in &halves {
                 let piece = &mut self.map.halves[*half];
                 (piece.from, piece.to) = (nearer(piece.from), nearer(piece.to));
                 self.walls[*half] = None;
             }
-            let whole: Vec<Wall> = halves.iter().map(|half| wall(solid, &self.map, &halves, *half, view)).collect();
-            let kept = enclosed(&self.map, &halves, &whole).unwrap_or_default();
+            // What has no length has no direction either, so nothing may be asked about its sides.
+            let whole: Vec<Wall> = halves.iter().filter(|_| is_seen).map(|half| wall(solid, &self.map, &halves, *half, view)).collect();
+            let kept = is_seen.then(|| enclosed(&self.map, &halves, &whole)).flatten().unwrap_or_default();
             for (n, from, to) in &kept {
                 self.walls[halves[*n]] = Some(Wall { from: *from, to: *to, row: whole[*n].row, ..whole[*n] });
             }

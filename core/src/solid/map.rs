@@ -188,10 +188,15 @@ impl Map {
 
 /// All ways around what lies between the edges that are wanted. At every node one goes on as far to the left as possible.
 fn around(halves: &[Half], is_wanted: impl Fn(usize) -> bool) -> Vec<Vec<usize>> {
-    let angle = |[x, y]: Point| y.atan2(x);
     let next = |half: usize| {
-        let back = angle(halves[twin(half)].run());
-        let turn = |other: usize| (back - angle(halves[other].run())).rem_euclid(std::f64::consts::TAU);
+        let back = halves[twin(half)].run();
+        // How far it is from another way to the way back, once around: from zero to four, and the farther the greater.
+        let turn = |other: usize| {
+            let [x, y] = halves[other].run();
+            let (along, aside) = (x * back[0] + y * back[1], x * back[1] - y * back[0]);
+            let share = aside / (along.abs() + aside.abs());
+            if along < 0.0 { 2.0 - share } else if aside < 0.0 { 4.0 + share } else { share }
+        };
         let leaves = (0..halves.len()).filter(|&other| halves[other].nodes[0] == halves[half].nodes[1] && other != twin(half) && is_wanted(halves[other].edge));
         leaves.min_by(|one, two| turn(*one).total_cmp(&turn(*two))).unwrap_or(twin(half))
     };

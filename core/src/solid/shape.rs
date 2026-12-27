@@ -36,17 +36,16 @@ pub struct Solid {
 fn way(shape: usize) -> Way {
     let ring = |places: Vec<Place>, half: f64| Way { places, is_ring: true, half, up: [0.0, 0.0, 1.0] };
     let open = |places: Vec<Place>, half: f64| Way { is_ring: false, ..ring(places, half) };
-    let around = |count: usize, far: &dyn Fn(usize) -> f64, turn: f64| {
-        let place = |n: usize| {
-            let (s, c) = ((n as f64 + turn) / count as f64 * std::f64::consts::TAU).sin_cos();
-            [s * far(n), -c * far(n), 0.0]
-        };
-        (0..count).map(place).collect::<Vec<_>>()
+    // Each corner is the one before it, turned by the same angle. Its sine and cosine are roots, which every compiler rounds the same way.
+    let around = |far: &[f64], [s, c]: [f64; 2]| {
+        let turned = std::iter::successors(Some([0.0, -1.0]), |[x, y]| Some([x * c - y * s, x * s + y * c]));
+        turned.zip(far).map(|([x, y], far)| [x * far, y * far, 0.0]).collect::<Vec<_>>()
     };
+    let five = 5f64.sqrt();
     match shape {
         1 => open((0..8).map(|n: i32| [((n + 1) / 2) as f64, (n / 2) as f64, 0.0]).map(|[x, y, z]| [x * 2.0, y * 2.0, z]).collect(), 0.5),
-        2 => ring(around(3, &|_| 2.0, 0.0), 0.5),
-        3 => ring(around(10, &|n| if n % 2 == 0 { 4.6 } else { 2.3 }, 0.0), 0.5),
+        2 => ring(around(&[2.0; 3], [3f64.sqrt() / 2.0, -0.5]), 0.5),
+        3 => ring(around(&[4.6, 2.3].repeat(5), [(10.0 - 2.0 * five).sqrt() / 4.0, (1.0 + five) / 4.0]), 0.5),
         4 => open((0..14).map(|n: i32| [[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]][(n / 2 + n % 2) as usize % 4]).zip(0..).map(|([x, z], n)| [x, f64::from(n / 2) * 1.0, z]).collect(), 0.4),
         _ => ring(
             [[0, 0, 0], [-6, 0, 0], [-6, 0, -2], [-6, 4, -2], [-2, 4, -2], [-2, -2, -2], [-4, -2, -2], [-4, -2, 2], [-4, 2, 2], [-4, 2, -4], [-4, 0, -4], [0, 0, -4]].map(|place| place.map(f64::from)).to_vec(),

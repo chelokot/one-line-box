@@ -44,7 +44,9 @@ fn no_shape_crosses_itself_or_leaves_anything_out() {
         let (number, sides) = SHAPES[1 + n % (SHAPES.len() - 1)];
         for view in [random_view(n), View { sides, ..random_view(n) }] {
             assert!(solid::is_whole(number, &view), "something is left out of shape {number} at {view:?}");
-            assert!(crossing(&shape(number, &view), 0.0, |_, _| ()).is_none(), "shape {number} crosses itself at {view:?}");
+            let line = shape(number, &view);
+            assert!(line.iter().flatten().all(|number| number.is_finite()), "shape {number} is somewhere nowhere at {view:?}");
+            assert!(crossing(&line, 0.0, |_, _| ()).is_none(), "shape {number} crosses itself at {view:?}");
         }
     });
 }
