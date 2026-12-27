@@ -224,12 +224,13 @@ impl Tree {
 const PARALLEL: f64 = 1e-3;
 const NEVER: f64 = 1e6;
 
-/// How far it is from a place to the outside in some direction, if that begins so far on the way in from the silhouette to the box itself.
-pub fn exit(rims: &[Rim], p: Spot, along: Spot, inside: f64) -> Real {
+/// How far it is from a place to the outside in some direction. For the box itself that begins at its edges, and for the line at the silhouette.
+pub fn exit(rims: &[Rim], p: Spot, along: Spot, is_box: bool) -> Real {
     // A side that runs along with it is never reached, and before that it is so far away that another one is nearer.
     let far = |rim: &Rim| {
-        let fall = -rim.normal.dot(along);
-        (rim.normal.dot(p - rim.from) - rim.hair * inside).over(fall, PARALLEL) + (-fall * (1.0 / PARALLEL) + 1.0).max(0.0) * NEVER
+        let (from, normal) = if is_box { rim.edge } else { (rim.from, rim.normal) };
+        let fall = -normal.dot(along);
+        normal.dot(p - from).over(fall, PARALLEL) + (-fall * (1.0 / PARALLEL) + 1.0).max(0.0) * NEVER
     };
     rims.iter().map(far).fold(Real::new(NEVER), Real::min)
 }
@@ -293,7 +294,7 @@ pub fn front_tree(frame: &Frame, rims: &[Rim], v: usize, axis: usize) -> Option<
     let edge = frame.edge(v, axis);
     let whole = edge.norm();
     let out = [0, 1].into_iter().fold(edge.unit(), |out, n| out.mix(-frame.edge(v, sides[n]).unit(), turned[n])).unit();
-    let [reach, far] = [0.0, 1.0].map(|inside| exit(rims, frame.at[v], out, inside));
+    let [reach, far] = [false, true].map(|is_box| exit(rims, frame.at[v], out, is_box));
     let hub = frame.hub(v, Kind::Front);
     let goes_on = is_open * (front * (1.0 / SHUT)).ramp();
     let alone = Real::new(1.0) - goes_on;
@@ -365,7 +366,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
     let glide = |deep: Real| (deep * (1.0 / SUNK)).soft();
     let along_trunk = Spot::ZERO.go(frame.edge(w, p).unit(), glide(deep[0]) * glide(deep[1]));
     let out = [0, 1].into_iter().fold(along_trunk, |out, n| out.go(frame.edge(w, across[n]).unit(), glide(deep[n]) - 1.0)).unit();
-    let [reach, far] = [0.0, 1.0].map(|inside| exit(rims, at[w], out, inside));
+    let [reach, far] = [false, true].map(|is_box| exit(rims, at[w], out, is_box));
     // Beside a channel in front there has to be less room than where it is in the way.
     let front = |along: Spot, stem: &Stem| half + stem.rows[0].high().mix(BESIDE, (-stem.run.cross(along).abs() * 3.0 + 1.5).ramp());
     // How far a channel can go before the first edge in front, and which edge that is.
@@ -390,7 +391,7 @@ pub fn back_tree(frame: &Frame, rims: &[Rim], fronts: &[Stem], f: usize, u: usiz
         let half_way = if w >> axis & 1 == 0 { long - near } else { near };
         let cut = Real::new(-PLUG).mix((long + PLUG).mix(half_way, rooted(face(w ^ 1 << axis, axis))), rooted(face(w, axis)));
         let sound = deep[1 - n].min(-seen[face(w, p)]);
-        let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, 0.0) - PLUG);
+        let closed = (cut - PLUG / 2.0).min(exit(rims, at[w], along, false) - PLUG);
         let rest = closed.min((sound - SUNK) * GROW).min((trunk - reach) * STEEP);
         let blocked = blocked(at[w], along, long);
         let way = Way { edge: Edge { v: w, axis }, along: Real::new(1.0), rank: Real::new(RANK[axis]), wide: frame.wide(Edge { v: w, axis }, Kind::Back), cap: Some(capped(blocked, rest)) };

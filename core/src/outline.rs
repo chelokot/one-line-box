@@ -251,7 +251,7 @@ impl Pencil {
         // The silhouette is cut straight across the channel, a bit wider than the channel.
         let lips = |p: Spot, out: Spot, aside: Spot| {
             let beside = p.go(aside, lip);
-            let [own, next] = [p, beside].map(|p| exit(&self.rims, p, out, 0.0));
+            let [own, next] = [p, beside].map(|p| exit(&self.rims, p, out, false));
             (own.min(next), beside.go(out, next), self.before(opening, beside, out))
         };
         let [open_s, open_e] = [s[0].mix(s[1], slid), e[1].mix(e[0], slid)];
@@ -533,7 +533,7 @@ impl Pencil {
     fn limits(&self, row: &Row, own: usize) -> Limits {
         let own_rim = &self.rims[own];
         // A corner of the box that lies on a side of the silhouette is about to become a corner of the silhouette, so no stroke is there.
-        let corner = |(at, bent): (&Spot, &Real)| (*at, (own_rim.normal.dot(*at - own_rim.from) - own_rim.hair).max(0.0) * (AWAY / 14.0) + *bent * AWAY);
+        let corner = |(at, bent): (&Spot, &Real)| (*at, own_rim.edge.1.dot(*at - own_rim.edge.0).max(0.0) * (AWAY / 14.0) + *bent * AWAY);
         let neighbour = |(other, rim): (usize, &Rim)| {
             let seams = self.joints[own].iter().filter(|joint| joint.other == other).map(|joint| {
                 let middle = Spot::ZERO.go(Spot::ZERO.go(rim.run, 1.0).go(row.run, 1.0).unit(), if joint.is_before { 1.0 } else { -1.0 });

@@ -262,7 +262,7 @@ impl Frame {
         let near = self.near(edge).max(LEAST);
         let wide = [left, one + two - left].map(|f| (gap * across[3 - axis - f / 2] - across[f / 2] * (BAR * self.bold / 2.0)) * near);
         let more = (-(wide[0] + wide[1]) * 0.5 + NARROW).max(0.0);
-        wide.map(|wide| wide + more)
+        wide.map(|wide| wide + more + self.pen(HAIR))
     }
 
     /// How wide the channels at a corner are at most, on one side.
@@ -417,7 +417,9 @@ impl Frame {
         };
         let rim = |n: usize| {
             let (v, end, axis) = chain[n];
-            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), hair: hairs[n], from: corner(n), to: corner((n + 1) % count), run: runs[n], normal: runs[n].left() }
+            let (from, to) = (corner(n), corner((n + 1) % count));
+            let run = (to - from).unit();
+            Rim { ends: [v, end], axis, firm: self.firm(Edge { v, axis }), edge: (self.at[v], runs[n].left()), from, to, run, normal: run.left() }
         };
         (0..count).map(rim).collect()
     }
@@ -429,8 +431,8 @@ pub struct Rim {
     pub axis: usize,
     /// Zero when one of the two faces that meet here is seen from its edge.
     pub firm: Real,
-    /// How far outside of the box it runs.
-    pub hair: Real,
+    /// The line of the edge itself, by a place on it and its normal.
+    pub edge: (Spot, Spot),
     pub from: Spot,
     pub to: Spot,
     pub run: Spot,
